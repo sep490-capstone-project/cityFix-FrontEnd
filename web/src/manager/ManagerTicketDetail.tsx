@@ -12,7 +12,7 @@ import {
   CheckIcon,
   InfoIcon,
 } from '../components/Icons';
-import PageHeader, { PageBackButton, PAGE_CONTAINER } from '../components/PageHeader';
+import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
 import {
   getTicketSteps,
   getTicketById,
@@ -281,22 +281,20 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
       {/* Thanh Điều hướng & Thao tác Đầu trang */}
       <PageHeader
         leading={<PageBackButton onClick={onBack} label="Quay lại" />}
-        title={`Hồ sơ #${actualTicketId ? actualTicketId.slice(0, 8) : '—'}`}
+        title="Chi tiết hồ sơ"
         badges={
           <>
-            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${si.cls}`}>
+            <span className="font-mono-cf px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+              #{actualTicketId ? actualTicketId.slice(0, 8) : '—'}
+            </span>
+            <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${si.cls}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${si.dot}`} />
               {si.label}
             </span>
             {ticket?.isLifeThreatening &&
               !['COMPLETED', 'CANCELLED', 'REJECTED'].includes(
                 (ticket?.status || '').toUpperCase()
-              ) && (
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-red-300 bg-red-50 text-red-700 inline-flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
-                  Ưu tiên khẩn cấp
-                </span>
-              )}
+              ) && <SosBadge />}
           </>
         }
         subtitle={
@@ -339,7 +337,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
         <div className="lg:col-span-5 space-y-4">
           <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4 shadow-xs">
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-display text-[13px] font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
+              <h3 className={SECTION_TITLE}>
                 Thông tin hiện trường
               </h3>
               <span className="font-mono-cf text-[11px] text-gray-400">
@@ -419,7 +417,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
             {/* Phân loại & Mức độ */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
               <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
-                <span className="text-[10px] font-bold text-gray-400 block mb-1">Danh mục</span>
+                <span className="text-[11px] font-semibold text-slate-500 block mb-1">Danh mục</span>
                 {(() => {
                   const displayName = ticket?.categoryName || cat?.name;
                   if (displayName && displayName !== 'Chưa phân loại') {
@@ -463,13 +461,13 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                 })()}
               </div>
               <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
-                <span className="text-[10px] font-bold text-gray-400 block mb-1">Độ ưu tiên</span>
+                <span className="text-[11px] font-semibold text-slate-500 block mb-1">Độ ưu tiên</span>
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border inline-block ${pi.cls}`}>
                   {pi.label}
                 </span>
               </div>
               <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
-                <span className="text-[10px] font-bold text-gray-400 block mb-1">Hạn chót tổng</span>
+                <span className="text-[11px] font-semibold text-slate-500 block mb-1">Hạn chót tổng</span>
                 <span className="font-mono-cf text-[11px] font-extrabold text-orange-700 truncate block">
                   {ticket?.deadline ? ticket.deadline.replace('T', ' ').slice(0, 16) : 'Tính theo các bước'}
                 </span>
@@ -479,12 +477,12 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
             {/* Thông tin Người phản ánh (Manager luôn xem được thông tin kể cả khi người dân bật ẩn danh) */}
             <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-gray-500 uppercase tracking-wide">
+                <span className="text-[11px] font-bold text-gray-500 ">
                   Người phản ánh
                 </span>
                 {ticket?.isAnonymous ? (
                   <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
-                    Báo cáo ẩn danh (Chỉ Quản lý xem)
+                    Báo cáo ẩn danh (Chỉ Quản lý điều phối xem)
                   </span>
                 ) : (
                   <span className="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
@@ -527,8 +525,8 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
           <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4 shadow-xs">
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2">
               <div>
-                <h3 className="font-display text-[13px] font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
-                  Quy trình xử lý & Nghiệm thu ({steps.length} bước)
+                <h3 className={SECTION_TITLE}>
+                  Quy trình xử lý & nghiệm thu ({steps.length} bước)
                 </h3>
                 <p className="text-[11px] text-gray-500 mt-0.5">
                   Theo dõi tiến độ, xem ảnh bằng chứng giải quyết và quản lý trạng thái từng bước
@@ -540,7 +538,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
             {steps.length > 0 && (
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
                 <div className="flex items-center justify-between text-[11px] flex-wrap gap-1">
-                  <span className="font-extrabold text-slate-700 uppercase tracking-wide flex items-center gap-1.5">
+                  <span className="font-extrabold text-slate-700  flex items-center gap-1.5">
                     Tiến độ quy trình & Thứ tự phụ thuộc
                   </span>
                   <div className="flex items-center gap-2 text-[10px]">
@@ -601,7 +599,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
               <div className="py-12 text-center bg-gray-50 border border-dashed border-gray-300 rounded-xl text-gray-400 text-xs space-y-1">
                 <p className="font-bold text-gray-600">Hồ sơ chưa có bước xử lý nào được thiết lập</p>
                 <p className="text-[11px] text-gray-400">
-                  Các bước sẽ được khởi tạo khi Quản lý thực hiện phê duyệt tại trang Điều phối.
+                  Các bước sẽ được khởi tạo khi Quản lý điều phối thực hiện phê duyệt tại trang Điều phối & duyệt hồ sơ.
                 </p>
               </div>
             ) : (
@@ -612,7 +610,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                     <div className="flex items-center gap-2">
                       <span className="text-base flex-shrink-0"><ClockIcon className="w-4 h-4 text-blue-600" /></span>
                       <p>
-                        <span className="font-bold text-blue-950">Hồ sơ đang xử lý:</span> Quản lý có quyền gia hạn và điều chỉnh hạn chót cho từng bước xử lý theo tiến độ thực tế.
+                        <span className="font-bold text-blue-950">Hồ sơ đang xử lý:</span> Quản lý điều phối có quyền gia hạn và điều chỉnh hạn chót cho từng bước xử lý theo tiến độ thực tế.
                       </p>
                     </div>
                   </div>
@@ -692,7 +690,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                             {/* Người giải quyết & Khả năng làm ngay tức thì / Chờ bước phụ thuộc */}
                             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-white border border-gray-200 text-[11px] shadow-2xs">
-                                <span className="text-gray-500 font-medium">Người giải quyết:</span>
+                                <span className="text-gray-500 font-medium">Cán bộ kỹ thuật:</span>
                                 <span className="font-extrabold text-gray-900">
                                   {readiness.assigneeName}
                                 </span>
@@ -861,7 +859,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                                     </p>
                                   )}
                                   <p className="font-mono-cf text-[9px] text-gray-400 truncate">
-                                    {ev.staffName || 'Cán bộ'} · {ev.createdAt ? ev.createdAt.slice(0, 10) : ''}
+                                    {ev.staffName || 'Cán bộ kỹ thuật'} · {ev.createdAt ? ev.createdAt.slice(0, 10) : ''}
                                   </p>
                                 </div>
                               </div>
@@ -887,7 +885,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
             {/* Header Modal */}
             <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between bg-gray-50/80 flex-shrink-0">
               <div>
-                <h3 className="font-display text-[14px] font-bold text-gray-900 uppercase tracking-tight">
+                <h3 className="font-display text-[16px] font-bold text-slate-900">
                   Tải lên bằng chứng xử lý
                 </h3>
                 <p className="text-[11px] text-gray-500 mt-0.5">
@@ -907,7 +905,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
             <div className="p-5 space-y-4 overflow-y-auto flex-1">
               {/* Chọn file ảnh */}
               <div>
-                <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wide block mb-1.5">
+                <label className="text-[11px] font-bold text-gray-700  block mb-1.5">
                   Hình ảnh kết quả / Bằng chứng nghiệm thu <span className="text-red-500">*</span>
                 </label>
                 <div className="border-2 border-dashed border-gray-300 hover:border-orange-500 rounded-2xl p-4 text-center bg-gray-50/50 hover:bg-orange-50/20 transition-all cursor-pointer relative">
@@ -929,7 +927,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
               {/* Danh sách ảnh xem trước */}
               {evidencePreviews.length > 0 && (
                 <div>
-                  <span className="text-[10px] font-bold text-gray-500 uppercase tracking-wide block mb-1.5">
+                  <span className="text-[12px] font-semibold text-slate-600  block mb-1.5">
                     Ảnh đã chọn ({evidencePreviews.length} ảnh):
                   </span>
                   <div className="grid grid-cols-3 gap-2">
@@ -952,7 +950,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
 
               {/* Ghi chú kết quả xử lý */}
               <div>
-                <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wide block mb-1.5">
+                <label className="text-[11px] font-bold text-gray-700  block mb-1.5">
                   Ghi chú kết quả xử lý
                 </label>
                 <textarea

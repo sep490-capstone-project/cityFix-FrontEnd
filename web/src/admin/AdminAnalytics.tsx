@@ -17,6 +17,12 @@ import {
   AdminAnalyticsParams,
 } from '../services';
 import { downloadExcelReport } from '../utils/exportFile';
+import PageHeader, {
+  PAGE_CONTAINER,
+  SECTION_TITLE,
+  KPI_LABEL,
+  KPI_VALUE,
+} from '../components/PageHeader';
 
 type TimeRange = 'all' | '7d' | 'month' | 'quarter' | 'year';
 
@@ -258,7 +264,7 @@ export default function AdminAnalytics() {
 
   const maxAreaCount = Math.max(...filteredAreas.map((a) => a.count), 1);
 
-  // Thống kê theo Cơ quan Phụ trách (Department Breakdown) từ API
+  // Thống kê theo Cơ quan phụ trách (Department Breakdown) từ API
   const filteredDepts = useMemo(() => {
     const levelMap = new Map<string, 'CITY' | 'WARD'>();
     departments.forEach((d) => levelMap.set(d.departmentId, d.level));
@@ -324,7 +330,7 @@ export default function AdminAnalytics() {
     }
   }
 
-  // Xuất Báo cáo Excel (.xls) đồng bộ với Manager & Staff
+  // Xuất báo cáo Excel (.xls) đồng bộ với Manager & Staff
   function handleExportExcel() {
     downloadExcelReport(
       `CityFix_BaoCaoThongKe_${timeRange}`,
@@ -332,7 +338,7 @@ export default function AdminAnalytics() {
       `Tổng tiếp nhận: ${summary.total} • Đã giải quyết: ${summary.done} (${summary.rate}%) • Đang xử lý: ${summary.inProgress}`,
       [
         {
-          heading: '1. Tổng hợp Chỉ số Giải quyết Hồ sơ',
+          heading: '1. Tổng hợp chỉ số giải quyết hồ sơ',
           headers: ['Chỉ tiêu', 'Giá trị', 'Ghi chú'],
           rows: [
             ['Tổng số hồ sơ tiếp nhận', summary.total, RANGE_META[timeRange].label],
@@ -342,14 +348,14 @@ export default function AdminAnalytics() {
           ],
         },
         {
-          heading: '2. Kết quả Xử lý theo Cơ quan Phụ trách',
+          heading: '2. Kết quả xử lý theo cơ quan phụ trách',
           headers: [
-            'Mã Đơn vị',
-            'Tên Cơ quan Phụ trách',
+            'Mã đơn vị',
+            'Tên cơ quan phụ trách',
             'Cấp quản lý',
-            'Tổng Hồ sơ',
+            'Tổng hồ sơ',
             'Đang xử lý',
-            'Đã Hoàn thành',
+            'Đã hoàn thành',
             'Quá hạn SLA',
             'Thời gian TB (Giờ)',
             'Tỷ lệ (%)',
@@ -368,7 +374,7 @@ export default function AdminAnalytics() {
         },
       ],
     );
-    message.success('Đã xuất Báo cáo Thống kê (.xls) thành công!');
+    message.success('Đã xuất báo cáo thống kê (.xls) thành công!');
   }
 
   const hasActiveFilter =
@@ -379,54 +385,51 @@ export default function AdminAnalytics() {
     catFilter !== 'ALL';
 
   return (
-    <div className="p-6 space-y-5 max-w-7xl mx-auto screen-enter">
+    <div className={PAGE_CONTAINER}>
       {/* =========================================================================
-          1. CLEAN COMMAND HEADER (ĐỒNG BỘ VỚI MANAGER & STAFF)
+          1. CLEAN COMMAND HEADER (ĐỒNG BỘ TOÀN HỆ THỐNG)
          ========================================================================= */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="font-display text-xl lg:text-2xl font-extrabold text-gray-900">
-              Thống kê & Báo cáo Hệ thống
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-50 text-orange-700 border border-orange-200">
-              {RANGE_META[timeRange].label}
-            </span>
-          </div>
-          <p className="text-[12px] text-gray-500 mt-1">{RANGE_META[timeRange].subtitle}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
-          <span className="text-[11px] text-gray-400 hidden sm:inline mr-1">
-            Cập nhật: <strong className="text-gray-600 font-semibold">{lastRefreshed}</strong>
+      <PageHeader
+        title="Thống kê & báo cáo"
+        badges={
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
+            {RANGE_META[timeRange].label}
           </span>
+        }
+        subtitle={RANGE_META[timeRange].subtitle}
+        actions={
+          <>
+            <span className="text-[12px] text-slate-400 hidden sm:inline mr-1">
+              Cập nhật: <strong className="text-slate-600 font-semibold">{lastRefreshed}</strong>
+            </span>
 
-          <button
-            onClick={loadAnalytics}
-            disabled={loading}
-            className="px-3 py-1.5 text-[12px] font-semibold text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <RefreshIcon className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-orange-500' : 'text-gray-500'}`} />
-            <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
-          </button>
+            <button
+              onClick={loadAnalytics}
+              disabled={loading}
+              className="h-9 px-3 text-[12px] font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshIcon className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-orange-500' : 'text-slate-500'}`} />
+              <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
+            </button>
 
-          <button
-            onClick={handleExportCSV}
-            disabled={exportingCsv || loading}
-            className="px-3 py-1.5 text-[12px] font-semibold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
-          >
-            {exportingCsv ? 'Đang xuất...' : 'Xuất CSV'}
-          </button>
+            <button
+              onClick={handleExportCSV}
+              disabled={exportingCsv || loading}
+              className="h-9 px-3 text-[12px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {exportingCsv ? 'Đang xuất...' : 'Xuất CSV'}
+            </button>
 
-          <button
-            onClick={handleExportExcel}
-            disabled={loading}
-            className="px-3.5 py-1.5 text-[12px] font-bold text-white bg-orange-600 hover:bg-orange-700 rounded-xl transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
-          >
-            Xuất Báo cáo (.xls)
-          </button>
-        </div>
-      </div>
+            <button
+              onClick={handleExportExcel}
+              disabled={loading}
+              className="h-9 px-3.5 text-[12px] font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-xl transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+            >
+              Xuất báo cáo (.xls)
+            </button>
+          </>
+        }
+      />
 
       {/* =========================================================================
           2. BỘ LỌC KỲ THỜI GIAN, ĐỊA BÀN, CƠ QUAN & DANH MỤC (100% DỮ LIỆU THẬT)
@@ -473,7 +476,7 @@ export default function AdminAnalytics() {
             onChange={(e) => setDeptFilter(e.target.value)}
             className="text-[12px] border border-gray-200 rounded-xl px-3 py-2 bg-gray-50 text-gray-700 outline-none focus:border-orange-500 focus:bg-white cursor-pointer"
           >
-            <option value="ALL">Tất cả Cơ quan ({departments.length})</option>
+            <option value="ALL">Tất cả cơ quan ({departments.length})</option>
             {departments.map((d) => (
               <option key={d.departmentId} value={d.departmentId}>
                 {d.name}
@@ -487,7 +490,7 @@ export default function AdminAnalytics() {
             onChange={(e) => setCatFilter(e.target.value)}
             className="text-[12px] border border-gray-200 rounded-xl px-3 py-2 bg-gray-50 text-gray-700 outline-none focus:border-orange-500 focus:bg-white cursor-pointer"
           >
-            <option value="ALL">Tất cả Danh mục ({categories.length})</option>
+            <option value="ALL">Tất cả danh mục ({categories.length})</option>
             {categories.map((c) => {
               const cid = c.id || c.categoryId || '';
               return (
@@ -554,15 +557,15 @@ export default function AdminAnalytics() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           {
-            label: 'Tổng Hồ Sơ Tiếp Nhận',
+            label: 'Tổng hồ sơ tiếp nhận',
             val: summary.total.toLocaleString('vi-VN'),
             unit: 'hồ sơ',
             sub: `Kỳ báo cáo: ${RANGE_META[timeRange].label}`,
-            valCls: 'text-gray-900',
+            valCls: 'text-slate-900',
             subCls: 'text-orange-600 font-semibold',
           },
           {
-            label: 'Hồ Sơ Đã Giải Quyết',
+            label: 'Hồ sơ đã giải quyết',
             val: summary.done.toLocaleString('vi-VN'),
             unit: 'hồ sơ',
             sub: `Tỷ lệ hoàn tất: ${summary.rate}% • Đúng hạn: ${summary.onTimeRate}%`,
@@ -570,40 +573,40 @@ export default function AdminAnalytics() {
             subCls: 'text-emerald-600 font-semibold',
           },
           {
-            label: 'Đang Trong Quy Trình',
+            label: 'Đang trong quy trình',
             val: summary.inProgress.toLocaleString('vi-VN'),
             unit: 'hồ sơ',
             sub: `Hồ sơ quá hạn SLA: ${summary.overdue}`,
             valCls: 'text-orange-600',
-            subCls: summary.overdue > 0 ? 'text-red-600 font-semibold' : 'text-gray-500',
+            subCls: summary.overdue > 0 ? 'text-red-600 font-semibold' : 'text-slate-500',
           },
           {
-            label: 'Chờ Phân Công / Mới Tạo',
+            label: 'Chờ phân công / mới tạo',
             val: summary.pending.toLocaleString('vi-VN'),
             unit: 'hồ sơ',
             sub: `Xử lý TB: ${summary.avgHours}h • Đánh giá: ${summary.avgRating}/5★`,
             valCls: 'text-amber-600',
-            subCls: 'text-gray-500',
+            subCls: 'text-slate-500',
           },
         ].map((kpi) => (
           <div
             key={kpi.label}
-            className="bg-white border border-gray-200 hover:border-orange-200 rounded-2xl p-5 shadow-xs transition-all flex flex-col justify-between"
+            className="bg-white border border-slate-200 hover:border-orange-200 rounded-2xl p-5 shadow-xs transition-all flex flex-col justify-between"
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+              <span className={KPI_LABEL}>
                 {kpi.label}
               </span>
             </div>
 
             <div className="my-2 flex items-baseline gap-1.5">
-              <span className={`font-display text-3xl font-black ${kpi.valCls}`}>
+              <span className={`${KPI_VALUE} ${kpi.valCls}`}>
                 {loading ? '...' : kpi.val}
               </span>
-              <span className="text-xs text-gray-400">{kpi.unit}</span>
+              <span className="text-[12px] text-slate-400">{kpi.unit}</span>
             </div>
 
-            <div className={`text-[11px] pt-2 border-t border-gray-100 truncate ${kpi.subCls}`}>
+            <div className={`text-[12px] pt-2 border-t border-slate-100 truncate ${kpi.subCls}`}>
               {kpi.sub}
             </div>
           </div>
@@ -615,12 +618,12 @@ export default function AdminAnalytics() {
          ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Biểu đồ Cột SVG: Tiếp nhận vs Đã giải quyết */}
-        <div className="lg:col-span-2 bg-white rounded-2xl border border-gray-200 p-5 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="text-[14px] font-bold text-gray-900">
-                  Xu hướng Tiếp nhận & Hoàn thành Hồ sơ
+                <h3 className={SECTION_TITLE}>
+                  Xu hướng tiếp nhận & hoàn thành hồ sơ
                 </h3>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-50 text-orange-600 border border-orange-200">
                   {RANGE_META[timeRange].label}
@@ -708,8 +711,8 @@ export default function AdminAnalytics() {
         <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <h3 className="text-[14px] font-bold text-gray-900">
-                Tỷ trọng Trạng thái Hồ sơ
+              <h3 className={SECTION_TITLE}>
+                Tỷ trọng trạng thái hồ sơ
               </h3>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
                 Toàn hệ thống
@@ -819,7 +822,7 @@ export default function AdminAnalytics() {
                     <span className="font-display text-2xl font-black text-gray-900 leading-none">
                       {summary.rate}%
                     </span>
-                    <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider mt-1">
+                    <span className="text-[10px] font-bold text-emerald-600  mt-1">
                       Hoàn thành
                     </span>
                     <span className="text-[9px] text-gray-400 font-mono-cf mt-0.5">
@@ -867,8 +870,8 @@ export default function AdminAnalytics() {
       <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
-            <h3 className="text-[14px] font-bold text-gray-900">
-              Phân bố Hồ sơ theo Địa bàn Hành chính (Tỉnh/TP — Phường/Xã)
+            <h3 className={SECTION_TITLE}>
+              Phân bố hồ sơ theo địa bàn hành chính
             </h3>
             <p className="text-[11px] text-gray-400 mt-0.5">
               Thống kê số lượng phản ánh và tỷ lệ hoàn thành tại từng Phường/Xã thực tế ({filteredAreas.length} địa bàn)
@@ -923,8 +926,8 @@ export default function AdminAnalytics() {
       <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
         <div className="px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="text-[14px] font-bold text-gray-900">
-              Bảng Thống kê Kết quả Xử lý theo Cơ quan Phụ trách
+            <h3 className={SECTION_TITLE}>
+              Thống kê kết quả xử lý theo cơ quan phụ trách
             </h3>
             <p className="text-[11px] text-gray-400 mt-0.5">
               Tổng hợp khối lượng hồ sơ và tỷ lệ hoàn thành tại từng Sở/Ngành & UBND Phường/Xã
@@ -958,7 +961,7 @@ export default function AdminAnalytics() {
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50/80">
                 {[
-                  'Cơ quan Phụ trách',
+                  'Cơ quan phụ trách',
                   'Cấp quản lý',
                   'Tổng tiếp nhận',
                   'Đang xử lý',
@@ -968,7 +971,7 @@ export default function AdminAnalytics() {
                 ].map((h) => (
                   <th
                     key={h}
-                    className="px-4 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-[0.14em] whitespace-nowrap"
+                    className="px-4 py-3 text-[12px] font-semibold text-slate-600  whitespace-nowrap"
                   >
                     {h}
                   </th>

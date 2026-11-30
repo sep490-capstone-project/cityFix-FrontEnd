@@ -6,6 +6,8 @@ import StaffTicketDetail from './StaffTicketDetail';
 import StaffProfile from './StaffProfile';
 import cityfixLogo from '../assets/cityfix-logo.png';
 import { getProfile, getDepartments, getDepartmentById, DepartmentItem, UserProfile } from '../services';
+import { NotificationBell } from '../components';
+import { setDocumentTitle } from '../components/PageHeader';
 
 type StaffPage = 'dashboard' | 'tickets' | 'ticket-detail' | 'profile';
 
@@ -21,7 +23,7 @@ export default function StaffApp({ userId, onLogout }: Props) {
 
   const initialUser: User = getUser(userId) ?? {
     userId: userId || 'STAFF',
-    fullName: 'Cán bộ Kỹ thuật',
+    fullName: 'Cán bộ kỹ thuật',
     email: '',
     phoneNumber: '',
     province: '',
@@ -110,6 +112,14 @@ export default function StaffApp({ userId, onLogout }: Props) {
     if (typeof ticketOrId === 'object' && ticketOrId !== null) {
       setSelectedTicketData(ticketOrId);
       setSelectedId(ticketOrId.id || ticketOrId.ticketId);
+    } else if (typeof ticketOrId === 'string' && ticketOrId) {
+      setSelectedTicketData({
+        id: ticketOrId,
+        ticketId: ticketOrId,
+        status: 'ASSIGNED',
+        description: 'Đang tải thông tin hồ sơ...',
+      });
+      setSelectedId(ticketOrId);
     } else {
       setSelectedTicketData(null);
       setSelectedId(ticketOrId);
@@ -133,7 +143,17 @@ export default function StaffApp({ userId, onLogout }: Props) {
     departmentName ||
     (currentUser?.departmentId
       ? DEPARTMENTS.find((d) => d.departmentId === currentUser.departmentId)?.name ?? 'Đang tải...'
-      : 'Đơn vị Hiện trường');
+      : 'Đơn vị hiện trường');
+
+  const staffTopTitle =
+    page === 'dashboard' ? 'Tổng quan' :
+    page === 'tickets' ? 'Hồ sơ tiếp nhận' :
+    page === 'ticket-detail' ? 'Chi tiết hồ sơ' :
+    'Hồ sơ cá nhân';
+
+  useEffect(() => {
+    setDocumentTitle(staffTopTitle);
+  }, [staffTopTitle]);
 
   const NAV = [
     { key: 'dashboard', label: 'Tổng quan', icon: <GridIcon /> },
@@ -144,14 +164,14 @@ export default function StaffApp({ userId, onLogout }: Props) {
   return (
     <div className="flex h-screen bg-slate-50 overflow-hidden">
       {/* Sidebar */}
-      <aside className="w-60 h-screen bg-white border-r border-gray-200 flex flex-col flex-shrink-0">
+      <aside className="w-60 h-screen bg-white border-r border-slate-200 flex flex-col flex-shrink-0">
         {/* Logo */}
-        <div className="relative px-4 py-3 border-b border-gray-100">
+        <div className="relative px-4 py-3 border-b border-slate-100">
           <div className="absolute top-0 left-0 right-0 h-[3px] hazard-stripe-thin" />
           <div className="flex items-center gap-2">
             <img src={cityfixLogo} alt="CityFix" className="h-12 w-24 object-contain object-left" />
-            <span className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-600 border border-orange-200 text-[10px] font-bold uppercase tracking-wider">
-              Cán bộ
+            <span className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-semibold">
+              Cán bộ kỹ thuật
             </span>
           </div>
         </div>
@@ -181,7 +201,7 @@ export default function StaffApp({ userId, onLogout }: Props) {
 
         {/* Dept info */}
         <div className="mx-3 mb-2.5 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5">
-          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">
+          <p className="text-[11px] font-semibold text-slate-500  mb-0.5">
             Cơ quan phụ trách
           </p>
           <p className="text-xs text-gray-800 font-semibold leading-snug line-clamp-2">
@@ -196,8 +216,8 @@ export default function StaffApp({ userId, onLogout }: Props) {
               {currentUser?.fullName ? currentUser.fullName.charAt(0).toUpperCase() : 'S'}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-gray-900 truncate">{currentUser?.fullName || 'Cán bộ Kỹ thuật'}</p>
-              <p className="text-[10px] font-semibold text-orange-600 uppercase tracking-wider">
+              <p className="text-xs font-bold text-gray-900 truncate">{currentUser?.fullName || 'Cán bộ kỹ thuật'}</p>
+              <p className="text-[10px] font-semibold text-orange-600 ">
                 Cán bộ kỹ thuật
               </p>
             </div>
@@ -215,18 +235,18 @@ export default function StaffApp({ userId, onLogout }: Props) {
       {/* Main Container */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Header trên cùng */}
-        <header className="h-14 bg-white border-b border-gray-200 flex items-center px-6 gap-4 flex-shrink-0">
+        <header className="h-14 bg-white border-b border-slate-200 flex items-center px-6 gap-3 flex-shrink-0">
           <div className="flex-1 min-w-0">
-            <h1 className="font-display text-base font-extrabold text-gray-900 tracking-tight truncate">
-              {page === 'dashboard' ? 'Tổng quan Công việc' :
-               page === 'tickets' || page === 'ticket-detail' ? 'Hồ sơ Tiếp nhận & Xử lý' : 'Hồ sơ cá nhân'}
+            <h1 className="font-display text-[15px] font-bold text-slate-900 tracking-tight truncate">
+              {staffTopTitle}
             </h1>
           </div>
-          <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 text-xs font-semibold hidden sm:inline-block truncate max-w-[260px]">
+          <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 text-[12px] font-semibold hidden sm:inline-block truncate max-w-[260px]">
             {resolvedDeptLabel}
           </span>
-          <div className="w-px h-4 bg-gray-200 hidden sm:block" />
-          <p className="font-mono-cf text-xs text-gray-500">
+          <NotificationBell onOpenTicket={(ticketId) => openTicket(ticketId)} />
+          <div className="w-px h-4 bg-slate-200 hidden sm:block" />
+          <p className="font-mono-cf text-[12px] text-slate-500">
             {new Date().toLocaleDateString('vi-VN')}
           </p>
         </header>

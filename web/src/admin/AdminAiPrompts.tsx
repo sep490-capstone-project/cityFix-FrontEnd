@@ -7,6 +7,7 @@ import {
   uploadAiPromptFile,
 } from '../services';
 import { FileTextIcon, ClockIcon, PaperclipIcon } from '../components/Icons';
+import PageHeader, { PAGE_CONTAINER, SECTION_TITLE, KPI_LABEL } from '../components/PageHeader';
 
 function PencilIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   return (
@@ -210,43 +211,35 @@ export default function AdminAiPrompts() {
   }
 
   return (
-    <div className="p-6 space-y-5 max-w-7xl mx-auto screen-enter">
+    <div className={PAGE_CONTAINER}>
       {/* Header Card */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="font-display text-xl lg:text-2xl font-extrabold text-gray-900">
-              Quản lý AI Prompt
-            </h1>
-          </div>
-          <p className="text-[12px] text-gray-500 mt-1">
-            Quản lý tệp tri thức & chỉ dẫn hệ thống (System Prompt) cho Chatbot AI trên ứng dụng di động của Cư dân. Tệp .txt UTF-8 được tự động chuyển đổi sang PDF tiếng Việt và lưu trữ trên Cloudinary.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            onClick={() => loadPromptData(false)}
-            disabled={loading}
-            className="px-3.5 py-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5"
-          >
-            <span>↻</span>
-            <span>Làm mới dữ liệu</span>
-          </button>
-          <button
-            onClick={handleDownloadCurrentTxt}
-            className="px-3.5 py-2 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700 text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-          >
-            <span>⬇</span>
-            <span>Tải tệp .txt hiện tại</span>
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Cấu hình AI Prompt"
+        subtitle="Quản lý tệp tri thức và chỉ dẫn hệ thống cho trợ lý ảo trên ứng dụng di động của cư dân"
+        actions={
+          <>
+            <button
+              onClick={() => loadPromptData(false)}
+              disabled={loading}
+              className="h-9 px-3 text-[12px] font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <span>↻</span>
+              <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
+            </button>
+            <button
+              onClick={handleDownloadCurrentTxt}
+              className="h-9 px-3.5 text-[12px] font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-xl transition-colors cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <span>Tải tệp .txt hiện tại</span>
+            </button>
+          </>
+        }
+      />
 
       {/* KPI Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-xs">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs">
+          <p className={KPI_LABEL}>
             Phiên bản đang áp dụng
           </p>
           <div className="mt-2 flex items-center justify-between">
@@ -269,7 +262,7 @@ export default function AdminAiPrompts() {
         </div>
 
         <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-xs">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+          <p className="text-[11px] font-bold  text-gray-400">
             Tổng số phiên bản lịch sử
           </p>
           <div className="mt-2 flex items-baseline gap-2">
@@ -285,7 +278,7 @@ export default function AdminAiPrompts() {
 
         <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+            <p className="text-[11px] font-bold  text-gray-400">
               Bản lưu trữ PDF mới nhất
             </p>
             <p className="text-xs text-gray-600 mt-1.5 truncate">
@@ -321,8 +314,8 @@ export default function AdminAiPrompts() {
             <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between bg-slate-50/60">
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                <h2 className="font-display text-sm font-extrabold text-gray-900">
-                  Nội dung AI Prompt Mới Nhất Đang Áp Dụng 
+                <h2 className={SECTION_TITLE}>
+                  Nội dung AI Prompt đang áp dụng
                 </h2>
               </div>
               {latestPrompt?.content && (
@@ -375,8 +368,8 @@ export default function AdminAiPrompts() {
           <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs">
             <div className="px-5 py-3.5 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-sm font-extrabold text-gray-900">
-                  Xuất Bản Phiên Bản AI Prompt Mới 
+                <h2 className={SECTION_TITLE}>
+                  Xuất bản phiên bản AI Prompt mới
                 </h2>
                 <p className="text-[11px] text-gray-500">
                   Hỗ trợ tải tệp .txt UTF-8 trực tiếp từ máy tính hoặc soạn thảo trên trình duyệt
@@ -519,8 +512,8 @@ export default function AdminAiPrompts() {
           <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs">
             <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between bg-slate-50/60">
               <div>
-                <h2 className="font-display text-sm font-extrabold text-gray-900">
-                  Lịch Sử Phiên Bản 
+                <h2 className={SECTION_TITLE}>
+                  Lịch sử phiên bản
                 </h2>
                 <p className="text-[11px] text-gray-500">
                   Lưu trữ lịch sử an toàn sắp xếp theo thời gian mới nhất

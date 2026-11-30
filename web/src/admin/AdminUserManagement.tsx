@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { message } from 'antd';
 import { BuildingIcon } from '../components/Icons';
 import { downloadCsvFile } from '../utils/exportFile';
+import PageHeader, { PAGE_CONTAINER } from '../components/PageHeader';
 import {
   getAdminUsers,
   createAdminUser,
@@ -536,50 +537,45 @@ export default function UserManagement() {
     statusF !== 'all';
 
   return (
-    <div className="p-6 space-y-5 max-w-7xl mx-auto screen-enter">
+    <div className={PAGE_CONTAINER}>
       {/* 1. Header Card */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="font-display text-xl lg:text-2xl font-extrabold text-gray-900">
-              Quản lý Tài khoản & Phân quyền Hệ thống
-            </h1>
-            <p className="text-[12px] text-gray-500 mt-1">
-              Quản lý danh sách Quản trị viên, Quản lý điều phối, Cán bộ kỹ thuật và Cư dân trên hệ thống CityFix
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
-            <span className="font-mono-cf text-xs font-bold text-orange-700 bg-orange-50 border border-orange-200 px-3 py-1.5 rounded-xl">
-              {filtered.length} / {users.length} người dùng
-            </span>
-
+      <PageHeader
+        title="Quản lý người dùng"
+        badges={
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
+            {filtered.length} / {users.length} người dùng
+          </span>
+        }
+        subtitle="Quản lý danh sách quản trị viên, quản lý điều phối, cán bộ kỹ thuật và cư dân trên hệ thống CityFix"
+        actions={
+          <>
             <button
               onClick={() => {
                 fetchUsers();
                 fetchDepartmentsList();
               }}
               disabled={loading}
-              className="px-3 py-1.5 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              className="h-9 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-[12px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
             >
               {loading ? 'Đang tải...' : '↻ Làm mới'}
             </button>
 
             <button
               onClick={handleExportUsers}
-              className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 text-xs font-semibold transition-colors cursor-pointer"
+              className="h-9 px-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[12px] font-semibold transition-colors cursor-pointer"
             >
               Xuất CSV
             </button>
 
             <button
               onClick={openCreate}
-              className="px-4 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[12px] font-semibold transition-colors shadow-2xs cursor-pointer"
             >
               + Tạo tài khoản
             </button>
-          </div>
-        </div>
+          </>
+        }
+      >
 
         {/* Search & Filter Bar */}
         <div className="pt-3 border-t border-gray-100 flex items-center gap-2.5 flex-wrap">
@@ -655,7 +651,7 @@ export default function UserManagement() {
             </button>
           )}
         </div>
-      </div>
+      </PageHeader>
 
       {/* 2. Table */}
       <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs">
@@ -675,7 +671,7 @@ export default function UserManagement() {
                 ].map((h) => (
                   <th
                     key={h}
-                    className="px-4 py-3 text-[11px] font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap"
+                    className="px-4 py-3 text-[11px] font-bold text-gray-400  whitespace-nowrap"
                   >
                     {h}
                   </th>
@@ -862,7 +858,7 @@ export default function UserManagement() {
                           key={r.label}
                           className="flex items-center gap-4 px-5 py-3"
                         >
-                          <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider w-32 flex-shrink-0">
+                          <p className="text-[11px] font-bold text-gray-400  w-32 flex-shrink-0">
                             {r.label}
                           </p>
                           <p
@@ -877,7 +873,7 @@ export default function UserManagement() {
 
                       {/* Cơ quan phụ trách */}
                       <div className="flex items-start gap-4 px-5 py-3">
-                        <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider w-32 flex-shrink-0 pt-1">
+                        <p className="text-[11px] font-bold text-gray-400  w-32 flex-shrink-0 pt-1">
                           {selDeptList.length > 1 ? `Cơ quan (${selDeptList.length})` : 'Cơ quan'}
                         </p>
                         <div className="flex-1">
@@ -904,7 +900,7 @@ export default function UserManagement() {
                       </div>
 
                       <div className="flex items-center gap-4 px-5 py-3">
-                        <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider w-32 flex-shrink-0">
+                        <p className="text-[11px] font-bold text-gray-400  w-32 flex-shrink-0">
                           Trạng thái
                         </p>
                         <span
@@ -924,7 +920,7 @@ export default function UserManagement() {
                       </div>
 
                       <div className="flex items-center gap-4 px-5 py-3">
-                        <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider w-32 flex-shrink-0">
+                        <p className="text-[11px] font-bold text-gray-400  w-32 flex-shrink-0">
                           Ngày tạo
                         </p>
                         <p className="text-xs text-gray-800 font-medium font-mono-cf">
@@ -947,7 +943,7 @@ export default function UserManagement() {
                 /* Create / Edit Mode */
                 <div className="px-5 py-5 grid grid-cols-2 gap-3 flex-1 overflow-y-auto bg-white">
                   <div className="space-y-1.5 col-span-2">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Họ và tên <span className="text-red-500">*</span>
                     </label>
                     <input
@@ -959,7 +955,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Email <span className="text-red-500">*</span>
                     </label>
                     <input
@@ -973,7 +969,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       {modal === 'create' ? 'Mật khẩu *' : 'Mật khẩu mới (tùy chọn)'}
                     </label>
                     <input
@@ -986,7 +982,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Số điện thoại
                     </label>
                     <input
@@ -998,7 +994,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Tỉnh / Thành phố
                     </label>
                     <select
@@ -1028,7 +1024,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Phường / Xã
                     </label>
                     <select
@@ -1056,7 +1052,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Địa chỉ
                     </label>
                     <input
@@ -1068,7 +1064,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Vai trò
                     </label>
                     <select
@@ -1104,7 +1100,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Trạng thái
                     </label>
                     <select
@@ -1121,7 +1117,7 @@ export default function UserManagement() {
                     <div className="space-y-2 col-span-2 bg-orange-50/40 border border-orange-200/80 rounded-2xl p-3.5">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-1.5">
-                          <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">
+                          <label className="text-[11px] font-bold text-gray-700 ">
                             Cơ quan quản lý ({form.departmentIds.length} đã chọn)
                           </label>
                         </div>
@@ -1144,7 +1140,7 @@ export default function UserManagement() {
                       </div>
 
                       <p className="text-[11px] text-gray-500">
-                        Vai trò Quản lý có thể được phân công phụ trách một hoặc nhiều cơ quan chuyên môn trên hệ thống.
+                        Vai trò Quản lý điều phối có thể được phân công phụ trách một hoặc nhiều cơ quan chuyên môn trên hệ thống.
                       </p>
 
                       {/* Filter search */}
@@ -1200,7 +1196,7 @@ export default function UserManagement() {
                     </div>
                   ) : (
                     <div className="space-y-1.5 col-span-2">
-                      <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                      <label className="text-[11px] font-bold text-gray-500 ">
                         Cơ quan / Phòng ban
                       </label>
                       <select

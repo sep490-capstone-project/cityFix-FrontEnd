@@ -16,6 +16,8 @@ import ManagerApp from './manager/ManagerApp';
 import { Ticket } from './data';
 import cityfixLogo from './assets/cityfix-logo.png';
 import { logout, getAccessToken, getRefreshToken, refreshAccessToken, decodeJwt, getProfile } from './services';
+import { NotificationBell } from './components';
+import { setDocumentTitle } from './components/PageHeader';
 
 import { useAppDispatch, useAppSelector } from './store';
 import { setCurrentPage, setSettingsTab, setUserInfo, resetUser } from './store/appSlice';
@@ -25,10 +27,10 @@ type AuthPage = 'login' | 'register' | 'app';
 
 const NAV: { key: string; label: string; icon: () => React.ReactElement; hasSubmenu?: boolean }[] = [
   { key: 'dashboard',     label: 'Tổng quan',          icon: GridIcon     },
-  { key: 'tickets',       label: 'Tra cứu Hồ sơ',      icon: TicketIcon   },
-  { key: 'analytics',     label: 'Thống kê & Báo cáo', icon: ChartIcon    },
-  { key: 'users',         label: 'Người dùng',         icon: UsersIcon    },
-  { key: 'settings',      label: 'Cài đặt Hệ thống',   icon: GearIcon,    hasSubmenu: true },
+  { key: 'tickets',       label: 'Tra cứu hồ sơ',      icon: TicketIcon   },
+  { key: 'analytics',     label: 'Thống kê & báo cáo', icon: ChartIcon    },
+  { key: 'users',         label: 'Quản lý người dùng', icon: UsersIcon    },
+  { key: 'settings',      label: 'Cài đặt hệ thống',   icon: GearIcon,    hasSubmenu: true },
   { key: 'steps',         label: 'Quy trình xử lý',    icon: ReviewIcon   },
   { key: 'ai-prompts',    label: 'Cấu hình AI Prompt', icon: SparklesIcon },
 ];
@@ -227,6 +229,26 @@ function MainApp() {
     dispatch(setCurrentPage({ page: p, id }));
   }
 
+  const adminTopTitle =
+    page === 'dashboard' ? 'Tổng quan' :
+    page === 'tickets' ? 'Tra cứu hồ sơ' :
+    page === 'ticket-detail' ? 'Chi tiết hồ sơ' :
+    page === 'analytics' ? 'Thống kê & báo cáo' :
+    page === 'users' ? 'Quản lý người dùng' :
+    page === 'steps' ? 'Quy trình xử lý' :
+    page === 'ai-prompts' ? 'Cấu hình AI Prompt' :
+    'Cài đặt hệ thống';
+
+  useEffect(() => {
+    if (authPage === 'register') {
+      setDocumentTitle('Đăng ký tài khoản');
+    } else if (authPage !== 'app') {
+      setDocumentTitle('Đăng nhập');
+    } else if (userRole !== 'MANAGER' && userRole !== 'STAFF') {
+      setDocumentTitle(adminTopTitle);
+    }
+  }, [authPage, userRole, adminTopTitle]);
+
   if (authPage === 'login') {
     return (
       <>
@@ -310,8 +332,8 @@ function MainApp() {
               className={collapsed ? 'h-9 w-9 object-contain' : 'h-12 w-24 object-contain object-left'}
             />
             {!collapsed && (
-              <span className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-600 border border-orange-200 text-[10px] font-bold uppercase tracking-wider">
-                Admin
+              <span className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-semibold">
+                Quản trị viên
               </span>
             )}
           </div>
@@ -368,7 +390,7 @@ function MainApp() {
                     {[
                       { sub: 'categories' as SettingsTab,    label: 'Danh mục sự cố' },
                       { sub: 'subcategories' as SettingsTab, label: 'Danh mục con' },
-                      { sub: 'departments' as SettingsTab,   label: 'Cơ quan' },
+                      { sub: 'departments' as SettingsTab,   label: 'Cơ quan phụ trách' },
                       { sub: 'routing' as SettingsTab,       label: 'Quy tắc định tuyến' },
                     ].map(s => {
                       const isSubActive = page === 'settings' && settingsTab === s.sub;
@@ -403,7 +425,7 @@ function MainApp() {
             {!collapsed && (
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-gray-900 truncate">{userEmail || 'admin@cityfix.vn'}</p>
-                <p className="text-[10px] font-semibold text-orange-600 uppercase tracking-wider">Quản trị viên</p>
+                <p className="text-[10px] font-semibold text-orange-600 ">Quản trị viên</p>
               </div>
             )}
             {!collapsed && (
@@ -422,23 +444,18 @@ function MainApp() {
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Header */}
-        <header className="h-14 bg-white border-b border-gray-200 flex items-center px-6 gap-4 flex-shrink-0">
+        <header className="h-14 bg-white border-b border-slate-200 flex items-center px-6 gap-3 flex-shrink-0">
           <div className="flex-1 min-w-0">
-            <h1 className="font-display text-base font-extrabold text-gray-900 tracking-tight truncate">
-              {page === 'dashboard' ? 'Tổng quan Hệ thống' :
-               page === 'tickets' || page === 'ticket-detail' ? 'Tra cứu Hồ sơ Sự cố' :
-               page === 'analytics' ? 'Thống kê & Báo cáo' :
-               page === 'users' ? 'Quản lý Người dùng' :
-               page === 'steps' ? 'Quản lý Quy trình Xử lý' :
-               page === 'ai-prompts' ? 'Quản lý AI Prompt · Trợ lý Ảo CityFix' :
-               'Cài đặt Hệ thống'}
+            <h1 className="font-display text-[15px] font-bold text-slate-900 tracking-tight truncate">
+              {adminTopTitle}
             </h1>
           </div>
-          <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 text-xs font-semibold hidden sm:inline-block">
-            Quản trị viên Hệ thống
+          <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 text-[12px] font-semibold hidden sm:inline-block">
+            Quản trị viên
           </span>
-          <div className="w-px h-4 bg-gray-200 hidden sm:block" />
-          <p className="font-mono-cf text-xs text-gray-500">
+          <NotificationBell onOpenTicket={(ticketId) => navigate('ticket-detail', ticketId)} />
+          <div className="w-px h-4 bg-slate-200 hidden sm:block" />
+          <p className="font-mono-cf text-[12px] text-slate-500">
             {new Date().toLocaleDateString('vi-VN')}
           </p>
         </header>

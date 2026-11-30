@@ -13,7 +13,7 @@ import {
   AdminTicketRatingItem,
 } from '../services';
 import { MapPinIcon, CameraIcon } from '../components/Icons';
-import PageHeader, { PageBackButton, PAGE_CONTAINER } from '../components/PageHeader';
+import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
 
 interface Props {
   ticket?: Ticket | null;
@@ -24,13 +24,13 @@ interface Props {
 const ACTION_LABEL: Record<string, string> = {
   CREATED:            'Người dân gửi phản ánh sự cố',
   AI_REVIEWED:        'Hệ thống tiếp nhận & phân loại tự động',
-  MANUAL_APPROVED:    'Quản trị / Điều phối viên xác nhận hồ sơ',
-  ROUTED:             'Định tuyến tự động về Cơ quan phụ trách',
-  ASSIGNED:           'Giao việc cho Cán bộ hiện trường',
-  REASSIGNED:         'Điều chuyển Cán bộ xử lý',
-  REROUTED:           'Chuyển tuyến sang Đơn vị khác',
-  WORK_STARTED:       'Cán bộ bắt đầu xử lý tại hiện trường',
-  EVIDENCE_SUBMITTED: 'Cán bộ tải lên ảnh minh chứng hoàn thành',
+  MANUAL_APPROVED:    'Quản trị viên / Quản lý điều phối xác nhận hồ sơ',
+  ROUTED:             'Định tuyến tự động về cơ quan phụ trách',
+  ASSIGNED:           'Giao việc cho Cán bộ kỹ thuật',
+  REASSIGNED:         'Điều chuyển Cán bộ kỹ thuật',
+  REROUTED:           'Chuyển tuyến sang đơn vị khác',
+  WORK_STARTED:       'Cán bộ kỹ thuật bắt đầu xử lý tại hiện trường',
+  EVIDENCE_SUBMITTED: 'Cán bộ kỹ thuật tải lên ảnh minh chứng hoàn thành',
   CLOSED:             'Xác nhận hoàn tất & đóng hồ sơ sự cố',
 };
 
@@ -232,7 +232,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
     {
       key: 'IN_PROGRESS',
       title: '3. Đang xử lý',
-      desc: ticket.assigneeName || 'Cán bộ hiện trường',
+      desc: ticket.assigneeName || 'Cán bộ kỹ thuật',
       time: ticket.deadline ? `Hạn: ${ticket.deadline}` : undefined,
     },
     {
@@ -260,20 +260,18 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
       {/* ── Tiêu đề trang: Quay lại + Mã hồ sơ + Trạng thái ── */}
       <PageHeader
         leading={<PageBackButton onClick={onBack} label="Quay lại" />}
-        title={<span title={ticket.ticketId}>Hồ sơ #{String(ticket.ticketId || '').slice(0, 8)}</span>}
+        title="Chi tiết hồ sơ"
         badges={
           <>
-            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${st.cls}`}>
+            <span title={ticket.ticketId} className="font-mono-cf px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+              #{String(ticket.ticketId || '').slice(0, 8)}
+            </span>
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${st.cls}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
               {st.label}
             </span>
-            {ticket.isLifeThreatening && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-red-300 bg-red-50 text-red-700 text-[11px] font-bold">
-                <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
-                Khẩn cấp (SOS)
-              </span>
-            )}
-            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${sv.cls}`}>
+            {ticket.isLifeThreatening && <SosBadge />}
+            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${sv.cls}`}>
               Mức độ: {sv.label}
             </span>
           </>
@@ -322,8 +320,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
           <div>
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-orange-500 animate-pulse" />
-              <h3 className="font-display text-sm font-bold text-gray-900">
-                Sơ đồ Tiến trình Vòng đời Hồ sơ (Lifecycle Pipeline)
+              <h3 className={SECTION_TITLE}>
+                Sơ đồ tiến trình vòng đời hồ sơ
               </h3>
               <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${st.cls}`}>
                 <span className={`inline-block w-1.5 h-1.5 rounded-full ${st.dot} mr-1.5`} />
@@ -493,7 +491,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
 
             <div className="p-5 space-y-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">
+                <p className="text-[11px] font-bold  text-gray-400 mb-1.5">
                   Nội dung phản ánh từ người dân
                 </p>
                 <p className="text-gray-900 text-sm leading-relaxed font-medium bg-gray-50 rounded-xl p-3.5 border border-gray-100">
@@ -504,8 +502,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
               {/* Ảnh minh chứng khắc phục nếu đã có */}
               {ticket.evidenceUrls && ticket.evidenceUrls.length > 0 && (
                 <div className="pt-2 border-t border-gray-100">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 mb-2">
-                    Hình ảnh Minh chứng Kết quả Xử lý ({ticket.evidenceUrls.length} ảnh)
+                  <p className="text-[11px] font-bold  text-emerald-700 mb-2">
+                    Hình ảnh minh chứng kết quả xử lý ({ticket.evidenceUrls.length} ảnh)
                   </p>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     {ticket.evidenceUrls.map((url, idx) => (
@@ -537,8 +535,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                    <h3 className="font-display text-sm font-bold text-gray-900">
-                      Sơ đồ & Tiến độ Quy trình Thực hiện Thực tế
+                    <h3 className={SECTION_TITLE}>
+                      Sơ đồ & tiến độ quy trình thực hiện thực tế
                     </h3>
                   </div>
                   <p className="text-xs text-gray-500 mt-0.5">
@@ -601,7 +599,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                           </div>
 
                           <div className="text-[10px] text-gray-500 truncate mt-1">
-                            {s.assigneeName ? `Cán bộ: ${s.assigneeName}` : 'Chưa phân công'}
+                            {s.assigneeName ? `Cán bộ kỹ thuật: ${s.assigneeName}` : 'Chưa phân công'}
                           </div>
                         </div>
 
@@ -646,7 +644,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-gray-500 pt-1">
                         <div>
-                          Cán bộ:{' '}
+                          Cán bộ kỹ thuật:{' '}
                           <strong className="text-gray-800">{s.assigneeName || 'Chưa phân công'}</strong>
                         </div>
                         {s.deadline && (
@@ -695,8 +693,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
           <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="font-display text-sm font-bold text-gray-900">
-                  Nhật ký Giải quyết Hồ sơ
+                <h3 className={SECTION_TITLE}>
+                  Nhật ký giải quyết hồ sơ
                 </h3>
                 <p className="text-xs text-gray-500 mt-0.5">
                   Lịch sử toàn bộ quá trình tiếp nhận, phân tuyến và xử lý sự cố
@@ -742,8 +740,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
           {/* Đánh giá của người dân (nếu có) */}
           {ratings.length > 0 && (
             <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs">
-              <h3 className="font-display text-sm font-bold text-gray-900 mb-3">
-                Đánh giá từ Người dân ({ratings.length})
+              <h3 className={`${SECTION_TITLE} mb-3`}>
+                Đánh giá từ người dân ({ratings.length})
               </h3>
               <div className="space-y-2.5">
                 {ratings.map((r) => (
@@ -769,8 +767,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
 
           {/* Cơ quan & Phân tuyến */}
           <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs space-y-3">
-            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-gray-400">
-              Thông tin Định tuyến & Xử lý
+            <h3 className="font-display text-[14px] font-bold text-slate-900 pb-2 border-b border-slate-100">
+              Thông tin định tuyến & xử lý
             </h3>
             <div className="space-y-2.5 text-xs">
               <InfoRow label="Cơ quan phụ trách" value={deptName} highlight />
@@ -786,7 +784,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                 <InfoRow label="Danh mục con" value={ticket.subCategoryName} />
               )}
               <InfoRow
-                label="Cán bộ hiện trường"
+                label="Cán bộ kỹ thuật"
                 value={ticket.assigneeName ?? ticket.assigneeId ?? 'Chưa phân công'}
               />
               <InfoRow label="Cảnh báo an toàn" value={dg.label} />
@@ -796,8 +794,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
 
           {/* Vị trí & Địa bàn hành chính */}
           <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs space-y-3">
-            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-gray-400">
-              Vị trí & Địa bàn Hành chính
+            <h3 className="font-display text-[14px] font-bold text-slate-900 pb-2 border-b border-slate-100">
+              Vị trí & địa bàn hành chính
             </h3>
             <div className="space-y-2.5 text-xs">
               <InfoRow label="Địa chỉ chi tiết" value={ticket.address} />
@@ -826,8 +824,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
 
           {/* Người gửi phản ánh */}
           <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs space-y-3">
-            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-gray-400">
-              Thông tin Người gửi Phản ánh
+            <h3 className="font-display text-[14px] font-bold text-slate-900 pb-2 border-b border-slate-100">
+              Thông tin người gửi phản ánh
             </h3>
             <div className="space-y-2.5 text-xs">
               <InfoRow label="Họ và tên" value={ticket.reporterName ?? 'Người dân'} />

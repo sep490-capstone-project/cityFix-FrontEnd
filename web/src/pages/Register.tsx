@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import cityfixLogo from '../assets/cityfix-logo.png';
 import registerBackground from '../assets/register-city-background.jpg';
 import { register, verifyPhoneFirebase, ApiError } from '../services';
+import { setDocumentTitle } from '../components/PageHeader';
 import {
   VN_PROVINCES_2025,
   Province2025,
@@ -48,6 +49,10 @@ export default function Register({
 
   // Picker modal state for 2025 Merged Provinces & Wards (giống Mobile)
   const [pickerMode, setPickerMode] = useState<'province' | 'ward' | null>(null);
+
+  useEffect(() => {
+    setDocumentTitle('Đăng ký tài khoản');
+  }, []);
   const [pickerSearch, setPickerSearch] = useState('');
   const [availableWards, setAvailableWards] = useState<string[]>([]);
   const [loadingWards, setLoadingWards] = useState(false);
@@ -482,9 +487,9 @@ export default function Register({
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500" />
           </span>
-          <span className="text-slate-700 font-bold uppercase tracking-wider text-[10px]">Cổng Quản Trị Đô Thị TP.HCM</span>
+          <span className="text-slate-700 font-bold  text-[10px]">Cổng quản trị đô thị TP.HCM</span>
           <span className="text-slate-300">|</span>
-          <span className="font-mono-cf text-[10px] text-slate-500">Đăng ký Tài khoản Hệ thống</span>
+          <span className="font-mono-cf text-[10px] text-slate-500">Đăng ký tài khoản hệ thống</span>
         </div>
       </div>
 
@@ -512,8 +517,8 @@ export default function Register({
         {/* Logo */}
         <div className="flex flex-col items-center mb-4 text-center">
           <img src={cityfixLogo} alt="CityFix" className="w-36 h-28 object-contain -mb-3 drop-shadow-2xs" />
-          <h2 className="text-[11px] font-bold text-slate-600 uppercase tracking-[0.2em] mt-1">
-            ĐĂNG KÝ TÀI KHOẢN CITYFIX
+          <h2 className="text-[11px] font-bold text-slate-600  mt-1">
+            Đăng ký tài khoản CityFix
           </h2>
         </div>
 
@@ -528,7 +533,7 @@ export default function Register({
                 {s}
               </div>
               <span
-                className={`text-[10px] font-bold uppercase tracking-wider truncate ${
+                className={`text-[10px] font-bold  truncate ${
                   step >= s ? 'text-slate-800' : 'text-slate-400'
                 }`}
               >
@@ -624,7 +629,7 @@ export default function Register({
                       'repeating-linear-gradient(-45deg,white,white 8px,transparent 8px,transparent 16px)',
                   }}
                 />
-                <span className="relative text-white font-bold uppercase tracking-wide text-[13px]">
+                <span className="relative text-white font-bold text-[13px]">
                   Tiếp theo →
                 </span>
               </button>
@@ -803,7 +808,7 @@ export default function Register({
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="flex-1 rounded-xl border border-gray-300 px-4 py-3 text-gray-600 hover:text-gray-800 text-[13px] font-semibold uppercase tracking-wide transition-colors active:scale-[0.97] cursor-pointer"
+                  className="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-slate-600 hover:text-slate-800 text-[13px] font-semibold transition-colors active:scale-[0.97] cursor-pointer"
                 >
                   ← Quay lại
                 </button>
@@ -820,7 +825,7 @@ export default function Register({
                         'repeating-linear-gradient(-45deg,white,white 8px,transparent 8px,transparent 16px)',
                     }}
                   />
-                  <span className="relative text-white font-bold uppercase tracking-wide text-[13px]">
+                  <span className="relative text-white font-bold text-[13px]">
                     {loading ? 'Đang gửi đăng ký...' : 'Đăng ký ngay'}
                   </span>
                 </button>
@@ -847,7 +852,7 @@ export default function Register({
                   </svg>
                 </div>
                 <h3 className="text-[16px] font-bold text-gray-900">
-                  Xác thực Số điện thoại
+                  Xác thực số điện thoại
                 </h3>
                 <p className="text-[12px] text-gray-500">
                   Mã OTP 6 chữ số được gửi qua SMS tới số điện thoại:
@@ -879,7 +884,7 @@ export default function Register({
               {otpSent && (
                 <>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em] block text-center">
+                    <label className="text-[12px] font-semibold text-slate-600  block text-center">
                       Nhập mã OTP SMS (6 chữ số)
                     </label>
                     <input
@@ -901,7 +906,7 @@ export default function Register({
                     className="w-full relative rounded-xl overflow-hidden px-4 py-3 active:scale-[0.97] transition-transform disabled:opacity-50 cursor-pointer"
                   >
                     <div className="absolute inset-0 bg-gradient-to-r from-[#c2410c] to-[#f97316]" />
-                    <span className="relative text-white font-bold uppercase tracking-wide text-[13px]">
+                    <span className="relative text-white font-bold text-[13px]">
                       {loading ? 'Đang xác thực...' : 'Xác thực số điện thoại'}
                     </span>
                   </button>
@@ -1004,7 +1009,7 @@ export default function Register({
               {/* Thành phố lớn chọn nhanh */}
               {pickerMode === 'province' && !pickerSearch.trim() && (
                 <div className="mt-2.5">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+                  <p className="text-[10px] font-bold text-slate-400  mb-1.5">
                     Đô thị trung ương phổ biến
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -1124,7 +1129,7 @@ function Field({
 }) {
   return (
     <div className="space-y-1.5">
-      <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+      <label className="text-[12px] font-semibold text-slate-600 ">
         {label}
       </label>
       {children}

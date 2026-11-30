@@ -2,67 +2,72 @@
 
 export const cityFixTheme: ThemeConfig = {
   token: {
-    colorPrimary: '#f97316',
-    colorInfo: '#f97316',
-    colorSuccess: '#16a34a',
+    colorPrimary: '#ea580c',
+    colorInfo: '#ea580c',
+    colorSuccess: '#059669',
     colorWarning: '#d97706',
     colorError: '#dc2626',
 
     colorBgBase: '#ffffff',
     colorBgContainer: '#ffffff',
     colorBgElevated: '#ffffff',
-    colorBgLayout: '#f5f5f5',
+    colorBgLayout: '#f8fafc',
 
-    colorBorder: '#e5e7eb',
-    colorBorderSecondary: '#f3f4f6',
+    colorBorder: '#e2e8f0',
+    colorBorderSecondary: '#f1f5f9',
 
-    colorText: '#111827',
-    colorTextSecondary: '#6b7280',
-    colorTextTertiary: '#9ca3af',
-    colorTextQuaternary: '#d1d5db',
+    colorText: '#0f172a',
+    colorTextSecondary: '#64748b',
+    colorTextTertiary: '#94a3b8',
+    colorTextQuaternary: '#cbd5e1',
 
+    fontSize: 13,
     borderRadius: 12,
 
     fontFamily:
-      "'Noto Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+      "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
   },
 
   components: {
     Button: {
-      colorPrimary: '#f97316',
+      colorPrimary: '#ea580c',
       algorithm: true,
-      borderRadius: 10,
-      controlHeight: 38,
+      borderRadius: 12,
+      controlHeight: 36,
       fontWeight: 600,
+      fontSize: 12,
     },
 
     Table: {
       colorBgContainer: '#ffffff',
-      headerBg: '#f9fafb',
-      headerColor: '#6b7280',
+      headerBg: '#f8fafc',
+      headerColor: '#64748b',
       rowHoverBg: '#fff7ed',
-      borderColor: '#e5e7eb',
+      borderColor: '#e2e8f0',
       borderRadius: 16,
+      fontSize: 13,
     },
 
     Select: {
       colorBgContainer: '#ffffff',
       colorBgElevated: '#ffffff',
-      colorBorder: '#e5e7eb',
-      controlHeight: 38,
-      borderRadius: 10,
+      colorBorder: '#e2e8f0',
+      controlHeight: 36,
+      borderRadius: 12,
+      fontSize: 13,
     },
 
     Input: {
       colorBgContainer: '#ffffff',
-      colorBorder: '#e5e7eb',
-      controlHeight: 38,
-      borderRadius: 10,
+      colorBorder: '#e2e8f0',
+      controlHeight: 36,
+      borderRadius: 12,
+      fontSize: 13,
     },
 
     Card: {
       colorBgContainer: '#ffffff',
-      colorBorderSecondary: '#e5e7eb',
+      colorBorderSecondary: '#e2e8f0',
       borderRadiusLG: 16,
     },
 
@@ -70,6 +75,7 @@ export const cityFixTheme: ThemeConfig = {
       contentBg: '#ffffff',
       headerBg: '#ffffff',
       borderRadiusLG: 16,
+      titleFontSize: 16,
     },
 
     Drawer: {
@@ -77,25 +83,25 @@ export const cityFixTheme: ThemeConfig = {
     },
 
     Tag: {
-      borderRadiusSM: 6,
+      borderRadiusSM: 8,
     },
 
     Steps: {
-      colorPrimary: '#f97316',
+      colorPrimary: '#ea580c',
     },
 
     Tabs: {
-      colorPrimary: '#f97316',
-      itemColor: '#6b7280',
-      itemHoverColor: '#f97316',
-      itemSelectedColor: '#f97316',
+      colorPrimary: '#ea580c',
+      itemColor: '#64748b',
+      itemHoverColor: '#ea580c',
+      itemSelectedColor: '#ea580c',
     },
 
     Menu: {
       colorBgContainer: '#ffffff',
-      itemColor: '#6b7280',
-      itemHoverColor: '#f97316',
-      itemSelectedColor: '#f97316',
+      itemColor: '#64748b',
+      itemHoverColor: '#ea580c',
+      itemSelectedColor: '#ea580c',
       itemSelectedBg: '#fff7ed',
     },
   },

@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import cityfixLogo from '../assets/cityfix-logo.png';
 import registerBackground from '../assets/register-city-background.jpg';
 import { login, decodeJwt, ApiError, getProfile, resetPassword } from '../services';
+import { setDocumentTitle } from '../components/PageHeader';
 import {
   loadFirebaseSdk,
   formatPhoneNumberE164,
@@ -41,6 +42,10 @@ export default function Login({ onLogin, onGoRegister }: Props) {
 
   const confirmationResultRef = useRef<any>(null);
   const recaptchaVerifierRef = useRef<any>(null);
+
+  useEffect(() => {
+    setDocumentTitle(resetMode ? 'Khôi phục mật khẩu' : 'Đăng nhập');
+  }, [resetMode]);
 
   useEffect(() => {
     if (resendTimer > 0) {
@@ -405,9 +410,9 @@ export default function Login({ onLogin, onGoRegister }: Props) {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500" />
           </span>
-          <span className="text-slate-700 font-bold uppercase tracking-wider text-[10px]">CityFix · Cổng Điều Phối & Quản Trị Đô Thị</span>
+          <span className="text-slate-700 font-bold  text-[10px]">CityFix · Cổng điều phối & quản trị đô thị</span>
           <span className="text-slate-300">|</span>
-          <span className="font-mono-cf text-[10px] text-slate-500">Hệ thống Trực tuyến 24/7</span>
+          <span className="font-mono-cf text-[10px] text-slate-500">Hệ thống trực tuyến 24/7</span>
         </div>
       </div>
 
@@ -480,10 +485,10 @@ export default function Login({ onLogin, onGoRegister }: Props) {
             alt="CityFix"
             className="w-36 h-28 object-contain -mb-3 drop-shadow-2xs"
           />
-          <h2 className="text-[11px] font-bold text-slate-600 uppercase tracking-[0.2em] mt-1">
+          <h2 className="text-[11px] font-bold text-slate-600  mt-1">
             {resetMode
-              ? 'KHÔI PHỤC MẬT KHẨU QUA SỐ ĐIỆN THOẠI'
-              : 'CỔNG ĐIỀU PHỐI & QUẢN TRỊ — ĐĂNG NHẬP'}
+              ? 'Khôi phục mật khẩu qua số điện thoại'
+              : 'Cổng điều phối & quản trị — Đăng nhập'}
           </h2>
         </div>
 
@@ -502,8 +507,8 @@ export default function Login({ onLogin, onGoRegister }: Props) {
 
                 {/* Email Field */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.14em] block">
-                    EMAIL
+                  <label className="text-[10px] font-bold text-slate-500  block">
+                    Email
                   </label>
                   <div className="relative flex items-center">
                     <span className="absolute left-3.5 text-slate-400">
@@ -528,8 +533,8 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                 {/* Mật khẩu Field */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.14em]">
-                      MẬT KHẨU
+                    <label className="text-[10px] font-bold text-slate-500 ">
+                      Mật khẩu
                     </label>
                     <button
                       type="button"
@@ -583,7 +588,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                   </div>
                 )}
 
-                {/* Button ĐĂNG NHẬP */}
+                {/* Button Đăng nhập */}
                 <button
                   type="submit"
                   disabled={loading}
@@ -591,7 +596,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                 >
                   <div className="absolute inset-0 bg-gradient-to-r from-[#ea580c] to-[#f97316] group-hover:from-[#c2410c] group-hover:to-[#ea580c] transition-all" />
                   <div className="absolute inset-0 opacity-0 group-hover:opacity-15 bg-gradient-to-r from-transparent via-white to-transparent transition-opacity" />
-                  <span className="relative flex items-center justify-center gap-1.5 text-white font-bold uppercase tracking-wider text-[13px]">
+                  <span className="relative flex items-center justify-center gap-1.5 text-white font-bold text-[13px]">
                     {loading ? (
                       <>
                         <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24" fill="none">
@@ -602,7 +607,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                       </>
                     ) : (
                       <>
-                        <span>ĐĂNG NHẬP</span>
+                        <span>Đăng nhập</span>
                         <span className="text-[14px] font-normal transition-transform group-hover:translate-x-1">→</span>
                       </>
                     )}
@@ -611,7 +616,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
               </form>
             </>
           ) : (
-            /* LUỒNG ĐẶT LẠI MẬT KHẨU 3 BƯỚC QUA FIREBASE SMS OTP */
+            /* LUỒNG ĐẶT LẠI Mật khẩu 3 BƯỚC QUA FIREBASE SMS OTP */
             <div className="p-6 space-y-4">
               {/* Thanh tiến trình 3 bước */}
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
@@ -631,7 +636,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                       {s}
                     </span>
                     <span
-                      className={`text-[10px] font-bold uppercase ${
+                      className={`text-[10px] font-bold ${
                         resetStep >= s ? 'text-slate-800' : 'text-slate-400'
                       }`}
                     >
@@ -657,8 +662,8 @@ export default function Login({ onLogin, onGoRegister }: Props) {
               {resetStep === 1 && (
                 <form onSubmit={handleSendResetSms} className="space-y-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.14em] block">
-                      SỐ ĐIỆN THOẠI ĐÃ ĐĂNG KÝ
+                    <label className="text-[10px] font-bold text-slate-500  block">
+                      Số điện thoại đã đăng ký
                     </label>
                     <input
                       type="tel"
@@ -688,7 +693,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                     className="w-full relative rounded-xl overflow-hidden py-2.5 px-4 disabled:opacity-50 cursor-pointer"
                   >
                     <div className="absolute inset-0 bg-gradient-to-r from-[#ea580c] to-[#f97316]" />
-                    <span className="relative text-white font-bold uppercase tracking-wider text-[12px]">
+                    <span className="relative text-white font-bold text-[13px]">
                       {resetLoading ? 'Đang gửi mã OTP...' : 'Gửi mã OTP qua SMS'}
                     </span>
                   </button>
@@ -699,8 +704,8 @@ export default function Login({ onLogin, onGoRegister }: Props) {
               {resetStep === 2 && (
                 <form onSubmit={handleConfirmResetOtp} className="space-y-4">
                   <div className="space-y-1.5 text-center">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.14em] block">
-                      NHẬP MÃ OTP 6 CHỮ SỐ
+                    <label className="text-[10px] font-bold text-slate-500  block">
+                      Nhập mã OTP 6 chữ số
                     </label>
                     <input
                       type="text"
@@ -721,7 +726,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                     className="w-full relative rounded-xl overflow-hidden py-2.5 px-4 disabled:opacity-50 cursor-pointer"
                   >
                     <div className="absolute inset-0 bg-gradient-to-r from-[#ea580c] to-[#f97316]" />
-                    <span className="relative text-white font-bold uppercase tracking-wider text-[12px]">
+                    <span className="relative text-white font-bold text-[13px]">
                       {resetLoading ? 'Đang xác minh...' : 'Xác nhận mã OTP'}
                     </span>
                   </button>
@@ -748,8 +753,8 @@ export default function Login({ onLogin, onGoRegister }: Props) {
               {resetStep === 3 && (
                 <form onSubmit={handleSaveNewPassword} className="space-y-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.14em] block">
-                      MẬT KHẨU MỚI
+                    <label className="text-[10px] font-bold text-slate-500  block">
+                      Mật khẩu mới
                     </label>
                     <input
                       type="password"
@@ -764,8 +769,8 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.14em] block">
-                      XÁC NHẬN MẬT KHẨU MỚI
+                    <label className="text-[10px] font-bold text-slate-500  block">
+                      XÁC NHẬN Mật khẩu mới
                     </label>
                     <input
                       type="password"
@@ -785,7 +790,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                     className="w-full relative rounded-xl overflow-hidden py-2.5 px-4 disabled:opacity-50 cursor-pointer"
                   >
                     <div className="absolute inset-0 bg-gradient-to-r from-[#ea580c] to-[#f97316]" />
-                    <span className="relative text-white font-bold uppercase tracking-wider text-[12px]">
+                    <span className="relative text-white font-bold text-[13px]">
                       {resetLoading ? 'Đang cập nhật...' : 'Lưu mật khẩu mới'}
                     </span>
                   </button>

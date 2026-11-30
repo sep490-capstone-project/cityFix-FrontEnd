@@ -153,9 +153,9 @@ export function dangerInfo(s: string)  { return DANGER_MAP[s as DangerLevel] ?? 
 export const PRIORITY_MAP: Record<string, { label: string; cls: string }> = {
   CRITICAL: { label: 'Khẩn cấp',    cls: 'text-red-700 bg-red-50 border-red-200'          },
   URGENT:   { label: 'Khẩn cấp',    cls: 'text-red-700 bg-red-50 border-red-200'          },
-  HIGH:     { label: 'Ưu tiên cao', cls: 'text-orange-700 bg-orange-50 border-orange-200' },
+  HIGH:     { label: 'Cao',         cls: 'text-orange-700 bg-orange-50 border-orange-200' },
   MEDIUM:   { label: 'Trung bình',  cls: 'text-slate-700 bg-slate-100 border-slate-200'   },
-  NORMAL:   { label: 'Bình thường', cls: 'text-slate-700 bg-slate-100 border-slate-200'   },
+  NORMAL:   { label: 'Trung bình',  cls: 'text-slate-700 bg-slate-100 border-slate-200'   },
   LOW:      { label: 'Thấp',        cls: 'text-gray-500 bg-gray-50 border-gray-200'       },
 };
 
