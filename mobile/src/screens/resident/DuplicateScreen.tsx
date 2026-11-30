@@ -1308,49 +1308,24 @@ export default function DuplicateScreen({
               )}
             </TouchableOpacity>
 
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              {/* CREATE ANYWAY */}
-              <TouchableOpacity
-                style={[styles.cancelActionBtn, { flex: 1, borderColor: '#fed7aa', backgroundColor: '#fff7ed' }]}
-                disabled={creatingAnyway || upvoteState === 'loading'}
-                onPress={handleCreateAnyway}
-                activeOpacity={0.85}
-              >
-                {creatingAnyway ? (
-                  <ActivityIndicator size="small" color="#ea580c" />
-                ) : (
-                  <>
-                    <Ionicons
-                      name="add-circle-outline"
-                      size={18}
-                      color="#ea580c"
-                    />
-                    <Text style={[styles.cancelActionBtnText, { color: '#ea580c' }]}>
-                      Vẫn tạo báo cáo mới
-                    </Text>
-                  </>
-                )}
-              </TouchableOpacity>
-
-              {/* CANCEL */}
-              <TouchableOpacity
-                style={[styles.cancelActionBtn, { flex: 1 }]}
-                disabled={creatingAnyway || upvoteState === 'loading'}
-                onPress={() =>
-                  setShowCancelDialog(true)
-                }
-                activeOpacity={0.85}
-              >
-                <Ionicons
-                  name="close-circle-outline"
-                  size={18}
-                  color="#dc2626"
-                />
-                <Text style={styles.cancelActionBtnText}>
-                  Hủy báo cáo
-                </Text>
-              </TouchableOpacity>
-            </View>
+            {/* CANCEL */}
+            <TouchableOpacity
+              style={styles.cancelActionBtn}
+              disabled={upvoteState === 'loading'}
+              onPress={() =>
+                setShowCancelDialog(true)
+              }
+              activeOpacity={0.85}
+            >
+              <Ionicons
+                name="close-circle-outline"
+                size={18}
+                color="#dc2626"
+              />
+              <Text style={styles.cancelActionBtnText}>
+                Hủy báo cáo
+              </Text>
+            </TouchableOpacity>
           </View>
         )}
       </View>

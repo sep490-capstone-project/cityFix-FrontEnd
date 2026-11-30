@@ -43,6 +43,35 @@ export interface StepReadiness {
   totalDependenciesCount: number;
 }
 
+const templateStepNameCache = new Map<string, string>();
+
+export function registerTemplateStepsCache(
+  steps?: Array<{ stepId?: string; id?: string; stepName?: string; name?: string }>
+): void {
+  if (!Array.isArray(steps)) return;
+  steps.forEach((s) => {
+    const id = (s?.stepId || s?.id || '').trim();
+    const name = (s?.stepName || s?.name || '').trim();
+    if (id && name) {
+      templateStepNameCache.set(id, name);
+    }
+  });
+}
+
+function extractStepDisplayName(stepObj: any): string {
+  if (!stepObj) return '';
+  return (
+    stepObj.stepName ||
+    stepObj.name ||
+    stepObj.title ||
+    stepObj.stepTitle ||
+    stepObj.step?.stepName ||
+    stepObj.step?.name ||
+    stepObj.notes ||
+    ''
+  ).trim();
+}
+
 /**
  * Kiểm tra xem bước có thể làm ngay tức thì hay phải chờ bước phụ thuộc
  */
@@ -78,26 +107,44 @@ export function checkStepReadiness(
 
   const pendingDependencies: Array<{ id: string; name: string; status: string }> = [];
 
-  for (const depId of depIds) {
-    const parent = allSteps.find(
+  for (let dIdx = 0; dIdx < depIds.length; dIdx++) {
+    const depId = depIds[dIdx];
+    let parent = allSteps.find(
       (s) =>
-        (s.id && s.id === depId) ||
-        (s.stepId && s.stepId === depId) ||
-        ((s as any).ticketStepId && (s as any).ticketStepId === depId)
+        (s?.id && s.id === depId) ||
+        (s?.stepId && s.stepId === depId) ||
+        ((s as any)?.ticketStepId && (s as any).ticketStepId === depId) ||
+        ((s as any)?.templateStepId && (s as any).templateStepId === depId) ||
+        ((s as any)?.step?.id && (s as any).step.id === depId) ||
+        ((s as any)?.step?.stepId && (s as any).step.stepId === depId)
     );
+
+    // Nếu depId là template stepId đã lưu trong cache, tìm bước tương ứng trong allSteps theo tên bước
+    const cachedTemplateName = templateStepNameCache.get(depId);
+    if (!parent && cachedTemplateName) {
+      parent = allSteps.find(
+        (s) =>
+          s !== st &&
+          extractStepDisplayName(s).toLowerCase() === cachedTemplateName.toLowerCase()
+      );
+    }
 
     const isFinished = parent
       ? parent.status === 'COMPLETED' || parent.status === 'RESOLVED'
       : false;
 
     if (!isFinished) {
+      const parentIdx = parent ? allSteps.indexOf(parent) : -1;
+      const resolvedName =
+        extractStepDisplayName(parent) ||
+        cachedTemplateName ||
+        (parentIdx >= 0
+          ? `Bước ${parentIdx + 1}`
+          : `Bước [${String(depId).slice(0, 8)}]`);
+
       pendingDependencies.push({
         id: depId,
-        name:
-          parent?.stepName ||
-          (parent as any)?.name ||
-          (parent as any)?.title ||
-          `Bước [${depId.slice(0, 8)}]`,
+        name: resolvedName,
         status: parent?.status || 'PENDING',
       });
     }
@@ -802,19 +849,32 @@ export async function getStepsBySubCategories(
         method: 'GET',
       }
     );
-    if (Array.isArray(res)) return res;
-    if (Array.isArray(res?.content)) return res.content;
-    if (Array.isArray(res?.data)) return res.data;
-    return [];
+    const list = Array.isArray(res)
+      ? res
+      : Array.isArray(res?.content)
+      ? res.content
+      : Array.isArray(res?.data)
+      ? res.data
+      : [];
+    registerTemplateStepsCache(list);
+    return list;
   } catch (err: any) {
     try {
       const fallback = await managerRequest<any>(
         `/api/v1/steps/sub-category?${query.toString()}`,
         { method: 'GET' }
       );
-      if (Array.isArray(fallback)) return fallback;
-      if (Array.isArray(fallback?.content)) return fallback.content;
-      if (Array.isArray(fallback?.data)) return fallback.data;
+      const list = Array.isArray(fallback)
+        ? fallback
+        : Array.isArray(fallback?.content)
+        ? fallback.content
+        : Array.isArray(fallback?.data)
+        ? fallback.data
+        : [];
+      if (list.length > 0) {
+        registerTemplateStepsCache(list);
+        return list;
+      }
     } catch {
       // Ignored
     }

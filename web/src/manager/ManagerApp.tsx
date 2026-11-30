@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { USERS, TICKETS, DEPARTMENTS, getUser, User } from '../data';
+import { TICKETS, getUser, User } from '../data';
 import ManagerDashboard from './ManagerDashboard';
 import ManagerTickets from './ManagerTickets';
 import ManagerTicketDetail from './ManagerTicketDetail';
@@ -7,7 +7,7 @@ import ManagerDispatch from './ManagerDispatch';
 import ManagerStaff from './ManagerStaff';
 import ManagerProfile from './ManagerProfile';
 import cityfixLogo from '../assets/cityfix-logo.png';
-import { getProfile, getDepartments, getDepartmentById, DepartmentItem, UserProfile } from '../services';
+import { getProfile, UserProfile } from '../services';
 import { NotificationBell } from '../components';
 import { setDocumentTitle } from '../components/PageHeader';
 
@@ -38,23 +38,14 @@ export default function ManagerApp({ userId, onLogout }: Props) {
     updatedAt: '',
   };
   const [currentUser, setCurrentUser] = useState<User>(initialUser);
-  const [departmentName, setDepartmentName] = useState<string>('');
 
   useEffect(() => {
     let mounted = true;
 
     async function fetchUserData() {
       try {
-        const [profileRes, deptListRes] = await Promise.allSettled([
-          getProfile(),
-          getDepartments(),
-        ]);
-
-        let currentDeptId = currentUser.departmentId;
-
-        if (profileRes.status === 'fulfilled' && profileRes.value && mounted) {
-          const p = profileRes.value;
-          currentDeptId = p.departmentId || currentDeptId;
+        const p = await getProfile();
+        if (p && mounted) {
           setCurrentUser((prev) => ({
             ...prev,
             userId: p.userId || prev.userId,
@@ -67,35 +58,6 @@ export default function ManagerApp({ userId, onLogout }: Props) {
             email: p.email || prev.email,
             role: 'MANAGER',
           }));
-        }
-
-        if (currentDeptId) {
-          let foundName = '';
-          if (deptListRes.status === 'fulfilled' && deptListRes.value) {
-            const list: DepartmentItem[] = Array.isArray(deptListRes.value)
-              ? deptListRes.value
-              : (deptListRes.value as any).content || [];
-            const d = list.find((item) => item.departmentId === currentDeptId);
-            if (d?.name) foundName = d.name;
-          }
-
-          if (!foundName) {
-            const mockD = DEPARTMENTS.find((d) => d.departmentId === currentDeptId);
-            if (mockD?.name) foundName = mockD.name;
-          }
-
-          if (!foundName && currentDeptId.length > 5) {
-            try {
-              const dDetail = await getDepartmentById(currentDeptId);
-              if (dDetail?.name) foundName = dDetail.name;
-            } catch (e) {
-              console.warn('Không thể lấy chi tiết cơ quan:', e);
-            }
-          }
-
-          if (mounted && foundName) {
-            setDepartmentName(foundName);
-          }
         }
       } catch (err) {
         console.warn('Lỗi khi tải thông tin ManagerApp:', err);
@@ -135,12 +97,6 @@ export default function ManagerApp({ userId, onLogout }: Props) {
       departmentId: updated.departmentId || prev.departmentId,
     }));
   }
-
-  const resolvedDeptLabel =
-    departmentName ||
-    (currentUser.departmentId
-      ? DEPARTMENTS.find((d) => d.departmentId === currentUser.departmentId)?.name ?? 'Đang tải...'
-      : 'Quản lý điều phối');
 
   const managerTopTitle =
     page === 'dashboard' ? 'Tổng quan' :
@@ -232,9 +188,6 @@ export default function ManagerApp({ userId, onLogout }: Props) {
               {managerTopTitle}
             </h1>
           </div>
-          <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 text-[12px] font-semibold hidden sm:inline-block truncate max-w-[260px]">
-            {resolvedDeptLabel}
-          </span>
           <NotificationBell onOpenTicket={(ticketId) => openTicket(ticketId)} />
           <div className="w-px h-4 bg-slate-200 hidden sm:block" />
           <p className="font-mono-cf text-[12px] text-slate-500">

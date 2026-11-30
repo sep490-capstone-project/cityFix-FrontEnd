@@ -51,6 +51,31 @@ function getStepTitle(st: any, i: number = 0): string {
   );
 }
 
+function mergeTicketStepsList(
+  primarySteps?: any[],
+  secondarySteps?: any[]
+): any[] {
+  const map = new Map<string, any>();
+  const addList = (list?: any[]) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((st, idx) => {
+      if (!st) return;
+      const key = String(st.id || st.ticketStepId || st.stepId || `idx-${idx}`);
+      const existing = map.get(key);
+      map.set(key, existing ? { ...existing, ...st } : st);
+    });
+  };
+  // Ưu tiên giữ toàn bộ các bước từ cả 2 nguồn và cập nhật dữ liệu mới nhất từ primarySteps
+  addList(secondarySteps);
+  addList(primarySteps);
+
+  return Array.from(map.values()).sort((a, b) => {
+    const oa = typeof a.orderIndex === 'number' ? a.orderIndex : 999;
+    const ob = typeof b.orderIndex === 'number' ? b.orderIndex : 999;
+    return oa - ob;
+  });
+}
+
 export default function StaffTicketDetail({ ticket: initialTicket, currentUser, onBack }: Props) {
   const [ticket, setTicket] = useState<StaffTicketItem>(initialTicket);
   const ticketId = ticket.id || ticket.ticketId || '';
@@ -115,6 +140,8 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               ...prev,
               ...found,
               id: found.id || prev.id || ticketId,
+              // Giữ toàn bộ các bước của vé (không để found.steps chỉ có bước của staff hiện tại ghi đè mất bước của staff khác)
+              steps: mergeTicketStepsList(prev.steps, found.steps),
             }));
           }
         })
@@ -123,6 +150,28 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
         });
     }
   }, [ticketId]);
+
+  async function refreshAllTicketSteps() {
+    if (!ticketId) return;
+    try {
+      const fetched = await getStaffTicketSteps(ticketId);
+      if (fetched && fetched.length > 0) {
+        setTicket((prev) => {
+          const mergedSteps = mergeTicketStepsList(fetched, prev.steps);
+          const allEv: StaffTicketStepEvidence[] = [];
+          mergedSteps.forEach((st) => {
+            if (st.evidences && st.evidences.length > 0) {
+              allEv.push(...st.evidences);
+            }
+          });
+          setEvidencesList(allEv);
+          return { ...prev, steps: mergedSteps };
+        });
+      }
+    } catch (e) {
+      console.warn('Lỗi tải danh sách đầy đủ steps cho vé:', e);
+    }
+  }
 
   useEffect(() => {
     async function loadAuxData() {
@@ -146,34 +195,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
     }
 
     loadAuxData();
-
-    // Fetch steps to ensure up-to-date step details and extract any existing evidences
-    async function initStepsAndEvidences() {
-      let currentSteps = ticket.steps;
-      if (ticketId) {
-        try {
-          const fetched = await getStaffTicketSteps(ticketId);
-          if (fetched && fetched.length > 0) {
-            currentSteps = fetched;
-            setTicket((prev) => ({ ...prev, steps: fetched }));
-          }
-        } catch (e) {
-          console.warn('Lỗi tải danh sách steps cho vé:', e);
-        }
-      }
-
-      if (currentSteps && currentSteps.length > 0) {
-        const allEv: StaffTicketStepEvidence[] = [];
-        currentSteps.forEach((st) => {
-          if (st.evidences && st.evidences.length > 0) {
-            allEv.push(...st.evidences);
-          }
-        });
-        setEvidencesList(allEv);
-      }
-    }
-
-    initStepsAndEvidences();
+    refreshAllTicketSteps();
   }, [ticketId, currentUser.departmentId]);
 
   // Clean previews on unmount
@@ -302,8 +324,10 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
       setTicket((prev) => ({
         ...prev,
         ...updated,
+        steps: mergeTicketStepsList(prev.steps, updated?.steps),
         status: statusToSet,
       }));
+      await refreshAllTicketSteps();
       setFeedback({ type: 'success', message: `Đã cập nhật trạng thái hồ sơ sang "${statusInfo(statusToSet).label}".` });
       setModalType(null);
       setStatusNote('');
@@ -343,7 +367,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
         return {
           ...prev,
           ...updated,
-          steps: updatedSteps,
+          steps: mergeTicketStepsList(updatedSteps, updated?.steps),
           status: allStepsResolved
             ? 'RESOLVED'
             : prev.status === 'ASSIGNED'
@@ -351,6 +375,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
             : prev.status,
         };
       });
+      await refreshAllTicketSteps();
 
       setFeedback({
         type: 'success',
@@ -432,6 +457,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
     }
   }
 
+  const isTicketCompleted = (ticket.status || '').toUpperCase() === 'COMPLETED';
   const si = statusInfo(ticket.status);
   const sv = sevInfo(ticket.severity || 'LOW');
   const pi = priorityInfo(ticket.priority || ticket.subCategories?.[0]?.priority);
@@ -465,6 +491,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
           </span>
         }
         actions={
+        !isTicketCompleted ? (
         <>
           {ticket.status === 'ASSIGNED' && (
             <button
@@ -503,6 +530,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
             <SendIcon className="w-3.5 h-3.5 text-indigo-700" /> Gửi yêu cầu tới Quản lý điều phối
           </button>
         </>
+        ) : undefined
         }
       />
 
@@ -787,7 +815,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                             <span className="text-[11px] font-semibold text-slate-500">Trạng thái:</span>
                             <select
                               value={st.status || 'PENDING'}
-                              disabled={submitting || st.status === 'COMPLETED'}
+                              disabled={submitting || isTicketCompleted || st.status === 'COMPLETED'}
                               onChange={(e) => handleStepStatusChange(stepInstanceId, e.target.value)}
                               className="text-[11px] font-bold text-gray-800 bg-transparent outline-none cursor-pointer"
                               title="Chọn để cập nhật trạng thái bước này"
@@ -799,27 +827,31 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                             </select>
                           </div>
 
-                          {/* Tải bằng chứng cho bước */}
-                          <button
-                            type="button"
-                            onClick={() => openEvidenceForStep(stepInstanceId)}
-                            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition-all shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
-                            title="Tải ảnh/video kết quả xử lý cho riêng bước này"
-                          >
-                            <CameraIcon className="w-3.5 h-3.5 text-white" />
-                            <span>Tải bằng chứng</span>
-                          </button>
+                          {!isTicketCompleted && st.status !== 'COMPLETED' && (
+                            <>
+                              {/* Tải bằng chứng cho bước */}
+                              <button
+                                type="button"
+                                onClick={() => openEvidenceForStep(stepInstanceId)}
+                                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition-all shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
+                                title="Tải ảnh/video kết quả xử lý cho riêng bước này"
+                              >
+                                <CameraIcon className="w-3.5 h-3.5 text-white" />
+                                <span>Tải bằng chứng</span>
+                              </button>
 
-                          {/* Báo cáo / Yêu cầu riêng cho bước */}
-                          <button
-                            type="button"
-                            onClick={() => openRequestModal(stepInstanceId, `Yêu cầu hỗ trợ bước: ${getStepTitle(st, i)}`)}
-                            className="px-2.5 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[11px] transition-all shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
-                            title="Gửi yêu cầu hoặc báo cáo vấn đề của bước này lên Quản lý điều phối"
-                          >
-                            <MessageSquareIcon className="w-3.5 h-3.5 text-indigo-700" />
-                            <span>Báo cáo bước</span>
-                          </button>
+                              {/* Báo cáo / Yêu cầu riêng cho bước */}
+                              <button
+                                type="button"
+                                onClick={() => openRequestModal(stepInstanceId, `Yêu cầu hỗ trợ bước: ${getStepTitle(st, i)}`)}
+                                className="px-2.5 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[11px] transition-all shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
+                                title="Gửi yêu cầu hoặc báo cáo vấn đề của bước này lên Quản lý điều phối"
+                              >
+                                <MessageSquareIcon className="w-3.5 h-3.5 text-indigo-700" />
+                                <span>Báo cáo bước</span>
+                              </button>
+                            </>
+                          )}
                         </div>
                       </div>
 
@@ -868,13 +900,15 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                   Toàn bộ hình ảnh, video nghiệm thu đã tải lên của hồ sơ
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => openEvidenceModal()}
-                className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-[11px] transition-all shadow-xs cursor-pointer active:scale-95"
-              >
-                + Tải thêm bằng chứng
-              </button>
+              {!isTicketCompleted && (
+                <button
+                  type="button"
+                  onClick={() => openEvidenceModal()}
+                  className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-[11px] transition-all shadow-xs cursor-pointer active:scale-95"
+                >
+                  + Tải thêm bằng chứng
+                </button>
+              )}
             </div>
 
             {evidencesList.length === 0 ? (

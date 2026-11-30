@@ -76,6 +76,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
   // 3. Form Duyệt & Điều phối theo chuẩn BE mới
   const [reviewCatId, setReviewCatId] = useState('');
   const [selectedSubCategoryIds, setSelectedSubCategoryIds] = useState<string[]>([]);
+  const [primarySubCategoryCount, setPrimarySubCategoryCount] = useState<number>(1);
   const [reviewSteps, setReviewSteps] = useState<ReviewStepItemPayload[]>([]);
   const [loadingSteps, setLoadingSteps] = useState(false);
   const [targetDeptId, setTargetDeptId] = useState('');
@@ -88,8 +89,6 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
 
   // 4. Form Từ chối
   const [rejectReason, setRejectReason] = useState('');
-  const [rejectCatId, setRejectCatId] = useState('');
-  const [rejectDeptId, setRejectDeptId] = useState('');
 
   // 5. Steps management
   const [steps, setSteps] = useState<TicketStep[]>([]);
@@ -684,8 +683,6 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
     setIsLifeThreatening(Boolean(ticket.isLifeThreatening));
     setReviewNote('');
     setRejectReason('');
-    setRejectCatId(currentCatId);
-    setRejectDeptId('');
     setSteps(ticket.steps || []);
 
     // 2. Trích xuất SubCategory ID từ vé (hỗ trợ cả 1 hoặc nhiều subcategories)
@@ -719,6 +716,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
     }
 
     setSelectedSubCategoryIds(foundSubCatIds);
+    setPrimarySubCategoryCount(Math.max(1, foundSubCatIds.length));
 
     // 3. Tải quy trình các bước của SubCategory (cả primary và secondary nếu có)
     await loadStepsForReview(foundSubCatIds.length > 0 ? foundSubCatIds : [''], ticket);
@@ -949,24 +947,9 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
     setFeedback(null);
 
     try {
-      const payload: {
-        reason: string;
-        suggestedCategoryId?: string;
-        suggestedDepartmentId?: string;
-      } = {
+      await rejectManagerTicket(ticketId, {
         reason: rejectReason.trim(),
-      };
-
-      // Chỉ gửi suggestedCategoryId nếu là UUID hợp lệ
-      if (isValidUuid(rejectCatId)) {
-        payload.suggestedCategoryId = rejectCatId;
-      }
-      // Chỉ gửi suggestedDepartmentId nếu là UUID hợp lệ
-      if (isValidUuid(rejectDeptId)) {
-        payload.suggestedDepartmentId = rejectDeptId;
-      }
-
-      await rejectManagerTicket(ticketId, payload);
+      });
 
       setFeedback({
         type: 'success',
@@ -1665,62 +1648,62 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                               <span className="font-bold">Hồ sơ phản ánh gồm {subs.length} loại sự cố đồng thời:</span>{' '}
                               <span className="font-semibold text-blue-800">{subs.map((s) => s.name).join(', ')}</span>.
                               <p className="text-[10px] text-blue-600 mt-0.5">
-                                Các danh mục đã được tự động thêm vào danh mục chủ trì và danh mục phối hợp liên phòng ban bên dưới.
+                                Tất cả danh mục sự cố của hồ sơ đã được giữ nguyên tại mục Đơn vị chủ trì xử lý bên dưới.
                               </p>
                             </div>
                           </div>
                         );
                       })()}
 
-                      {/* 1.1. Đơn vị chủ trì xử lý (Danh mục chính) */}
-                      <div>
+                      {/* 1.1. Đơn vị chủ trì xử lý (Danh mục chính) — Hiển thị cố định các danh mục gốc của vé */}
+                      <div className="space-y-2">
                         <div className="flex items-center justify-between mb-1">
                           <label className="text-[10px] font-bold text-slate-500 ">
                             Đơn vị chủ trì xử lý (Danh mục chính) <span className="text-red-500">*</span>
                           </label>
                           <span className="text-[10px] text-slate-400">Phòng ban chịu trách nhiệm chính</span>
                         </div>
-                        <div className="relative">
-                          <select
-                            value={selectedSubCategoryIds[0] || ''}
-                            onChange={(e) => {
-                              const scId = e.target.value;
-                              if (scId) {
-                                const remaining = selectedSubCategoryIds.slice(1).filter((id) => id !== scId);
-                                const newIds = [scId, ...remaining];
-                                setSelectedSubCategoryIds(newIds);
-                                loadStepsForReview(newIds, selectedTicket);
-                              }
-                            }}
-                            className="w-full bg-slate-50 hover:bg-slate-50/80 border border-slate-300 focus:border-orange-500 focus:bg-white rounded-xl px-3.5 py-2.5 text-[12px] font-bold text-slate-800 outline-none transition-all cursor-pointer appearance-none pr-10 shadow-2xs"
-                          >
-                            <option value="">-- Chọn danh mục xử lý sự cố chuẩn --</option>
-                            {allSubCategories.map((sc) => {
-                              const catName = categories.find((c) => (c.id || c.categoryId) === sc.categoryId)?.name;
-                              return (
-                                <option key={sc.subCategoryId} value={sc.subCategoryId}>
-                                  {sc.name} {catName ? `(${catName})` : ''}
-                                </option>
-                              );
-                            })}
-                          </select>
-                          <div className="absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400 text-[10px]">
-                            ▼
-                          </div>
-                        </div>
+
+                        {selectedSubCategoryIds.slice(0, primarySubCategoryCount).map((primaryId, pIdx) => {
+                          const scInfo = allSubCategories.find(
+                            (s) => s.subCategoryId === primaryId || (s as any).id === primaryId
+                          );
+                          const ticketSub = getTicketSubCategories(selectedTicket).find((s) => s.id === primaryId);
+                          const displayName = scInfo?.name || ticketSub?.name || primaryId || 'Chưa xác định danh mục';
+                          const catName = scInfo
+                            ? categories.find((c) => (c.id || c.categoryId) === scInfo.categoryId)?.name
+                            : getCategoryDisplayName(selectedTicket);
+
+                          return (
+                            <div
+                              key={primaryId || `primary-${pIdx}`}
+                              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-[12px] font-bold text-slate-800 flex items-center justify-between gap-2 shadow-2xs"
+                            >
+                              <div className="flex items-center gap-2 truncate">
+                                <span className="w-2 h-2 rounded-full bg-orange-500 flex-shrink-0" />
+                                <span className="truncate">{displayName}</span>
+                              </div>
+                              {catName && (
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200 flex-shrink-0">
+                                  {catName}
+                                </span>
+                              )}
+                            </div>
+                          );
+                        })}
                       </div>
 
-                      {/* 1.2. Đơn vị phối hợp hỗ trợ (Danh mục bổ sung) */}
+                      {/* 1.2. Đơn vị phối hợp hỗ trợ (Danh mục bổ sung do Quản lý chọn thêm) */}
                       <div className="pt-2 border-t border-slate-100 space-y-2">
                         <div className="flex items-center justify-between">
                           <label className="text-[10px] font-extrabold text-blue-700  flex items-center gap-1">
-                            Đơn vị phối hợp hỗ trợ ({selectedSubCategoryIds.length > 1 ? selectedSubCategoryIds.length - 1 : 0})
+                            Đơn vị phối hợp hỗ trợ ({Math.max(0, selectedSubCategoryIds.length - primarySubCategoryCount)})
                           </label>
                           <span className="text-[10px] text-slate-400">Điều phối liên phòng ban</span>
                         </div>
 
                         {/* Danh sách danh mục phối hợp đã thêm */}
-                        {selectedSubCategoryIds.slice(1).map((subId) => {
+                        {selectedSubCategoryIds.slice(primarySubCategoryCount).map((subId) => {
                           const scInfo = allSubCategories.find((s) => s.subCategoryId === subId || (s as any).id === subId);
                           const ticketSub = getTicketSubCategories(selectedTicket).find((s) => s.id === subId);
                           const displayName = scInfo?.name || ticketSub?.name || subId;
@@ -2268,44 +2251,6 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                       placeholder="Nêu rõ lý do (ví dụ: Hình ảnh không rõ ràng, sự cố không thuộc phạm vi xử lý của cơ quan công cộng, phản ánh trùng lặp...)"
                       className="w-full bg-slate-50 focus:bg-white border border-slate-200 rounded-xl p-3 text-[12px] text-slate-900 outline-none focus:border-red-500 focus:ring-2 focus:ring-red-100 font-medium"
                     />
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-white border border-slate-200 rounded-2xl p-4.5">
-                    <div>
-                      <label className="text-[11px] font-extrabold text-slate-700  block mb-1.5">
-                        Kiến nghị danh mục đúng (nếu có)
-                      </label>
-                      <select
-                        value={rejectCatId}
-                        onChange={(e) => setRejectCatId(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-[12px] text-slate-900 outline-none focus:border-orange-500"
-                      >
-                        <option value="">— Không có —</option>
-                        {categories.map((c) => (
-                          <option key={c.id || c.categoryId} value={c.id || c.categoryId}>
-                            {c.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="text-[11px] font-extrabold text-slate-700  block mb-1.5">
-                        Kiến nghị chuyển tiếp cơ quan khác
-                      </label>
-                      <select
-                        value={rejectDeptId}
-                        onChange={(e) => setRejectDeptId(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-[12px] text-slate-900 outline-none focus:border-orange-500"
-                      >
-                        <option value="">— Không có —</option>
-                        {departments.map((d) => (
-                          <option key={d.departmentId} value={d.departmentId}>
-                            {d.name}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
                   </div>
                 </div>
               )}
