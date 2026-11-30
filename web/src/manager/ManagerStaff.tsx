@@ -11,6 +11,7 @@ import {
   matchesSearch,
 } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
+import PageHeader, { PAGE_CONTAINER, KPI_LABEL, KPI_VALUE } from '../components/PageHeader';
 
 interface Props {
   currentUser?: {
@@ -464,82 +465,77 @@ export default function ManagerStaff({ currentUser }: Props) {
   };
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-5 screen-enter">
+    <div className={PAGE_CONTAINER}>
       {/* =========================================================================
           1. HEADER ĐỒNG BỘ MÀU CHỦ ĐẠO HỆ THỐNG (BRAND ORANGE)
          ========================================================================= */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="font-display text-xl lg:text-2xl font-extrabold text-gray-900">
-              Cán bộ & Phòng ban Trực thuộc
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-50 text-orange-700 border border-orange-200 inline-flex items-center gap-1.5">
-              <BuildingOfficeIcon className="w-3.5 h-3.5 text-orange-600" />
-              {departments.length} đơn vị phụ trách
-            </span>
-          </div>
-          <p className="text-[12px] text-gray-500 mt-1">
-            Quản lý danh bạ cán bộ kỹ thuật, theo dõi khối lượng công việc thực tế và điều phối nhân sự theo phòng ban
-          </p>
-        </div>
+      <PageHeader
+        title="Cán bộ & phòng ban trực thuộc"
+        badges={
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200 inline-flex items-center gap-1.5">
+            <BuildingOfficeIcon className="w-3.5 h-3.5 text-orange-600" />
+            {departments.length} đơn vị phụ trách
+          </span>
+        }
+        subtitle="Quản lý danh bạ cán bộ kỹ thuật, theo dõi khối lượng công việc thực tế và điều phối nhân sự theo phòng ban"
+        actions={
+          <>
+            {/* Chuyển chế độ hiển thị */}
+            <div className="inline-flex bg-slate-100 p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => setViewMode('by-dept')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
+                  viewMode === 'by-dept'
+                    ? 'bg-white text-orange-600 shadow-2xs font-bold'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <BuildingOfficeIcon className="w-3.5 h-3.5" />
+                <span>Theo phòng ban</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('all-staff')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
+                  viewMode === 'all-staff'
+                    ? 'bg-white text-orange-600 shadow-2xs font-bold'
+                    : 'text-slate-500 hover:text-slate-900'
+                }`}
+              >
+                <UsersIcon className="w-3.5 h-3.5" />
+                <span>Bảng nhân sự ({allStaff.length})</span>
+              </button>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Chuyển chế độ hiển thị */}
-          <div className="inline-flex bg-gray-100 p-1 rounded-xl">
             <button
               type="button"
-              onClick={() => setViewMode('by-dept')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
-                viewMode === 'by-dept'
-                  ? 'bg-white text-orange-600 shadow-2xs font-bold'
-                  : 'text-gray-500 hover:text-gray-900'
-              }`}
+              onClick={loadDepartments}
+              disabled={loading}
+              className="h-9 px-3 text-[12px] font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <BuildingOfficeIcon className="w-3.5 h-3.5" />
-              <span>Theo phòng ban</span>
+              <ArrowPathIcon className={`w-3.5 h-3.5 text-slate-500 ${loading ? 'animate-spin text-orange-500' : ''}`} />
+              <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
             </button>
+
             <button
               type="button"
-              onClick={() => setViewMode('all-staff')}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
-                viewMode === 'all-staff'
-                  ? 'bg-white text-orange-600 shadow-2xs font-bold'
-                  : 'text-gray-500 hover:text-gray-900'
-              }`}
+              onClick={handleExportCsv}
+              className="h-9 px-3 text-[12px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer"
             >
-              <UsersIcon className="w-3.5 h-3.5" />
-              <span>Bảng nhân sự ({allStaff.length})</span>
+              Xuất CSV
             </button>
-          </div>
 
-          <button
-            type="button"
-            onClick={loadDepartments}
-            disabled={loading}
-            className="px-3 py-1.5 text-[12px] font-semibold text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <ArrowPathIcon className={`w-3.5 h-3.5 text-gray-500 ${loading ? 'animate-spin text-orange-500' : ''}`} />
-            <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="px-3 py-1.5 text-[12px] font-semibold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-xl transition-colors cursor-pointer"
-          >
-            Xuất CSV
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="px-3.5 py-1.5 text-[12px] font-bold text-white bg-orange-600 hover:bg-orange-700 rounded-xl transition-colors shadow-2xs cursor-pointer"
-          >
-            Xuất Báo cáo (.xls)
-          </button>
-        </div>
-      </div>
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="h-9 px-3.5 text-[12px] font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-xl transition-colors shadow-2xs cursor-pointer"
+            >
+              Xuất báo cáo (.xls)
+            </button>
+          </>
+        }
+      />
 
       {/* =========================================================================
           ERROR ALERT (Khi API có lỗi)
@@ -566,29 +562,29 @@ export default function ManagerStaff({ currentUser }: Props) {
           2. 4 THẺ KPI THEO NGỮ CẢNH NGHIỆP VỤ (CONTEXTUAL SEMANTIC COLORS)
          ========================================================================= */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* KPI 1: Đơn vị phụ trách (Brand Orange) */}
-        <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+        {/* KPI 1: Đơn vị phụ trách */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
-              Phòng Ban Phụ Trách
+            <span className={KPI_LABEL}>
+              Phòng ban phụ trách
             </span>
             <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
               <BuildingOfficeIcon className="w-4 h-4" />
             </div>
           </div>
           <div className="my-2 flex items-baseline gap-1.5">
-            <span className="font-display text-3xl font-black text-gray-900">{departments.length}</span>
-            <span className="text-xs text-gray-400">đơn vị</span>
+            <span className={`${KPI_VALUE} text-slate-900`}>{departments.length}</span>
+            <span className="text-[12px] text-slate-400">đơn vị</span>
           </div>
-          <div className="text-[11px] text-orange-600 font-semibold pt-2 border-t border-gray-100 truncate">
-            {allManagers.length} Quản lý điều phối trực tiếp
+          <div className="text-[12px] text-orange-600 font-semibold pt-2 border-t border-slate-100 truncate">
+            {allManagers.length} quản lý điều phối trực tiếp
           </div>
         </div>
 
-        {/* KPI 2: Cán bộ Kỹ thuật STAFF (Technical Blue) */}
-        <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
+        {/* KPI 2: Cán bộ kỹ thuật */}
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+            <span className={KPI_LABEL}>
               Cán bộ kỹ thuật
             </span>
             <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -596,15 +592,15 @@ export default function ManagerStaff({ currentUser }: Props) {
             </div>
           </div>
           <div className="my-2 flex items-baseline gap-1.5">
-            <span className="font-display text-3xl font-black text-blue-600">{allFieldStaff.length}</span>
-            <span className="text-xs text-gray-400">kỹ thuật viên</span>
+            <span className={`${KPI_VALUE} text-blue-600`}>{allFieldStaff.length}</span>
+            <span className="text-[12px] text-slate-400">kỹ thuật viên</span>
           </div>
-          <div className="text-[11px] text-gray-500 pt-2 border-t border-gray-100 truncate">
+          <div className="text-[12px] text-slate-500 pt-2 border-t border-slate-100 truncate">
             Trực tiếp khảo sát & xử lý hiện trường
           </div>
         </div>
 
-        {/* KPI 3: Sẵn sàng nhận việc (Semantic Emerald) */}
+        {/* KPI 3: Sẵn sàng nhận việc */}
         <div
           onClick={() => {
             setWorkloadFilter(workloadFilter === 'available' ? 'all' : 'available');
@@ -612,27 +608,27 @@ export default function ManagerStaff({ currentUser }: Props) {
           className={`bg-white border rounded-2xl p-5 shadow-xs flex flex-col justify-between cursor-pointer transition-all ${
             workloadFilter === 'available'
               ? 'border-emerald-400 ring-2 ring-emerald-500/15'
-              : 'border-gray-200 hover:border-emerald-200'
+              : 'border-slate-200 hover:border-emerald-200'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
-              Sẵn Sàng Nhận Việc
+            <span className={KPI_LABEL}>
+              Sẵn sàng nhận việc
             </span>
             <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <CheckIcon className="w-4 h-4" />
             </div>
           </div>
           <div className="my-2 flex items-baseline gap-1.5">
-            <span className="font-display text-3xl font-black text-emerald-600">{availableStaffCount}</span>
-            <span className="text-xs text-gray-400">cán bộ rảnh</span>
+            <span className={`${KPI_VALUE} text-emerald-600`}>{availableStaffCount}</span>
+            <span className="text-[12px] text-slate-400">cán bộ</span>
           </div>
-          <div className="text-[11px] text-emerald-700 font-semibold pt-2 border-t border-gray-100 truncate">
+          <div className="text-[12px] text-emerald-700 font-semibold pt-2 border-t border-slate-100 truncate">
             Có thể phân công xử lý sự cố ngay
           </div>
         </div>
 
-        {/* KPI 4: Đang thực hiện nhiệm vụ (Semantic Amber) */}
+        {/* KPI 4: Đang thực hiện nhiệm vụ */}
         <div
           onClick={() => {
             setWorkloadFilter(workloadFilter === 'busy' ? 'all' : 'busy');
@@ -640,23 +636,23 @@ export default function ManagerStaff({ currentUser }: Props) {
           className={`bg-white border rounded-2xl p-5 shadow-xs flex flex-col justify-between cursor-pointer transition-all ${
             workloadFilter === 'busy'
               ? 'border-amber-400 ring-2 ring-amber-500/15'
-              : 'border-gray-200 hover:border-amber-200'
+              : 'border-slate-200 hover:border-amber-200'
           }`}
         >
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
-              Đang Xử Lý Hiện Trường
+            <span className={KPI_LABEL}>
+              Đang xử lý hiện trường
             </span>
             <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
               <UsersIcon className="w-4 h-4" />
             </div>
           </div>
           <div className="my-2 flex items-baseline gap-1.5">
-            <span className="font-display text-3xl font-black text-amber-600">{busyStaffCount}</span>
-            <span className="text-xs text-gray-400">cán bộ đang bận</span>
+            <span className={`${KPI_VALUE} text-amber-600`}>{busyStaffCount}</span>
+            <span className="text-[12px] text-slate-400">cán bộ</span>
           </div>
-          <div className="text-[11px] text-gray-500 pt-2 border-t border-gray-100 truncate">
-            Tổng nhân sự hệ thống: <strong className="text-gray-800">{allStaff.length} tài khoản</strong>
+          <div className="text-[12px] text-slate-500 pt-2 border-t border-slate-100 truncate">
+            Tổng nhân sự đơn vị: <strong className="text-slate-800">{allStaff.length} tài khoản</strong>
           </div>
         </div>
       </div>

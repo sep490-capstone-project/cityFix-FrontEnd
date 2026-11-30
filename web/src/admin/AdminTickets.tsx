@@ -26,6 +26,13 @@ import {
   AdminDashboardSummaryResponse,
 } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
+import PageHeader, {
+  PAGE_CONTAINER,
+  KPI_LABEL,
+  KPI_VALUE,
+  SOS_SECTION_LABEL,
+  SosBadge,
+} from '../components/PageHeader';
 
 interface Props {
   onOpenTicket: (id: string, ticketObj?: Ticket) => void;
@@ -397,70 +404,65 @@ export default function AdminTickets({ onOpenTicket }: Props) {
   }
 
   return (
-    <div className="p-6 space-y-5 max-w-7xl mx-auto screen-enter">
+    <div className={PAGE_CONTAINER}>
       {/* =========================================================================
-          1. CLEAN COMMAND HEADER (ĐỒNG BỘ VỚI MANAGER & STAFF)
+          1. CLEAN COMMAND HEADER (ĐỒNG BỘ TOÀN HỆ THỐNG)
          ========================================================================= */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="font-display text-xl lg:text-2xl font-extrabold text-gray-900">
-              Tra cứu & Giám sát Hồ sơ Sự cố
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-50 text-orange-700 border border-orange-200">
-              Toàn hệ thống ({totalElements} kết quả)
-            </span>
-          </div>
-          <p className="text-[12px] text-gray-500 mt-1">
-            Tra cứu tập trung toàn bộ hồ sơ sự cố theo Cơ quan phụ trách, Danh mục, Tỉnh/Thành phố, Phường/Xã và Trạng thái xử lý thực tế
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
-          <span className="text-[11px] text-gray-400 hidden sm:inline mr-1">
-            Cập nhật: <strong className="text-gray-600 font-semibold">{lastRefreshed}</strong>
+      <PageHeader
+        title="Tra cứu & giám sát hồ sơ sự cố"
+        badges={
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
+            Toàn hệ thống ({totalElements} kết quả)
           </span>
+        }
+        subtitle="Tra cứu tập trung toàn bộ hồ sơ sự cố theo cơ quan phụ trách, danh mục, tỉnh/thành phố, phường/xã và trạng thái xử lý thực tế"
+        actions={
+          <>
+            <span className="text-[12px] text-slate-400 hidden sm:inline mr-1">
+              Cập nhật: <strong className="text-slate-600 font-semibold">{lastRefreshed}</strong>
+            </span>
 
-          <button
-            onClick={() => {
-              loadMetadata();
-              loadTickets();
-            }}
-            disabled={loading}
-            className="px-3 py-1.5 text-[12px] font-semibold text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <RefreshIcon className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-orange-500' : 'text-gray-500'}`} />
-            <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
-          </button>
+            <button
+              onClick={() => {
+                loadMetadata();
+                loadTickets();
+              }}
+              disabled={loading}
+              className="h-9 px-3 text-[12px] font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshIcon className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-orange-500' : 'text-slate-500'}`} />
+              <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
+            </button>
 
-          <button
-            onClick={handleExportCSV}
-            disabled={exporting || totalElements === 0}
-            className="px-3 py-1.5 text-[12px] font-semibold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
-          >
-            Xuất CSV
-          </button>
+            <button
+              onClick={handleExportCSV}
+              disabled={exporting || totalElements === 0}
+              className="h-9 px-3 text-[12px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Xuất CSV
+            </button>
 
-          <button
-            onClick={handleExportExcel}
-            disabled={exporting || totalElements === 0}
-            className="px-3.5 py-1.5 text-[12px] font-bold text-white bg-orange-600 hover:bg-orange-700 rounded-xl transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
-          >
-            Xuất Báo cáo (.xls)
-          </button>
-        </div>
-      </div>
+            <button
+              onClick={handleExportExcel}
+              disabled={exporting || totalElements === 0}
+              className="h-9 px-3.5 text-[12px] font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-xl transition-colors shadow-2xs cursor-pointer disabled:opacity-50"
+            >
+              Xuất báo cáo (.xls)
+            </button>
+          </>
+        }
+      />
 
       {/* =========================================================================
-          2. 4 THẺ KPI TƯƠNG TÁC (ĐỒNG BỘ STYLE VỚI MANAGER & STAFF)
+          2. 4 THẺ KPI TƯƠNG TÁC (ĐỒNG BỘ STYLE TOÀN HỆ THỐNG)
          ========================================================================= */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {[
           {
-            label: 'Tổng Hồ Sơ Hệ Thống',
+            label: 'Tổng hồ sơ hệ thống',
             val: kpiTotal,
             sub: `Tỷ lệ hoàn thành: ${kpiRate}%`,
-            valCls: 'text-gray-900',
+            valCls: 'text-slate-900',
             subCls: 'text-orange-600 font-semibold',
             active: statusFilter === 'ALL' && !onlySOS,
             onClick: () => {
@@ -470,11 +472,11 @@ export default function AdminTickets({ onOpenTicket }: Props) {
             },
           },
           {
-            label: 'Chờ Duyệt / Mới Tạo',
+            label: 'Chờ duyệt / mới tạo',
             val: kpiPending,
-            sub: 'Hồ sơ mới khởi tạo (INITIATED)',
+            sub: 'Hồ sơ mới tiếp nhận chờ điều phối',
             valCls: 'text-amber-600',
-            subCls: 'text-gray-500',
+            subCls: 'text-slate-500',
             active: statusFilter === 'INITIATED' && !onlySOS,
             onClick: () => {
               setStatusFilter('INITIATED');
@@ -483,11 +485,11 @@ export default function AdminTickets({ onOpenTicket }: Props) {
             },
           },
           {
-            label: 'Đang Giải Quyết',
+            label: 'Đang giải quyết',
             val: kpiInProgress,
             sub: 'Đã phân công & đang thực hiện',
             valCls: 'text-orange-600',
-            subCls: 'text-gray-500',
+            subCls: 'text-slate-500',
             active: statusFilter === 'IN_PROGRESS' && !onlySOS,
             onClick: () => {
               setStatusFilter('IN_PROGRESS');
@@ -496,7 +498,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
             },
           },
           {
-            label: 'Sự Cố Khẩn Cấp (SOS)',
+            label: SOS_SECTION_LABEL,
             val: kpiSos,
             sub: `${kpiDone} hồ sơ đã hoàn thành trên hệ thống`,
             valCls: 'text-red-600',
@@ -514,23 +516,23 @@ export default function AdminTickets({ onOpenTicket }: Props) {
             className={`bg-white border rounded-2xl p-5 shadow-xs cursor-pointer transition-all flex flex-col justify-between ${
               kpi.active
                 ? 'border-orange-400 ring-2 ring-orange-500/15'
-                : 'border-gray-200 hover:border-orange-200'
+                : 'border-slate-200 hover:border-orange-200'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+              <span className={KPI_LABEL}>
                 {kpi.label}
               </span>
-              <span className="px-2 py-0.5 rounded-lg bg-orange-50 text-orange-600 text-[10px] font-bold">
+              <span className="px-2 py-0.5 rounded-lg bg-orange-50 text-orange-600 text-[10px] font-semibold">
                 Lọc nhanh
               </span>
             </div>
 
             <div className="my-2 flex items-baseline gap-1.5">
-              <span className={`font-display text-3xl font-black ${kpi.valCls}`}>
+              <span className={`${KPI_VALUE} ${kpi.valCls}`}>
                 {kpi.val}
               </span>
-              <span className="text-xs text-gray-400">hồ sơ</span>
+              <span className="text-[12px] text-slate-400">hồ sơ</span>
             </div>
 
             <div className={`text-[11px] pt-2 border-t border-gray-100 truncate ${kpi.subCls}`}>
@@ -776,17 +778,13 @@ export default function AdminTickets({ onOpenTicket }: Props) {
                     >
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
-                          {t.isLifeThreatening && (
-                            <span className="px-1.5 py-0.5 rounded bg-red-600 text-white font-mono text-[9px] font-bold">
-                              SOS
-                            </span>
-                          )}
                           <span
-                            className="font-mono text-xs font-bold text-orange-600"
+                            className="font-mono-cf text-xs font-bold text-orange-600"
                             title={t.ticketId}
                           >
                             {t.ticketId.length > 12 ? `#${t.ticketId.slice(0, 8)}` : t.ticketId}
                           </span>
+                          {t.isLifeThreatening && <SosBadge size="sm" />}
                         </div>
                       </td>
 
@@ -892,16 +890,12 @@ export default function AdminTickets({ onOpenTicket }: Props) {
             <div className="px-5 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/60">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="font-mono text-sm font-extrabold text-orange-600">
+                  <span className="font-mono-cf text-sm font-extrabold text-orange-600">
                     {quickTicket.ticketId.length > 12
                       ? `#${quickTicket.ticketId.slice(0, 8)}`
                       : quickTicket.ticketId}
                   </span>
-                  {quickTicket.isLifeThreatening && (
-                    <span className="px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold">
-                      SOS KHẨN CẤP
-                    </span>
-                  )}
+                  {quickTicket.isLifeThreatening && <SosBadge size="sm" />}
                 </div>
                 <p className="text-[11px] text-gray-400 mt-0.5">
                   Xem nhanh thông tin hồ sơ (Chế độ Quản trị viên)

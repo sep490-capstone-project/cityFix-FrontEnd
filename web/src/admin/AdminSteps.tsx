@@ -27,6 +27,7 @@ import {
 import { APP_CONFIG } from '../config';
 import { getAccessToken, matchesSearch } from '../services';
 import { getAllSubCategories } from '../services/subCategories';
+import PageHeader, { PAGE_CONTAINER, SECTION_TITLE } from '../components/PageHeader';
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -424,47 +425,42 @@ export default function AdminSteps() {
   // ==================== RENDER ====================
 
   return (
-    <div className="p-6 space-y-5 max-w-7xl mx-auto screen-enter">
+    <div className={PAGE_CONTAINER}>
       {/* Header Card */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-xl lg:text-2xl font-extrabold text-gray-900">
-            Quản lý Quy trình Xử lý
-          </h1>
-          <p className="text-[12px] text-gray-500 mt-1">
-            Thiết lập các bước xử lý sự cố và thời lượng thực hiện chuẩn theo từng danh mục con
-          </p>
-        </div>
+      <PageHeader
+        title="Quản lý quy trình xử lý"
+        subtitle="Thiết lập các bước xử lý sự cố và thời lượng thực hiện chuẩn theo từng danh mục con"
+        actions={
+          <Space wrap>
+            <Button
+              icon={<ReloadOutlined />}
+              loading={loading}
+              onClick={() => {
+                void loadSubCategories();
+                void loadSteps(filterSubCategoryId);
+              }}
+            >
+              Làm mới
+            </Button>
 
-        <Space wrap>
-          <Button
-            icon={<ReloadOutlined />}
-            loading={loading}
-            onClick={() => {
-              void loadSubCategories();
-              void loadSteps(filterSubCategoryId);
-            }}
-          >
-            Làm mới
-          </Button>
-
-          <Button
-            type="primary"
-            icon={<PlusOutlined />}
-            onClick={openCreateModal}
-          >
-            Thêm bước xử lý
-          </Button>
-        </Space>
-      </div>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              onClick={openCreateModal}
+            >
+              Thêm bước xử lý
+            </Button>
+          </Space>
+        }
+      />
 
       {/* Main Content Card */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs space-y-4">
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
         <Alert
           type="warning"
           showIcon
-          message="Quy tắc tính Thời lượng Quy trình"
-          description="Thời lượng của mỗi bước được tính bằng đơn vị Giờ (h). Tổng thời lượng của các bước đang hoạt động sẽ được Backend tự động tính cho danh mục con tương ứng."
+          message="Quy tắc tính thời lượng quy trình"
+          description="Thời lượng của mỗi bước được tính bằng đơn vị giờ (h). Tổng thời lượng của các bước đang hoạt động sẽ được hệ thống tự động tính cho danh mục con tương ứng."
         />
 
         <div className="flex flex-wrap items-center gap-3">
@@ -515,8 +511,8 @@ export default function AdminSteps() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-orange-500 animate-pulse" />
-                <h3 className="font-display text-sm font-bold text-gray-900">
-                  Sơ đồ Tiến trình Quy trình Xử lý (Workflow Pipeline)
+                <h3 className={SECTION_TITLE}>
+                  Sơ đồ tiến trình quy trình xử lý
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-100/70 text-orange-700 border border-orange-200">
                   {pipelineSubCategoryName}

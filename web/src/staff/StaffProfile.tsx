@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { User, getDept } from '../data';
 import { getProfile, updateProfile, getDepartments, getDepartmentById, DepartmentItem, formatDepartmentLevel, UserProfile, ApiError } from '../services';
+import PageHeader, { PAGE_CONTAINER, SECTION_TITLE } from '../components/PageHeader';
 
 interface Props {
   currentUser: User;
@@ -140,26 +141,72 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
     departments.find((d) => d.departmentId === (profile.departmentId || currentUser.departmentId)) ||
     getDept(profile.departmentId || currentUser.departmentId || '');
 
-  const displayFullName = profile.fullName || currentUser.fullName || 'Nhân viên';
+  const displayFullName = profile.fullName || currentUser.fullName || 'Cán bộ kỹ thuật';
   const displayEmail = profile.email || currentUser.email || '—';
-  const displayRole = profile.roleName || 'STAFF';
+  const rawRole = (profile.roleName || currentUser.role || 'STAFF').toUpperCase();
+  const displayRoleLabel = rawRole.includes('ADMIN')
+    ? 'Quản trị viên'
+    : rawRole.includes('MANAGER')
+      ? 'Quản lý điều phối'
+      : 'Cán bộ kỹ thuật';
   const displayStatus = profile.status || currentUser.status || 'ACTIVE';
 
   const fields: { label: string; val?: string; mono?: boolean }[] = [
-    { label: 'Mã nhân viên', val: profile.userId || currentUser.userId, mono: true },
+    { label: 'Mã nhân sự', val: profile.userId || currentUser.userId, mono: true },
     { label: 'Họ và tên', val: displayFullName },
     { label: 'Email', val: displayEmail, mono: true },
     { label: 'Điện thoại', val: profile.phoneNumber || currentUser.phoneNumber, mono: true },
-    { label: 'Vai trò', val: displayRole.includes('STAFF') ? 'Nhân viên xử lý (STAFF)' : displayRole },
+    { label: 'Vai trò', val: displayRoleLabel },
     { label: 'Cơ quan', val: dept?.name || profile.departmentId || currentUser.departmentId || '—' },
     { label: 'Trạng thái', val: displayStatus === 'ACTIVE' ? 'Đang hoạt động' : 'Không hoạt động' },
-    { label: 'Tỉnh / TP', val: profile.province || currentUser.province },
+    { label: 'Tỉnh / Thành phố', val: profile.province || currentUser.province },
     { label: 'Phường / Xã', val: profile.ward || currentUser.ward },
     { label: 'Địa chỉ', val: profile.address || currentUser.address },
   ];
 
   return (
-    <div className="p-6 max-w-2xl mx-auto screen-enter space-y-5">
+    <div className={PAGE_CONTAINER}>
+      {/* Tiêu đề trang: Avatar + Họ tên + Vai trò */}
+      <PageHeader
+        leading={
+          <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-orange-500 to-[#b94b00] flex items-center justify-center flex-shrink-0 shadow-sm">
+            <span className="font-display text-white font-extrabold text-lg">
+              {displayFullName.charAt(0).toUpperCase()}
+            </span>
+          </div>
+        }
+        title={displayFullName}
+        badges={
+          <>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
+              {displayRoleLabel}
+            </span>
+            <span
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
+                displayStatus === 'ACTIVE'
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-slate-100 text-slate-500 border-slate-300'
+              }`}
+            >
+              {displayStatus === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm khóa'}
+            </span>
+            {loading && <span className="text-[11px] text-slate-400 italic">Đang tải...</span>}
+          </>
+        }
+        subtitle="Hồ sơ cá nhân • Xem và cập nhật thông tin tài khoản công vụ của bạn"
+        actions={
+          !isEditing && (
+            <button
+              onClick={startEdit}
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 hover:border-orange-300 text-[12px] font-semibold transition-all active:scale-[0.97] cursor-pointer"
+            >
+              <EditIcon />
+              <span>Chỉnh sửa</span>
+            </button>
+          )
+        }
+      />
+
       {/* Feedback banner */}
       {feedback && (
         <div
@@ -172,78 +219,25 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
           <span>{feedback.message}</span>
           <button
             onClick={() => setFeedback(null)}
-            className="text-gray-400 hover:text-gray-600 text-xs font-bold px-2 py-1 cursor-pointer"
+            className="text-slate-400 hover:text-slate-600 text-xs font-bold px-2 py-1 cursor-pointer"
           >
             ✕
           </button>
         </div>
       )}
 
-      {/* Avatar header */}
-      <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden card-depth">
-        <div className="relative h-[72px] overflow-hidden">
-          <div className="absolute inset-0 bg-gradient-to-r from-orange-50 to-white" />
-          <div
-            className="absolute inset-0 opacity-[0.04]"
-            style={{
-              background:
-                'repeating-linear-gradient(-45deg,#f97316,#f97316 8px,transparent 8px,transparent 16px)',
-            }}
-          />
-        </div>
-        <div className="px-6 pb-5 -mt-8 relative flex items-end justify-between gap-4">
-          <div className="flex items-end gap-4 min-w-0">
-            <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-orange-500 to-[#b94b00] flex items-center justify-center flex-shrink-0 glow-orange border-4 border-white shadow-md">
-              <span className="font-display text-white font-extrabold text-2xl">
-                {displayFullName.charAt(0).toUpperCase()}
-              </span>
-            </div>
-            <div className="pb-1 min-w-0">
-              <h2 className="font-display text-[22px] font-extrabold text-gray-900 uppercase tracking-tight leading-tight truncate">
-                {displayFullName}
-              </h2>
-              <div className="flex items-center gap-2 mt-0.5">
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg border border-orange-500/20 bg-orange-500/10 text-orange-600 uppercase tracking-wide">
-                  {displayRole}
-                </span>
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${
-                    displayStatus === 'ACTIVE'
-                      ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-600'
-                      : 'border-gray-300 bg-gray-100 text-gray-500'
-                  }`}
-                >
-                  {displayStatus === 'ACTIVE' ? 'Hoạt động' : 'Vô hiệu'}
-                </span>
-                {loading && <span className="text-[11px] text-gray-400 italic">Đang tải...</span>}
-              </div>
-            </div>
-          </div>
-
-          {!isEditing && (
-            <button
-              onClick={startEdit}
-              className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl border border-orange-200 bg-orange-50 text-orange-600 hover:bg-orange-100 hover:border-orange-300 text-[12px] font-bold transition-all active:scale-[0.97] cursor-pointer"
-            >
-              <EditIcon />
-              <span>Chỉnh sửa</span>
-            </button>
-          )}
-        </div>
-      </div>
-
       {/* Edit Form OR View Details */}
       {isEditing ? (
-        <form onSubmit={handleSave} className="bg-white border border-gray-200 rounded-2xl overflow-hidden card-depth">
-          <div className="px-5 pt-3.5 pb-3 border-b border-gray-200 flex items-center justify-between">
+        <form onSubmit={handleSave} className="bg-white border border-slate-200 rounded-2xl overflow-hidden card-depth">
+          <div className="px-5 pt-3.5 pb-3 border-b border-slate-200 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="flex flex-col gap-0.5 opacity-70">
                 <div className="h-0.5 w-3 rounded-full bg-orange-500 opacity-90" />
                 <div className="h-0.5 w-3 rounded-full bg-orange-500 opacity-50" />
               </div>
-              <p className="font-display text-[13px] font-bold text-gray-900 uppercase tracking-[0.12em]">
+              <h2 className={SECTION_TITLE}>
                 Cập nhật thông tin cá nhân
-              </p>
+              </h2>
             </div>
           </div>
 
@@ -336,25 +330,25 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
         </form>
       ) : (
         /* Fields */
-        <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden card-depth">
-          <div className="px-5 pt-3.5 pb-3 border-b border-gray-200 flex items-center justify-between">
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden card-depth">
+          <div className="px-5 pt-3.5 pb-3 border-b border-slate-200 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <div className="flex flex-col gap-0.5 opacity-70">
                 <div className="h-0.5 w-3 rounded-full bg-orange-500 opacity-90" />
                 <div className="h-0.5 w-3 rounded-full bg-orange-500 opacity-50" />
               </div>
-              <p className="font-display text-[13px] font-bold text-gray-900 uppercase tracking-[0.12em]">
+              <h2 className={SECTION_TITLE}>
                 Thông tin cá nhân
-              </p>
+              </h2>
             </div>
           </div>
-          <div className="divide-y divide-gray-100">
+          <div className="divide-y divide-slate-100">
             {fields.map((f) => (
               <div key={f.label} className="flex items-start justify-between px-5 py-3 gap-4">
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.15em] flex-shrink-0 mt-0.5 w-36">
+                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex-shrink-0 mt-0.5 w-36">
                   {f.label}
                 </p>
-                <p className={`text-[13px] text-gray-800 text-right ${f.mono ? 'font-mono-cf' : ''}`}>
+                <p className={`text-[13px] text-slate-800 text-right ${f.mono ? 'font-mono-cf' : ''}`}>
                   {f.val ?? '—'}
                 </p>
               </div>
@@ -365,19 +359,19 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
 
       {/* Department detail card */}
       {dept && (
-        <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden card-depth">
-          <div className="px-5 pt-3.5 pb-3 border-b border-gray-200">
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden card-depth">
+          <div className="px-5 pt-3.5 pb-3 border-b border-slate-200">
             <div className="flex items-center gap-2">
               <div className="flex flex-col gap-0.5 opacity-70">
                 <div className="h-0.5 w-3 rounded-full bg-orange-500 opacity-90" />
                 <div className="h-0.5 w-3 rounded-full bg-orange-500 opacity-50" />
               </div>
-              <p className="font-display text-[13px] font-bold text-gray-900 uppercase tracking-[0.12em]">
+              <h2 className={SECTION_TITLE}>
                 Cơ quan phụ trách
-              </p>
+              </h2>
             </div>
           </div>
-          <div className="divide-y divide-gray-100">
+          <div className="divide-y divide-slate-100">
             {[
               { label: 'Mã cơ quan', val: dept.departmentId, mono: true },
               { label: 'Tên cơ quan', val: dept.name },
@@ -386,10 +380,10 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
               { label: 'Email', val: dept.contactEmail, mono: true },
             ].map((f) => (
               <div key={f.label} className="flex items-start justify-between px-5 py-3 gap-4">
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.15em] flex-shrink-0 mt-0.5 w-36">
+                <p className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider flex-shrink-0 mt-0.5 w-36">
                   {f.label}
                 </p>
-                <p className={`text-[13px] text-gray-800 text-right ${f.mono ? 'font-mono-cf' : ''}`}>
+                <p className={`text-[13px] text-slate-800 text-right ${f.mono ? 'font-mono-cf' : ''}`}>
                   {f.val ?? '—'}
                 </p>
               </div>

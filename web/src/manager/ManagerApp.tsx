@@ -9,6 +9,7 @@ import ManagerProfile from './ManagerProfile';
 import cityfixLogo from '../assets/cityfix-logo.png';
 import { getProfile, getDepartments, getDepartmentById, DepartmentItem, UserProfile } from '../services';
 import { NotificationBell } from '../components';
+import { setDocumentTitle } from '../components/PageHeader';
 
 type ManagerPage = 'dashboard' | 'tickets' | 'ticket-detail' | 'dispatch' | 'staff' | 'profile';
 
@@ -139,27 +140,39 @@ export default function ManagerApp({ userId, onLogout }: Props) {
     departmentName ||
     (currentUser.departmentId
       ? DEPARTMENTS.find((d) => d.departmentId === currentUser.departmentId)?.name ?? 'Đang tải...'
-      : 'Cơ quan Quản lý');
+      : 'Quản lý điều phối');
+
+  const managerTopTitle =
+    page === 'dashboard' ? 'Tổng quan đơn vị' :
+    page === 'tickets' ? 'Quản lý hồ sơ tiếp nhận' :
+    page === 'ticket-detail' ? 'Chi tiết hồ sơ sự cố' :
+    page === 'dispatch' ? 'Điều phối & duyệt hồ sơ' :
+    page === 'staff' ? 'Cán bộ & phòng ban' :
+    'Hồ sơ cá nhân';
+
+  useEffect(() => {
+    setDocumentTitle(managerTopTitle);
+  }, [managerTopTitle]);
 
   const NAV = [
     { key: 'dashboard', label: 'Tổng quan', icon: <GridIcon /> },
-    { key: 'tickets', label: 'Quản lý Hồ sơ', icon: <TicketIcon /> },
-    { key: 'dispatch', label: 'Điều phối & Duyệt hồ sơ', icon: <DispatchIcon /> },
-    { key: 'staff', label: 'Cán bộ & Phòng ban', icon: <StaffIcon /> },
+    { key: 'tickets', label: 'Quản lý hồ sơ', icon: <TicketIcon /> },
+    { key: 'dispatch', label: 'Điều phối & duyệt hồ sơ', icon: <DispatchIcon /> },
+    { key: 'staff', label: 'Cán bộ & phòng ban', icon: <StaffIcon /> },
     { key: 'profile', label: 'Hồ sơ cá nhân', icon: <UserIcon /> },
   ] as const;
 
   return (
     <div className="flex h-screen bg-slate-50 overflow-hidden">
       {/* Sidebar */}
-      <aside className="w-60 h-screen bg-white border-r border-gray-200 flex flex-col flex-shrink-0">
+      <aside className="w-60 h-screen bg-white border-r border-slate-200 flex flex-col flex-shrink-0">
         {/* Logo */}
-        <div className="relative px-4 py-3 border-b border-gray-100">
+        <div className="relative px-4 py-3 border-b border-slate-100">
           <div className="absolute top-0 left-0 right-0 h-[3px] hazard-stripe-thin" />
           <div className="flex items-center gap-2">
             <img src={cityfixLogo} alt="CityFix" className="h-12 w-24 object-contain object-left" />
-            <span className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-600 border border-orange-200 text-[10px] font-bold uppercase tracking-wider">
-              Manager
+            <span className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-semibold">
+              Quản lý
             </span>
           </div>
         </div>
@@ -213,18 +226,18 @@ export default function ManagerApp({ userId, onLogout }: Props) {
       {/* Main */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Header */}
-        <header className="h-14 bg-white border-b border-gray-200 flex items-center px-6 gap-4 flex-shrink-0">
+        <header className="h-14 bg-white border-b border-slate-200 flex items-center px-6 gap-3 flex-shrink-0">
           <div className="flex-1 min-w-0">
-            <h1 className="font-display text-base font-extrabold text-gray-900 tracking-tight truncate">
-              {page === 'dashboard' ? 'Tổng quan Đơn vị' :
-               page === 'tickets' || page === 'ticket-detail' ? 'Quản lý Hồ sơ Tiếp nhận' :
-               page === 'dispatch' ? 'Điều phối & Duyệt hồ sơ' :
-               page === 'staff' ? 'Cán bộ & Phòng ban' : 'Hồ sơ cá nhân'}
+            <h1 className="font-display text-[15px] font-bold text-slate-900 tracking-tight truncate">
+              {managerTopTitle}
             </h1>
           </div>
+          <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 text-[12px] font-semibold hidden sm:inline-block truncate max-w-[260px]">
+            {resolvedDeptLabel}
+          </span>
           <NotificationBell onOpenTicket={(ticketId) => openTicket(ticketId)} />
-          <div className="w-px h-4 bg-gray-200 hidden sm:block" />
-          <p className="font-mono-cf text-xs text-gray-500">
+          <div className="w-px h-4 bg-slate-200 hidden sm:block" />
+          <p className="font-mono-cf text-[12px] text-slate-500">
             {new Date().toLocaleDateString('vi-VN')}
           </p>
         </header>

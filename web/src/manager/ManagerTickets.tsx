@@ -10,6 +10,7 @@ import {
 } from '../services';
 import { message } from 'antd';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
+import PageHeader, { PAGE_CONTAINER, SosBadge } from '../components/PageHeader';
 
 interface Props {
   currentUser: User;
@@ -186,28 +187,32 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
   ];
 
   return (
-    <div className="p-6 space-y-5 max-w-7xl mx-auto screen-enter">
+    <div className={PAGE_CONTAINER}>
       {/* 1. Header Card & Tabs */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="font-display text-xl lg:text-2xl font-extrabold text-gray-900">
-              Quản lý Hồ sơ Tiếp nhận thuộc Đơn vị
-            </h1>
-            <p className="text-[12px] text-gray-500 mt-1">
-              Tra cứu, theo dõi tiến độ các bước xử lý và điều chỉnh hạn chót cho hồ sơ sự cố
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
-            <span className="font-mono-cf text-xs font-bold text-orange-700 bg-orange-50 border border-orange-200 px-3 py-1.5 rounded-xl">
-              {filtered.length} hồ sơ
-            </span>
+      <PageHeader
+        title="Quản lý hồ sơ tiếp nhận"
+        badges={
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
+            {filtered.length} hồ sơ
+          </span>
+        }
+        subtitle="Tra cứu, theo dõi tiến độ các bước xử lý và điều chỉnh hạn chót cho hồ sơ sự cố thuộc đơn vị"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={fetchTickets}
+              disabled={loading}
+              className="h-9 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[12px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+              title="Làm mới danh sách"
+            >
+              {loading ? 'Đang tải...' : '↻ Làm mới'}
+            </button>
 
             <button
               type="button"
               onClick={handleExportCsv}
-              className="px-3 py-1.5 text-xs font-semibold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-xl transition-colors cursor-pointer"
+              className="h-9 px-3 text-[12px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer"
             >
               Xuất CSV
             </button>
@@ -215,32 +220,22 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
             <button
               type="button"
               onClick={handleExportExcel}
-              className="px-3 py-1.5 text-xs font-bold text-white bg-orange-600 hover:bg-orange-700 rounded-xl transition-colors shadow-2xs cursor-pointer"
+              className="h-9 px-3.5 text-[12px] font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-xl transition-colors shadow-2xs cursor-pointer"
             >
-              Xuất Excel (.xls)
+              Xuất báo cáo (.xls)
             </button>
-
-            <button
-              type="button"
-              onClick={fetchTickets}
-              disabled={loading}
-              className="px-3 py-1.5 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700 text-xs font-semibold transition-all cursor-pointer disabled:opacity-50"
-              title="Làm mới danh sách"
-            >
-              {loading ? 'Đang tải...' : '↻ Làm mới'}
-            </button>
-          </div>
-        </div>
-
-        <div className="pt-3 border-t border-gray-100 flex items-center justify-between flex-wrap gap-3">
-          <div className="flex items-center gap-1 bg-gray-100 rounded-xl p-1">
+          </>
+        }
+      >
+        <div className="pt-3 border-t border-slate-100 flex items-center justify-between flex-wrap gap-3">
+          <div className="flex items-center gap-1 bg-slate-100 rounded-xl p-1">
             <button
               type="button"
               onClick={() => setActiveTab('dept')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
                 activeTab === 'dept'
                   ? 'bg-white text-orange-600 shadow-2xs font-bold'
-                  : 'text-gray-500 hover:text-gray-800'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <span className="inline-flex items-center gap-1.5">
@@ -250,10 +245,10 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
             <button
               type="button"
               onClick={() => setActiveTab('mine')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
                 activeTab === 'mine'
                   ? 'bg-white text-orange-600 shadow-2xs font-bold'
-                  : 'text-gray-500 hover:text-gray-800'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <span className="inline-flex items-center gap-1.5">
@@ -263,10 +258,10 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
             <button
               type="button"
               onClick={() => setActiveTab('resolved')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
                 activeTab === 'resolved'
                   ? 'bg-white text-emerald-700 shadow-2xs font-bold'
-                  : 'text-gray-500 hover:text-gray-800'
+                  : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <span className="inline-flex items-center gap-1.5">
@@ -275,7 +270,7 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
             </button>
           </div>
         </div>
-      </div>
+      </PageHeader>
 
       {/* Thông báo lỗi nếu có */}
       {errorMessage && (
@@ -323,29 +318,29 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
         >
           <option value="all">Mọi độ ưu tiên</option>
           <option value="CRITICAL">Khẩn cấp</option>
-          <option value="HIGH">Ưu tiên cao</option>
+          <option value="HIGH">Cao</option>
           <option value="MEDIUM">Trung bình</option>
           <option value="LOW">Thấp</option>
         </select>
       </div>
 
       {/* Bảng Danh Sách Hồ Sơ */}
-      <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs">
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto scrollbar-thin">
           <table className="w-full text-left min-w-[850px]">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50/80">
-                {['MÃ HỒ SƠ', 'DANH MỤC', 'NGƯỜI PHẢN ÁNH', 'ĐỊA CHỈ', 'TIẾN ĐỘ BƯỚC', 'TRẠNG THÁI', 'NGÀY TẠO', 'THAO TÁC'].map((h) => (
-                  <th key={h} className="px-4 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap">
+              <tr className="border-b border-slate-200 bg-slate-50/80">
+                {['Mã hồ sơ', 'Danh mục', 'Người phản ánh', 'Địa chỉ', 'Tiến độ bước', 'Trạng thái', 'Ngày tạo', 'Thao tác'].map((h) => (
+                  <th key={h} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-slate-100">
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="px-4 py-16 text-center text-gray-400">
+                  <td colSpan={8} className="px-4 py-16 text-center text-slate-400">
                     {loading ? (
                       <div className="flex items-center justify-center gap-2 text-orange-600 font-semibold">
                         <svg className="w-5 h-5 animate-spin" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -355,8 +350,8 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
                       </div>
                     ) : (
                       <div className="space-y-1">
-                        <p className="font-display text-lg font-bold text-gray-400 uppercase">Không có hồ sơ nào</p>
-                        <p className="text-gray-400 text-xs">Thử chuyển tab hoặc điều chỉnh bộ lọc tìm kiếm</p>
+                        <p className="font-display text-[15px] font-bold text-slate-500">Không có hồ sơ nào</p>
+                        <p className="text-slate-400 text-[12px]">Thử chuyển tab hoặc điều chỉnh bộ lọc tìm kiếm</p>
                       </div>
                     )}
                   </td>
@@ -381,29 +376,20 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
                     onClick={() => onOpenTicket(t)}
                     className={`transition-colors cursor-pointer group ${
                       isSos
-                        ? 'bg-red-50/70 hover:bg-red-100/70 border-l-4 border-l-red-600'
+                        ? 'bg-red-50/50 hover:bg-red-50 border-l-4 border-l-red-500'
                         : 'hover:bg-orange-50/40'
                     }`}
                   >
-                    <td className="px-4 py-3.5">
-                      <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-1.5">
-                          {isSos && (
-                            <span className="w-2 h-2 rounded-full bg-red-600 animate-ping flex-shrink-0" title="Sự cố Khẩn cấp SOS" />
-                          )}
-                          <span
-                            className={`font-mono-cf text-[11px] font-extrabold transition-colors ${
-                              isSos ? 'text-red-700' : 'text-gray-900 group-hover:text-orange-600'
-                            }`}
-                          >
-                            #{ticketId.slice(0, 8)}
-                          </span>
-                        </div>
-                        {isSos && (
-                          <span className="inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded-md bg-red-600 text-white text-[9px] font-extrabold uppercase tracking-wide shadow-2xs">
-                            🚨 KHẨN CẤP (SOS)
-                          </span>
-                        )}
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span
+                          className={`font-mono-cf text-[12px] font-bold transition-colors ${
+                            isSos ? 'text-red-700' : 'text-orange-600 group-hover:text-orange-700'
+                          }`}
+                        >
+                          #{ticketId.slice(0, 8)}
+                        </span>
+                        {isSos && <SosBadge size="sm" />}
                       </div>
                     </td>
 

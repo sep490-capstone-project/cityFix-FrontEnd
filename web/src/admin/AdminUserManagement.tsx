@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { message } from 'antd';
 import { BuildingIcon } from '../components/Icons';
 import { downloadCsvFile } from '../utils/exportFile';
+import PageHeader, { PAGE_CONTAINER } from '../components/PageHeader';
 import {
   getAdminUsers,
   createAdminUser,
@@ -518,50 +519,45 @@ export default function UserManagement() {
     statusF !== 'all';
 
   return (
-    <div className="p-6 space-y-5 max-w-7xl mx-auto screen-enter">
+    <div className={PAGE_CONTAINER}>
       {/* 1. Header Card */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="font-display text-xl lg:text-2xl font-extrabold text-gray-900">
-              Quản lý Tài khoản & Phân quyền Hệ thống
-            </h1>
-            <p className="text-[12px] text-gray-500 mt-1">
-              Quản lý danh sách Quản trị viên, Quản lý điều phối, Cán bộ kỹ thuật và Cư dân trên hệ thống CityFix
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
-            <span className="font-mono-cf text-xs font-bold text-orange-700 bg-orange-50 border border-orange-200 px-3 py-1.5 rounded-xl">
-              {filtered.length} / {users.length} người dùng
-            </span>
-
+      <PageHeader
+        title="Quản lý tài khoản & phân quyền"
+        badges={
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
+            {filtered.length} / {users.length} người dùng
+          </span>
+        }
+        subtitle="Quản lý danh sách quản trị viên, quản lý điều phối, cán bộ kỹ thuật và cư dân trên hệ thống CityFix"
+        actions={
+          <>
             <button
               onClick={() => {
                 fetchUsers();
                 fetchDepartmentsList();
               }}
               disabled={loading}
-              className="px-3 py-1.5 rounded-xl bg-gray-50 hover:bg-gray-100 border border-gray-200 text-gray-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50"
+              className="h-9 px-3 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-700 text-[12px] font-semibold transition-colors cursor-pointer disabled:opacity-50"
             >
               {loading ? 'Đang tải...' : '↻ Làm mới'}
             </button>
 
             <button
               onClick={handleExportUsers}
-              className="px-3.5 py-1.5 rounded-xl bg-white hover:bg-gray-50 border border-gray-200 text-gray-700 text-xs font-semibold transition-colors cursor-pointer"
+              className="h-9 px-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-[12px] font-semibold transition-colors cursor-pointer"
             >
               Xuất CSV
             </button>
 
             <button
               onClick={openCreate}
-              className="px-4 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer"
+              className="h-9 px-3.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[12px] font-semibold transition-colors shadow-2xs cursor-pointer"
             >
               + Tạo tài khoản
             </button>
-          </div>
-        </div>
+          </>
+        }
+      >
 
         {/* Search & Filter Bar */}
         <div className="pt-3 border-t border-gray-100 flex items-center gap-2.5 flex-wrap">
@@ -637,7 +633,7 @@ export default function UserManagement() {
             </button>
           )}
         </div>
-      </div>
+      </PageHeader>
 
       {/* 2. Table */}
       <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs">

@@ -12,7 +12,7 @@ import {
   CheckIcon,
   InfoIcon,
 } from '../components/Icons';
-import PageHeader, { PageBackButton, PAGE_CONTAINER } from '../components/PageHeader';
+import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
 import {
   getTicketSteps,
   getTicketById,
@@ -269,19 +269,14 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
         title={`Hồ sơ #${actualTicketId ? actualTicketId.slice(0, 8) : '—'}`}
         badges={
           <>
-            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${si.cls}`}>
+            <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${si.cls}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${si.dot}`} />
               {si.label}
             </span>
             {ticket?.isLifeThreatening &&
               !['COMPLETED', 'CANCELLED', 'REJECTED'].includes(
                 (ticket?.status || '').toUpperCase()
-              ) && (
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border border-red-300 bg-red-50 text-red-700 inline-flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
-                  Ưu tiên khẩn cấp
-                </span>
-              )}
+              ) && <SosBadge />}
           </>
         }
         subtitle={
@@ -324,7 +319,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
         <div className="lg:col-span-5 space-y-4">
           <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4 shadow-xs">
             <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-display text-[13px] font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
+              <h3 className={SECTION_TITLE}>
                 Thông tin hiện trường
               </h3>
               <span className="font-mono-cf text-[11px] text-gray-400">
@@ -512,8 +507,8 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
           <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4 shadow-xs">
             <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2">
               <div>
-                <h3 className="font-display text-[13px] font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
-                  Quy trình xử lý & Nghiệm thu ({steps.length} bước)
+                <h3 className={SECTION_TITLE}>
+                  Quy trình xử lý & nghiệm thu ({steps.length} bước)
                 </h3>
                 <p className="text-[11px] text-gray-500 mt-0.5">
                   Theo dõi tiến độ, xem ảnh bằng chứng giải quyết và quản lý trạng thái từng bước
@@ -872,7 +867,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
             {/* Header Modal */}
             <div className="px-5 py-4 border-b border-gray-200 flex items-center justify-between bg-gray-50/80 flex-shrink-0">
               <div>
-                <h3 className="font-display text-[14px] font-bold text-gray-900 uppercase tracking-tight">
+                <h3 className="font-display text-[16px] font-bold text-slate-900">
                   Tải lên bằng chứng xử lý
                 </h3>
                 <p className="text-[11px] text-gray-500 mt-0.5">

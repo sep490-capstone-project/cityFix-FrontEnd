@@ -13,7 +13,7 @@ import {
   AdminTicketRatingItem,
 } from '../services';
 import { MapPinIcon, CameraIcon } from '../components/Icons';
-import PageHeader, { PageBackButton, PAGE_CONTAINER } from '../components/PageHeader';
+import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
 
 interface Props {
   ticket?: Ticket | null;
@@ -263,17 +263,12 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
         title={<span title={ticket.ticketId}>Hồ sơ #{String(ticket.ticketId || '').slice(0, 8)}</span>}
         badges={
           <>
-            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${st.cls}`}>
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${st.cls}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
               {st.label}
             </span>
-            {ticket.isLifeThreatening && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-red-300 bg-red-50 text-red-700 text-[11px] font-bold">
-                <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
-                Khẩn cấp (SOS)
-              </span>
-            )}
-            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold ${sv.cls}`}>
+            {ticket.isLifeThreatening && <SosBadge />}
+            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${sv.cls}`}>
               Mức độ: {sv.label}
             </span>
           </>
@@ -322,8 +317,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
           <div>
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-orange-500 animate-pulse" />
-              <h3 className="font-display text-sm font-bold text-gray-900">
-                Sơ đồ Tiến trình Vòng đời Hồ sơ (Lifecycle Pipeline)
+              <h3 className={SECTION_TITLE}>
+                Sơ đồ tiến trình vòng đời hồ sơ
               </h3>
               <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${st.cls}`}>
                 <span className={`inline-block w-1.5 h-1.5 rounded-full ${st.dot} mr-1.5`} />
@@ -537,8 +532,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                 <div>
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                    <h3 className="font-display text-sm font-bold text-gray-900">
-                      Sơ đồ & Tiến độ Quy trình Thực hiện Thực tế
+                    <h3 className={SECTION_TITLE}>
+                      Sơ đồ & tiến độ quy trình thực hiện thực tế
                     </h3>
                   </div>
                   <p className="text-xs text-gray-500 mt-0.5">
@@ -695,8 +690,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
           <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h3 className="font-display text-sm font-bold text-gray-900">
-                  Nhật ký Giải quyết Hồ sơ
+                <h3 className={SECTION_TITLE}>
+                  Nhật ký giải quyết hồ sơ
                 </h3>
                 <p className="text-xs text-gray-500 mt-0.5">
                   Lịch sử toàn bộ quá trình tiếp nhận, phân tuyến và xử lý sự cố
@@ -742,8 +737,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
           {/* Đánh giá của người dân (nếu có) */}
           {ratings.length > 0 && (
             <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs">
-              <h3 className="font-display text-sm font-bold text-gray-900 mb-3">
-                Đánh giá từ Người dân ({ratings.length})
+              <h3 className={`${SECTION_TITLE} mb-3`}>
+                Đánh giá từ người dân ({ratings.length})
               </h3>
               <div className="space-y-2.5">
                 {ratings.map((r) => (
@@ -769,8 +764,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
 
           {/* Cơ quan & Phân tuyến */}
           <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs space-y-3">
-            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-gray-400">
-              Thông tin Định tuyến & Xử lý
+            <h3 className="font-display text-[14px] font-bold text-slate-900 pb-2 border-b border-slate-100">
+              Thông tin định tuyến & xử lý
             </h3>
             <div className="space-y-2.5 text-xs">
               <InfoRow label="Cơ quan phụ trách" value={deptName} highlight />
@@ -796,8 +791,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
 
           {/* Vị trí & Địa bàn hành chính */}
           <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs space-y-3">
-            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-gray-400">
-              Vị trí & Địa bàn Hành chính
+            <h3 className="font-display text-[14px] font-bold text-slate-900 pb-2 border-b border-slate-100">
+              Vị trí & địa bàn hành chính
             </h3>
             <div className="space-y-2.5 text-xs">
               <InfoRow label="Địa chỉ chi tiết" value={ticket.address} />
@@ -826,8 +821,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
 
           {/* Người gửi phản ánh */}
           <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs space-y-3">
-            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-gray-400">
-              Thông tin Người gửi Phản ánh
+            <h3 className="font-display text-[14px] font-bold text-slate-900 pb-2 border-b border-slate-100">
+              Thông tin người gửi phản ánh
             </h3>
             <div className="space-y-2.5 text-xs">
               <InfoRow label="Họ và tên" value={ticket.reporterName ?? 'Người dân'} />

@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import cityfixLogo from '../assets/cityfix-logo.png';
 import registerBackground from '../assets/register-city-background.jpg';
 import { register, verifyPhoneFirebase, ApiError } from '../services';
+import { setDocumentTitle } from '../components/PageHeader';
 import {
   VN_PROVINCES_2025,
   Province2025,
@@ -48,6 +49,10 @@ export default function Register({
 
   // Picker modal state for 2025 Merged Provinces & Wards (giống Mobile)
   const [pickerMode, setPickerMode] = useState<'province' | 'ward' | null>(null);
+
+  useEffect(() => {
+    setDocumentTitle('Đăng ký tài khoản');
+  }, []);
   const [pickerSearch, setPickerSearch] = useState('');
   const [availableWards, setAvailableWards] = useState<string[]>([]);
   const [loadingWards, setLoadingWards] = useState(false);
@@ -613,7 +618,7 @@ export default function Register({
                       'repeating-linear-gradient(-45deg,white,white 8px,transparent 8px,transparent 16px)',
                   }}
                 />
-                <span className="relative text-white font-bold uppercase tracking-wide text-[13px]">
+                <span className="relative text-white font-bold text-[13px]">
                   Tiếp theo →
                 </span>
               </button>
@@ -792,7 +797,7 @@ export default function Register({
                 <button
                   type="button"
                   onClick={() => setStep(1)}
-                  className="flex-1 rounded-xl border border-gray-300 px-4 py-3 text-gray-600 hover:text-gray-800 text-[13px] font-semibold uppercase tracking-wide transition-colors active:scale-[0.97] cursor-pointer"
+                  className="flex-1 rounded-xl border border-slate-300 px-4 py-3 text-slate-600 hover:text-slate-800 text-[13px] font-semibold transition-colors active:scale-[0.97] cursor-pointer"
                 >
                   ← Quay lại
                 </button>
@@ -809,7 +814,7 @@ export default function Register({
                         'repeating-linear-gradient(-45deg,white,white 8px,transparent 8px,transparent 16px)',
                     }}
                   />
-                  <span className="relative text-white font-bold uppercase tracking-wide text-[13px]">
+                  <span className="relative text-white font-bold text-[13px]">
                     {loading ? 'Đang gửi đăng ký...' : 'Đăng ký ngay'}
                   </span>
                 </button>
@@ -890,7 +895,7 @@ export default function Register({
                     className="w-full relative rounded-xl overflow-hidden px-4 py-3 active:scale-[0.97] transition-transform disabled:opacity-50 cursor-pointer"
                   >
                     <div className="absolute inset-0 bg-gradient-to-r from-[#c2410c] to-[#f97316]" />
-                    <span className="relative text-white font-bold uppercase tracking-wide text-[13px]">
+                    <span className="relative text-white font-bold text-[13px]">
                       {loading ? 'Đang xác thực...' : 'Xác thực số điện thoại'}
                     </span>
                   </button>

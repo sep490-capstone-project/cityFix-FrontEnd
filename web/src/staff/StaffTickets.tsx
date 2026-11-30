@@ -3,6 +3,7 @@ import { message } from 'antd';
 import { User, statusInfo, sevInfo, priorityInfo } from '../data';
 import { getStaffAssignedTickets, StaffTicketItem, ApiError, matchesSearch } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
+import PageHeader, { PAGE_CONTAINER, SosBadge } from '../components/PageHeader';
 
 interface Props {
   currentUser: User;
@@ -180,62 +181,57 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
   ];
 
   return (
-    <div className="p-6 space-y-5 max-w-7xl mx-auto screen-enter">
+    <div className={PAGE_CONTAINER}>
       {/* 1. Header khu vực nội dung chính */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="font-display text-xl lg:text-2xl font-extrabold text-gray-900">
-            Hồ sơ Tiếp nhận & Xử lý Hiện trường
-          </h1>
-          <p className="text-[12px] text-gray-500 mt-1">
-            Danh sách các phản ánh và sự cố kỹ thuật hạ tầng được phân công xử lý
-          </p>
-        </div>
-
-        {/* Bộ đếm, xuất file và nút làm mới */}
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
-          <div className="inline-flex items-center px-3 py-1.5 bg-orange-50 border border-orange-200 rounded-xl text-xs text-orange-700 font-bold">
-            <span>Hiển thị: {filtered.length}/{tickets.length} hồ sơ</span>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            className="px-3 py-1.5 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-semibold transition-colors cursor-pointer"
-          >
-            Xuất CSV
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition-colors shadow-2xs cursor-pointer"
-          >
-            Xuất Excel (.xls)
-          </button>
-
-          <button
-            type="button"
-            onClick={fetchAssignedTickets}
-            disabled={loading}
-            className="px-3 py-1.5 inline-flex items-center gap-1.5 rounded-xl border border-gray-200 bg-gray-50 hover:bg-gray-100 text-gray-700 text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
-            title="Làm mới danh sách hồ sơ"
-          >
-            <svg
-              className={`w-3.5 h-3.5 text-gray-500 ${loading ? 'animate-spin text-orange-600' : ''}`}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
+      <PageHeader
+        title="Hồ sơ tiếp nhận & xử lý hiện trường"
+        badges={
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
+            Hiển thị: {filtered.length}/{tickets.length} hồ sơ
+          </span>
+        }
+        subtitle="Danh sách các phản ánh và sự cố kỹ thuật hạ tầng được phân công xử lý"
+        actions={
+          <>
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              className="h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[12px] font-semibold transition-colors cursor-pointer"
             >
-              <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-            </svg>
-            <span>Làm mới</span>
-          </button>
-        </div>
-      </div>
+              Xuất CSV
+            </button>
+
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="h-9 px-3.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[12px] font-semibold transition-colors shadow-2xs cursor-pointer"
+            >
+              Xuất báo cáo (.xls)
+            </button>
+
+            <button
+              type="button"
+              onClick={fetchAssignedTickets}
+              disabled={loading}
+              className="h-9 px-3.5 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[12px] font-semibold transition-colors cursor-pointer disabled:opacity-60"
+              title="Làm mới danh sách hồ sơ"
+            >
+              <svg
+                className={`w-3.5 h-3.5 text-slate-500 ${loading ? 'animate-spin text-orange-600' : ''}`}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
+              </svg>
+              <span>Làm mới</span>
+            </button>
+          </>
+        }
+      />
 
       {/* Thông báo lỗi nếu có */}
       {errorMessage && (
@@ -266,10 +262,10 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
       )}
 
       {/* 2. Thanh công cụ tìm kiếm và lọc dữ liệu */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-3.5 flex flex-wrap items-center gap-2.5 shadow-xs">
+      <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-wrap items-center gap-2.5 shadow-xs">
         <div className="relative flex-1 min-w-[240px] sm:min-w-[280px]">
           <svg
-            className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -285,14 +281,14 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Tìm theo mã hồ sơ, danh mục, địa chỉ, mô tả..."
-            className="w-full h-10 pl-9 pr-3 text-xs bg-gray-50 hover:bg-white focus:bg-white border border-gray-200 focus:border-orange-500 rounded-xl text-gray-800 placeholder:text-gray-400 outline-none transition-all font-medium"
+            className="w-full h-9 pl-9 pr-3 text-[13px] bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-orange-500 rounded-xl text-slate-800 placeholder:text-slate-400 outline-none transition-all font-medium"
           />
         </div>
 
         <select
           value={statusF}
           onChange={(e) => setStatusF(e.target.value)}
-          className="h-10 bg-gray-50 hover:bg-white focus:bg-white border border-gray-200 focus:border-orange-500 rounded-xl px-3 text-xs text-gray-700 font-semibold outline-none cursor-pointer transition-all"
+          className="h-9 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-orange-500 rounded-xl px-3 text-[12px] text-slate-700 font-semibold outline-none cursor-pointer transition-all"
         >
           {STATUS_OPTS.map((o) => (
             <option key={o.value} value={o.value}>
@@ -304,11 +300,11 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
         <select
           value={priorityF}
           onChange={(e) => setPriorityF(e.target.value)}
-          className="h-10 bg-gray-50 hover:bg-white focus:bg-white border border-gray-200 focus:border-orange-500 rounded-xl px-3 text-xs text-gray-700 font-semibold outline-none cursor-pointer transition-all"
+          className="h-9 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-orange-500 rounded-xl px-3 text-[12px] text-slate-700 font-semibold outline-none cursor-pointer transition-all"
         >
           <option value="all">Tất cả độ ưu tiên</option>
           <option value="CRITICAL">Khẩn cấp</option>
-          <option value="HIGH">Ưu tiên cao</option>
+          <option value="HIGH">Cao</option>
           <option value="MEDIUM">Trung bình</option>
           <option value="LOW">Thấp</option>
         </select>
@@ -317,7 +313,7 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
           <button
             type="button"
             onClick={handleResetFilters}
-            className="h-10 px-3 inline-flex items-center gap-1.5 text-xs font-semibold text-gray-500 hover:text-orange-600 hover:bg-orange-50 rounded-xl transition-colors cursor-pointer"
+            className="h-9 px-3 inline-flex items-center gap-1.5 text-[12px] font-semibold text-slate-500 hover:text-orange-600 hover:bg-orange-50 rounded-xl transition-colors cursor-pointer"
             title="Khôi phục bộ lọc mặc định"
           >
             <span>✕ Xóa lọc</span>
@@ -326,43 +322,43 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
       </div>
 
       {/* 3. Bảng dữ liệu hồ sơ */}
-      <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs">
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[880px]">
             <thead>
-              <tr className="border-b border-gray-100 bg-gray-50/80">
-                <th className="px-4 py-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+              <tr className="border-b border-slate-200 bg-slate-50/90">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Mã hồ sơ
                 </th>
-                <th className="px-4 py-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Danh mục
                 </th>
-                <th className="px-4 py-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Địa chỉ
                 </th>
-                <th className="px-4 py-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Độ ưu tiên
                 </th>
-                <th className="px-4 py-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Trạng thái
                 </th>
-                <th className="px-4 py-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Người xử lý
                 </th>
-                <th className="px-4 py-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
                   Ngày tạo
                 </th>
-                <th className="px-4 py-3 text-[10px] font-bold text-gray-400 uppercase tracking-wider text-right">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-right">
                   Thao tác
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100 text-xs">
+            <tbody className="divide-y divide-slate-100 text-[13px]">
               {filtered.length === 0 && (
                 <tr>
                   <td colSpan={8} className="px-4 py-14 text-center">
                     {loading ? (
-                      <div className="inline-flex items-center gap-2 text-gray-600 font-medium">
+                      <div className="inline-flex items-center gap-2 text-slate-600 font-medium">
                         <svg
                           className="w-4 h-4 animate-spin text-orange-600"
                           viewBox="0 0 24 24"
@@ -376,8 +372,8 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
                       </div>
                     ) : (
                       <div className="space-y-1">
-                        <p className="text-sm font-bold text-gray-700">Không tìm thấy hồ sơ phù hợp</p>
-                        <p className="text-xs text-gray-400">
+                        <p className="text-[14px] font-bold text-slate-700">Không tìm thấy hồ sơ phù hợp</p>
+                        <p className="text-[12px] text-slate-400">
                           Thử thay đổi từ khóa tìm kiếm hoặc làm mới lại các bộ lọc phía trên
                         </p>
                       </div>
@@ -403,29 +399,20 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
                     onClick={() => onOpenTicket(t)}
                     className={`transition-colors cursor-pointer group ${
                       isSos
-                        ? 'bg-red-50/70 hover:bg-red-100/70 border-l-4 border-l-red-600'
+                        ? 'bg-red-50/60 hover:bg-red-100/60 border-l-4 border-l-red-600'
                         : 'hover:bg-orange-50/40'
                     }`}
                   >
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-1.5">
-                          {isSos && (
-                            <span className="w-2 h-2 rounded-full bg-red-600 animate-ping flex-shrink-0" title="Sự cố Khẩn cấp SOS" />
-                          )}
-                          <span
-                            className={`font-mono-cf text-xs font-bold transition-colors ${
-                              isSos ? 'text-red-700' : 'text-gray-800 group-hover:text-orange-600'
-                            }`}
-                          >
-                            #{ticketId.slice(0, 8)}
-                          </span>
-                        </div>
-                        {isSos && (
-                          <span className="inline-flex items-center gap-1 w-fit px-2 py-0.5 rounded-md bg-red-600 text-white text-[9px] font-extrabold uppercase tracking-wide shadow-2xs">
-                            🚨 KHẨN CẤP (SOS)
-                          </span>
-                        )}
+                        <span
+                          className={`font-mono-cf text-xs font-bold transition-colors ${
+                            isSos ? 'text-red-700' : 'text-slate-800 group-hover:text-orange-600'
+                          }`}
+                        >
+                          #{ticketId.slice(0, 8)}
+                        </span>
+                        {isSos && <SosBadge size="sm" />}
                       </div>
                     </td>
 

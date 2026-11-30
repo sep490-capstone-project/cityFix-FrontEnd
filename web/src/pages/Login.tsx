@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import cityfixLogo from '../assets/cityfix-logo.png';
 import registerBackground from '../assets/register-city-background.jpg';
 import { login, decodeJwt, ApiError, getProfile, resetPassword } from '../services';
+import { setDocumentTitle } from '../components/PageHeader';
 import {
   loadFirebaseSdk,
   formatPhoneNumberE164,
@@ -41,6 +42,10 @@ export default function Login({ onLogin, onGoRegister }: Props) {
 
   const confirmationResultRef = useRef<any>(null);
   const recaptchaVerifierRef = useRef<any>(null);
+
+  useEffect(() => {
+    setDocumentTitle(resetMode ? 'Khôi phục mật khẩu' : 'Đăng nhập');
+  }, [resetMode]);
 
   useEffect(() => {
     if (resendTimer > 0) {
@@ -570,7 +575,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                   </div>
                 )}
 
-                {/* Button ĐĂNG NHẬP */}
+                {/* Button Đăng nhập */}
                 <button
                   type="submit"
                   disabled={loading}
@@ -578,7 +583,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                 >
                   <div className="absolute inset-0 bg-gradient-to-r from-[#ea580c] to-[#f97316] group-hover:from-[#c2410c] group-hover:to-[#ea580c] transition-all" />
                   <div className="absolute inset-0 opacity-0 group-hover:opacity-15 bg-gradient-to-r from-transparent via-white to-transparent transition-opacity" />
-                  <span className="relative flex items-center justify-center gap-1.5 text-white font-bold uppercase tracking-wider text-[13px]">
+                  <span className="relative flex items-center justify-center gap-1.5 text-white font-bold text-[13px]">
                     {loading ? (
                       <>
                         <svg className="animate-spin h-4 w-4 text-white" viewBox="0 0 24 24" fill="none">
@@ -589,7 +594,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                       </>
                     ) : (
                       <>
-                        <span>ĐĂNG NHẬP</span>
+                        <span>Đăng nhập</span>
                         <span className="text-[14px] font-normal transition-transform group-hover:translate-x-1">→</span>
                       </>
                     )}
@@ -675,7 +680,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                     className="w-full relative rounded-xl overflow-hidden py-2.5 px-4 disabled:opacity-50 cursor-pointer"
                   >
                     <div className="absolute inset-0 bg-gradient-to-r from-[#ea580c] to-[#f97316]" />
-                    <span className="relative text-white font-bold uppercase tracking-wider text-[12px]">
+                    <span className="relative text-white font-bold text-[13px]">
                       {resetLoading ? 'Đang gửi mã OTP...' : 'Gửi mã OTP qua SMS'}
                     </span>
                   </button>
@@ -708,7 +713,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                     className="w-full relative rounded-xl overflow-hidden py-2.5 px-4 disabled:opacity-50 cursor-pointer"
                   >
                     <div className="absolute inset-0 bg-gradient-to-r from-[#ea580c] to-[#f97316]" />
-                    <span className="relative text-white font-bold uppercase tracking-wider text-[12px]">
+                    <span className="relative text-white font-bold text-[13px]">
                       {resetLoading ? 'Đang xác minh...' : 'Xác nhận mã OTP'}
                     </span>
                   </button>
@@ -772,7 +777,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                     className="w-full relative rounded-xl overflow-hidden py-2.5 px-4 disabled:opacity-50 cursor-pointer"
                   >
                     <div className="absolute inset-0 bg-gradient-to-r from-[#ea580c] to-[#f97316]" />
-                    <span className="relative text-white font-bold uppercase tracking-wider text-[12px]">
+                    <span className="relative text-white font-bold text-[13px]">
                       {resetLoading ? 'Đang cập nhật...' : 'Lưu mật khẩu mới'}
                     </span>
                   </button>

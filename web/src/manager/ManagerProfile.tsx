@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { User, getDept } from '../data';
-import PageHeader, { PAGE_CONTAINER } from '../components/PageHeader';
+import PageHeader, { PAGE_CONTAINER, SECTION_TITLE } from '../components/PageHeader';
 import { getProfile, updateProfile, getDepartments, getDepartmentById, DepartmentItem, formatDepartmentLevel, UserProfile, ApiError } from '../services';
 
 interface Props {
@@ -141,19 +141,24 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
     departments.find((d) => d.departmentId === (profile.departmentId || currentUser.departmentId)) ||
     getDept(profile.departmentId || currentUser.departmentId || '');
 
-  const displayFullName = profile.fullName || currentUser.fullName || 'Nhân viên';
+  const displayFullName = profile.fullName || currentUser.fullName || 'Quản lý điều phối';
   const displayEmail = profile.email || currentUser.email || '—';
-  const displayRole = profile.roleName || 'STAFF';
+  const rawRole = (profile.roleName || currentUser.role || 'MANAGER').toUpperCase();
+  const displayRoleLabel = rawRole.includes('ADMIN')
+    ? 'Quản trị viên'
+    : rawRole.includes('STAFF')
+      ? 'Cán bộ kỹ thuật'
+      : 'Quản lý điều phối';
   const displayStatus = profile.status || currentUser.status || 'ACTIVE';
 
   const fields: { label: string; val?: string; mono?: boolean }[] = [
-    { label: 'Mã nhân viên', val: profile.userId || currentUser.userId, mono: true },
+    { label: 'Mã nhân sự', val: profile.userId || currentUser.userId, mono: true },
     { label: 'Họ và tên', val: displayFullName },
     { label: 'Email', val: displayEmail, mono: true },
     { label: 'Điện thoại', val: profile.phoneNumber || currentUser.phoneNumber, mono: true },
-    { label: 'Vai trò', val: displayRole.includes('STAFF') ? 'Nhân viên xử lý (STAFF)' : displayRole },
+    { label: 'Vai trò', val: displayRoleLabel },
     { label: 'Trạng thái', val: displayStatus === 'ACTIVE' ? 'Đang hoạt động' : 'Không hoạt động' },
-    { label: 'Tỉnh / TP', val: profile.province || currentUser.province },
+    { label: 'Tỉnh / Thành phố', val: profile.province || currentUser.province },
     { label: 'Phường / Xã', val: profile.ward || currentUser.ward },
     { label: 'Địa chỉ', val: profile.address || currentUser.address },
   ];
@@ -172,19 +177,19 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
         title={displayFullName}
         badges={
           <>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-50 text-orange-700 border border-orange-200">
-              {displayRole}
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
+              {displayRoleLabel}
             </span>
             <span
-              className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+              className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                 displayStatus === 'ACTIVE'
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                  : 'bg-gray-100 text-gray-500 border-gray-300'
+                  : 'bg-slate-100 text-slate-500 border-slate-300'
               }`}
             >
-              {displayStatus === 'ACTIVE' ? 'Hoạt động' : 'Vô hiệu'}
+              {displayStatus === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm khóa'}
             </span>
-            {loading && <span className="text-[11px] text-gray-400 italic">Đang tải...</span>}
+            {loading && <span className="text-[11px] text-slate-400 italic">Đang tải...</span>}
           </>
         }
         subtitle="Hồ sơ cá nhân • Xem và cập nhật thông tin tài khoản công vụ của bạn"
@@ -192,7 +197,7 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
           !isEditing && (
             <button
               onClick={startEdit}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-orange-200 bg-orange-50 text-orange-600 hover:bg-orange-100 hover:border-orange-300 text-[12px] font-bold transition-all active:scale-[0.97] cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl border border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 hover:border-orange-300 text-[12px] font-semibold transition-all active:scale-[0.97] cursor-pointer"
             >
               <EditIcon />
               <span>Chỉnh sửa</span>
@@ -229,9 +234,9 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
                 <div className="h-0.5 w-3 rounded-full bg-orange-500 opacity-90" />
                 <div className="h-0.5 w-3 rounded-full bg-orange-500 opacity-50" />
               </div>
-              <p className="font-display text-[13px] font-bold text-gray-900 uppercase tracking-[0.12em]">
+              <h2 className={SECTION_TITLE}>
                 Cập nhật thông tin cá nhân
-              </p>
+              </h2>
             </div>
           </div>
 
@@ -331,9 +336,9 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
                 <div className="h-0.5 w-3 rounded-full bg-orange-500 opacity-90" />
                 <div className="h-0.5 w-3 rounded-full bg-orange-500 opacity-50" />
               </div>
-              <p className="font-display text-[13px] font-bold text-gray-900 uppercase tracking-[0.12em]">
+              <h2 className={SECTION_TITLE}>
                 Thông tin cá nhân
-              </p>
+              </h2>
             </div>
           </div>
           <div className="divide-y divide-gray-100">

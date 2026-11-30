@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { BuildingIcon, MapPinIcon, TagIcon, TrashIcon, AlertTriangleIcon, InfoIcon, CheckIcon, XIcon, PaperclipIcon, SlidersIcon, ClockIcon, CameraIcon, ZoomInIcon } from '../components/Icons';
-import PageHeader, { PAGE_CONTAINER } from '../components/PageHeader';
+import PageHeader, { PAGE_CONTAINER, SosBadge } from '../components/PageHeader';
 import {
   priorityInfo,
 } from '../data';
@@ -1079,10 +1079,10 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
     <div className={PAGE_CONTAINER}>
       {/* Header Trang */}
       <PageHeader
-        title="Điều phối & Phân công Hồ sơ"
+        title="Điều phối & phân công hồ sơ"
         subtitle="Xem xét phản ánh từ người dân, kiểm tra tính xác thực và điều động cơ quan chức năng tiếp nhận xử lý"
         badges={
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-50 text-orange-700 border border-orange-200">
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
             Chờ điều phối: {tickets.length}
           </span>
         }
@@ -1090,7 +1090,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
           <button
             onClick={fetchInitialData}
             disabled={loading}
-            className="px-3 py-1.5 text-[12px] font-semibold text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 text-[12px] font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
             title="Làm mới danh sách"
           >
             <svg
@@ -1233,11 +1233,9 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                             <CameraIcon className="w-4 h-4 text-gray-300" />
                           </div>
                         )}
-                        <div className="flex items-center gap-1.5">
-                          {t.isLifeThreatening && (
-                            <span className="w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse" title="Sự cố khẩn cấp" />
-                          )}
-                          <span className="text-gray-900">#{ticketId.slice(0, 8)}</span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-mono-cf text-[12px] font-bold text-orange-600">#{ticketId.slice(0, 8)}</span>
+                          {t.isLifeThreatening && <SosBadge size="sm" />}
                         </div>
                       </div>
                     </td>
@@ -1341,15 +1339,10 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                     <span className="font-mono-cf text-[14px] font-extrabold text-gray-900">
                       Hồ sơ #{ (selectedTicket.id || selectedTicket.ticketId || '').slice(0, 8) }
                     </span>
-                    <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-lg border text-amber-700 bg-amber-50 border-amber-200">
-                      Chờ Quản lý điều phối
+                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full border text-amber-700 bg-amber-50 border-amber-200">
+                      Chờ quản lý điều phối
                     </span>
-                    {isLifeThreatening && (
-                      <span className="text-[11px] font-extrabold px-2.5 py-0.5 rounded-lg border text-red-700 bg-red-50 border-red-200 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-ping" />
-                        Ưu tiên khẩn cấp
-                      </span>
-                    )}
+                    {isLifeThreatening && <SosBadge />}
                   </div>
                   <p className="text-[12px] text-gray-500 mt-0.5 truncate max-w-xl">
                     <span className="inline-flex items-center gap-1"><MapPinIcon className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" /> {selectedTicket.address || 'Chưa xác định địa chỉ hiện trường'}</span>
@@ -1431,7 +1424,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                   <div className="lg:col-span-5 space-y-4">
                     <div className="bg-slate-50/80 border border-slate-200/90 rounded-2xl p-4.5 space-y-3.5">
                       <div className="flex items-center justify-between">
-                        <h4 className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider flex items-center gap-1.5">
+                        <h4 className="text-[14px] font-bold text-slate-900 flex items-center gap-1.5">
                           Thông tin phản ánh từ người dân
                         </h4>
                         <span className="text-[11px] font-mono font-semibold text-slate-400">
@@ -1793,11 +1786,11 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                       <div className="flex items-center gap-3">
                         <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-sm font-bold ${isLifeThreatening ? 'bg-red-600 text-white shadow-xs' : 'bg-slate-100 text-slate-400'
                           }`}>
-                          <AlertTriangleIcon className="w-4 h-4 text-white" />
+                          <AlertTriangleIcon className={`w-4 h-4 ${isLifeThreatening ? 'text-white' : 'text-slate-400'}`} />
                         </div>
                         <div>
                           <span className={`text-[12px] font-bold block ${isLifeThreatening ? 'text-red-900' : 'text-slate-800'}`}>
-                            Xác nhận tình huống khẩn cấp (Nguy hiểm đến an toàn / Tính mạng)
+                            Đánh dấu sự cố khẩn cấp (SOS) — Nguy hiểm an toàn / tính mạng
                           </span>
                           <span className="text-[11px] text-slate-500 block mt-0.5">
                             Ưu tiên phân công khẩn cấp, điều động lực lượng xử lý trong thời gian ngắn nhất
@@ -1828,8 +1821,8 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                     <div className="bg-white border border-slate-200 rounded-2xl p-4.5 space-y-3.5 shadow-xs">
                       <div className="flex items-center justify-between">
                         <div>
-                          <h4 className="text-[12px] font-extrabold text-slate-900 uppercase tracking-wide flex items-center gap-1.5">
-                            Quy trình xử lý & Phân công cán bộ ({reviewSteps.length} bước)
+                          <h4 className="text-[14px] font-bold text-slate-900 flex items-center gap-1.5">
+                            Quy trình xử lý & phân công cán bộ ({reviewSteps.length} bước)
                           </h4>
                           <p className="text-[11px] text-slate-500 mt-0.5">
                             Các bước quy trình được tải tự động theo danh mục sự cố của hồ sơ. Mỗi bước có thể chạy song song hoặc chờ bước khác làm xong trước.
@@ -2596,9 +2589,9 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                       type="button"
                       disabled={submitting}
                       onClick={handleReviewSubmit}
-                      className="px-6 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-[12px] uppercase tracking-wider transition-all shadow-md shadow-orange-600/25 disabled:opacity-60 cursor-pointer active:scale-95 flex items-center gap-1.5"
+                      className="h-9 px-5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-[12px] transition-all shadow-sm disabled:opacity-60 cursor-pointer active:scale-95 flex items-center gap-1.5"
                     >
-                      <span>{submitting ? 'Đang điều phối...' : 'Phê duyệt & Điều phối hồ sơ'}</span>
+                      <span>{submitting ? 'Đang điều phối...' : 'Phê duyệt & điều phối hồ sơ'}</span>
                     </button>
                   </div>
                 </>
@@ -2607,7 +2600,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                   <button
                     type="button"
                     onClick={() => setModalView('dispatch')}
-                    className="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[12px] font-bold transition-all cursor-pointer shadow-2xs"
+                    className="h-9 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-[12px] font-semibold transition-all cursor-pointer shadow-2xs"
                   >
                     ← Quay lại điều phối
                   </button>
@@ -2616,7 +2609,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                     type="button"
                     disabled={submitting}
                     onClick={handleRejectSubmit}
-                    className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-[12px] uppercase tracking-wider transition-all shadow-md shadow-red-600/25 disabled:opacity-60 cursor-pointer active:scale-95"
+                    className="h-9 px-5 rounded-xl bg-red-600 hover:bg-red-700 text-white font-semibold text-[12px] transition-all shadow-sm disabled:opacity-60 cursor-pointer active:scale-95"
                   >
                     {submitting ? 'Đang từ chối...' : 'Xác nhận từ chối hồ sơ'}
                   </button>

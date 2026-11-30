@@ -19,6 +19,13 @@ import {
 import { getDepartmentById } from '../services/departments';
 import { message } from 'antd';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
+import PageHeader, {
+  PAGE_CONTAINER,
+  SECTION_TITLE,
+  KPI_LABEL,
+  KPI_VALUE,
+  SosBadge,
+} from '../components/PageHeader';
 
 function SearchIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
@@ -345,69 +352,68 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
   };
 
   return (
-    <div className="p-6 space-y-5 max-w-7xl mx-auto screen-enter">
+    <div className={PAGE_CONTAINER}>
       {/* 1. HEADER WITH BRAND ORANGE ACCENT */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="font-display text-xl lg:text-2xl font-extrabold text-gray-900">
-              Bảng Điều hành Cơ quan
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-50 text-orange-700 border border-orange-200 inline-flex items-center gap-1.5">
-              <BuildingIcon className="w-3.5 h-3.5 text-orange-600" />
-              {departmentName || 'Cơ quan Đô thị phụ trách'}
-            </span>
-          </div>
-          <p className="text-[12px] text-gray-500 mt-1">
-            Xin chào, <strong className="text-gray-800">{currentUser.fullName || 'Cán bộ Quản lý'}</strong> • Giám sát tiếp nhận, phân công cán bộ kỹ thuật và nghiệm thu hồ sơ của đơn vị
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] text-gray-400 hidden sm:inline mr-1">
-            Cập nhật: <strong className="text-gray-600 font-semibold">{lastRefreshed}</strong>
+      <PageHeader
+        title="Bảng điều hành đơn vị"
+        badges={
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200 inline-flex items-center gap-1.5">
+            <BuildingIcon className="w-3.5 h-3.5 text-orange-600" />
+            {departmentName || 'Cơ quan phụ trách'}
           </span>
+        }
+        subtitle={
+          <>
+            Xin chào, <strong className="text-slate-800">{currentUser.fullName || 'Quản lý điều phối'}</strong> • Giám sát tiếp nhận, phân công cán bộ kỹ thuật và nghiệm thu hồ sơ của đơn vị
+          </>
+        }
+        actions={
+          <>
+            <span className="text-[12px] text-slate-400 hidden sm:inline mr-1">
+              Cập nhật: <strong className="text-slate-600 font-semibold">{lastRefreshed}</strong>
+            </span>
 
-          <button
-            onClick={fetchDashboardData}
-            disabled={loading}
-            className="px-3 py-1.5 text-[12px] font-semibold text-gray-700 bg-gray-50 hover:bg-gray-100 border border-gray-200 rounded-xl transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            <RefreshIcon className={`w-3.5 h-3.5 text-gray-500 ${loading ? 'animate-spin text-orange-500' : ''}`} />
-            <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
-          </button>
+            <button
+              onClick={fetchDashboardData}
+              disabled={loading}
+              className="h-9 px-3 text-[12px] font-semibold text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition-colors disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <RefreshIcon className={`w-3.5 h-3.5 text-slate-500 ${loading ? 'animate-spin text-orange-500' : ''}`} />
+              <span>{loading ? 'Đang tải...' : 'Làm mới'}</span>
+            </button>
 
-          <button
-            onClick={handleExportCsv}
-            className="px-3 py-1.5 text-[12px] font-semibold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-xl transition-colors cursor-pointer"
-          >
-            Xuất CSV
-          </button>
+            <button
+              onClick={handleExportCsv}
+              className="h-9 px-3 text-[12px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer"
+            >
+              Xuất CSV
+            </button>
 
-          <button
-            onClick={handleExportExcel}
-            className="px-3 py-1.5 text-[12px] font-semibold text-gray-700 bg-white hover:bg-gray-50 border border-gray-200 rounded-xl transition-colors cursor-pointer"
-          >
-            Xuất Báo cáo (.xls)
-          </button>
+            <button
+              onClick={handleExportExcel}
+              className="h-9 px-3 text-[12px] font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-colors cursor-pointer"
+            >
+              Xuất báo cáo (.xls)
+            </button>
 
-          <button
-            onClick={onViewAll}
-            className="px-3.5 py-1.5 text-[12px] font-bold text-white bg-orange-600 hover:bg-orange-700 rounded-xl transition-colors shadow-2xs cursor-pointer"
-          >
-            Xem tất cả ({tickets.length}) →
-          </button>
-        </div>
-      </div>
+            <button
+              onClick={onViewAll}
+              className="h-9 px-3.5 text-[12px] font-semibold text-white bg-orange-600 hover:bg-orange-700 rounded-xl transition-colors shadow-2xs cursor-pointer"
+            >
+              Xem tất cả ({tickets.length}) →
+            </button>
+          </>
+        }
+      />
 
       {/* 2. SOS BANNER (SEMANTIC RED CONTEXT) */}
       {activeLifeThreats.length > 0 && (
         <div className="rounded-2xl border border-red-200 bg-red-50/80 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse flex-shrink-0" />
-            <div className="text-[12px]">
+            <SosBadge size="md" />
+            <div className="text-[13px]">
               <span className="font-bold text-red-900">
-                Cảnh báo SOS Khẩn cấp ({activeLifeThreats.length} sự cố):
+                Cảnh báo sự cố khẩn cấp ({activeLifeThreats.length} hồ sơ):
               </span>{' '}
               <span className="text-red-800">
                 Cần ưu tiên điều phối ngay ({activeLifeThreats.map((t) => `#${(t.id || t.ticketId || '').slice(0, 8)}`).join(', ')})
@@ -417,7 +423,7 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
 
           <button
             onClick={() => setActiveTab('critical')}
-            className="text-[11px] font-bold text-red-700 bg-white hover:bg-red-100 border border-red-200 rounded-xl px-3.5 py-1.5 transition-colors self-start sm:self-auto cursor-pointer"
+            className="h-8 text-[12px] font-semibold text-red-700 bg-white hover:bg-red-100 border border-red-200 rounded-xl px-3.5 transition-colors self-start sm:self-auto cursor-pointer"
           >
             Lọc hồ sơ khẩn cấp →
           </button>
@@ -429,39 +435,39 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {[
             {
-              label: 'Tổng Hồ Sơ Đơn Vị',
+              label: 'Tổng hồ sơ đơn vị',
               val: tickets.length,
               sub: `Tỷ lệ hoàn thành: ${resolutionMetrics.overallRate}%`,
               icon: <TicketIcon className="w-4 h-4" />,
               iconBox: 'bg-orange-50 text-orange-600',
-              valCls: 'text-gray-900',
+              valCls: 'text-slate-900',
               subCls: 'text-orange-600 font-semibold',
               tab: 'all' as TabKey,
             },
             {
-              label: 'Chờ Điều Phối / Giao Việc',
+              label: 'Chờ điều phối / giao việc',
               val: unassignedTickets.length,
               sub: `${resolutionMetrics.unassignedPct}% tổng số hồ sơ`,
               icon: <AlertCircleIcon className="w-4 h-4" />,
               iconBox: 'bg-amber-50 text-amber-600',
               valCls: 'text-amber-600',
-              subCls: 'text-gray-500',
+              subCls: 'text-slate-500',
               tab: 'unassigned' as TabKey,
             },
             {
-              label: 'Đang Xử Lý Thực Địa',
+              label: 'Đang xử lý hiện trường',
               val: inProgressTickets.length,
               sub: `${resolutionMetrics.inProgressPct}% tổng số hồ sơ`,
               icon: <ClockIcon className="w-4 h-4" />,
-              iconBox: 'bg-blue-50 text-blue-600',
-              valCls: 'text-blue-600',
-              subCls: 'text-gray-500',
+              iconBox: 'bg-orange-50 text-orange-600',
+              valCls: 'text-orange-600',
+              subCls: 'text-slate-500',
               tab: 'in_progress' as TabKey,
             },
             {
-              label: 'Đã Giải Quyết Xong',
+              label: 'Đã giải quyết xong',
               val: completedTickets.length,
-              sub: criticalTickets.length > 0 ? `${criticalTickets.length} sự cố mức Khẩn cấp` : 'Đã nghiệm thu hoàn tất',
+              sub: criticalTickets.length > 0 ? `${criticalTickets.length} sự cố khẩn cấp` : 'Đã nghiệm thu hoàn tất',
               icon: <CheckCircleIcon className="w-4 h-4" />,
               iconBox: 'bg-emerald-50 text-emerald-600',
               valCls: 'text-emerald-600',
@@ -477,11 +483,11 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
                 className={`bg-white border rounded-2xl p-5 shadow-xs cursor-pointer transition-all flex flex-col justify-between ${
                   isSelected
                     ? 'border-orange-400 ring-2 ring-orange-500/15'
-                    : 'border-gray-200 hover:border-orange-200'
+                    : 'border-slate-200 hover:border-orange-200'
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-gray-400 uppercase tracking-wider">
+                  <span className={KPI_LABEL}>
                     {kpi.label}
                   </span>
                   <div className={`w-8 h-8 rounded-xl ${kpi.iconBox} flex items-center justify-center`}>
@@ -490,13 +496,13 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
                 </div>
 
                 <div className="my-2 flex items-baseline gap-1.5">
-                  <span className={`font-display text-3xl font-black ${kpi.valCls}`}>
+                  <span className={`${KPI_VALUE} ${kpi.valCls}`}>
                     {loading ? '...' : kpi.val}
                   </span>
-                  <span className="text-xs text-gray-400">hồ sơ</span>
+                  <span className="text-[12px] text-slate-400">hồ sơ</span>
                 </div>
 
-                <div className={`text-[11px] pt-2 border-t border-gray-100 truncate ${kpi.subCls}`}>
+                <div className={`text-[12px] pt-2 border-t border-slate-100 truncate ${kpi.subCls}`}>
                   {kpi.sub}
                 </div>
               </div>
@@ -567,10 +573,10 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
         <div className="xl:col-span-7 bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs flex flex-col justify-between">
           <div className="p-4 sm:px-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h2 className="text-[14px] font-bold text-gray-900">
-                Danh sách Hồ sơ Cơ quan
+              <h2 className={SECTION_TITLE}>
+                Danh sách hồ sơ đơn vị
               </h2>
-              <p className="text-[11px] text-gray-400 mt-0.5">
+              <p className="text-[12px] text-slate-500 mt-0.5">
                 Bấm vào từng hồ sơ để xem chi tiết, duyệt quy trình hoặc cập nhật tiến độ
               </p>
             </div>
@@ -636,13 +642,11 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
                     className="p-4 sm:px-5 hover:bg-orange-50/40 transition-colors cursor-pointer group flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
                     <div className="flex-1 min-w-0 space-y-1">
-                      <div className="flex items-center gap-2">
-                        {t.isLifeThreatening && (
-                          <span className="w-2 h-2 rounded-full bg-red-500 flex-shrink-0" title="Khẩn cấp SOS" />
-                        )}
-                        <span className="font-mono text-[11px] font-bold text-gray-700 bg-gray-100 px-1.5 py-0.5 rounded group-hover:bg-orange-100 group-hover:text-orange-700 transition-colors">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-mono-cf text-[11px] font-bold text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded group-hover:bg-orange-100 group-hover:text-orange-700 transition-colors">
                           {shortId}
                         </span>
+                        {t.isLifeThreatening && <SosBadge size="sm" />}
 
                         {t.assigneeName ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-gray-600">
@@ -707,8 +711,8 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
           <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs">
             <div className="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between">
               <div>
-                <h3 className="text-[14px] font-bold text-gray-900">
-                  Hàng đợi Cần Điều phối
+                <h3 className={SECTION_TITLE}>
+                  Hàng đợi cần điều phối
                 </h3>
                 <p className="text-[11px] text-gray-400 mt-0.5">
                   Hồ sơ mới tiếp nhận đang chờ duyệt và phân công cán bộ
@@ -776,8 +780,8 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
             <div className="px-5 pt-4 pb-3 border-b border-gray-100 space-y-2.5">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-[14px] font-bold text-gray-900">
-                    Đội ngũ Cán bộ Đơn vị
+                  <h3 className={SECTION_TITLE}>
+                    Đội ngũ cán bộ đơn vị
                   </h3>
                   <p className="text-[11px] text-gray-400 mt-0.5">
                     Theo dõi khối lượng công việc của nhân sự trực thuộc

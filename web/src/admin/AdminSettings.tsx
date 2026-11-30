@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { FileTextIcon } from '../components/Icons';
+import PageHeader, { PAGE_CONTAINER } from '../components/PageHeader';
 import {
   VN_PROVINCES_2025,
   getWardsForProvince2025,
@@ -68,31 +69,24 @@ export default function Settings({ initialTab = 'categories', onTabChange }: Set
   }
 
   return (
-    <div className="p-6 space-y-5 max-w-7xl mx-auto screen-enter">
-      {/* Clean Command Header Card */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="font-display text-xl lg:text-2xl font-extrabold text-gray-900">
-              Cấu hình & Định tuyến Hệ thống
-            </h1>
-            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-50 text-orange-700 border border-orange-200">
-              Quản trị Hệ thống
-            </span>
-          </div>
-          <p className="text-[12px] text-gray-500 mt-1">
-            Thiết lập Danh mục sự cố, Danh mục con (SLA), Cơ quan phụ trách và Quy tắc định tuyến tự động
-          </p>
-        </div>
-      </div>
+    <div className={PAGE_CONTAINER}>
+      <PageHeader
+        title="Cấu hình & định tuyến hệ thống"
+        badges={
+          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
+            Quản trị hệ thống
+          </span>
+        }
+        subtitle="Thiết lập danh mục sự cố, danh mục con (SLA), cơ quan phụ trách và quy tắc định tuyến tự động"
+      />
 
       {/* Tabs */}
-      <div className="flex items-center gap-1 bg-white border border-gray-200 rounded-xl p-1 w-fit mb-5 shadow-xs">
+      <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 w-fit mb-5 shadow-xs">
         {(
           [
             { key: 'categories', label: 'Danh mục sự cố' },
             { key: 'subcategories', label: 'Danh mục con' },
-            { key: 'departments', label: 'Cơ quan' },
+            { key: 'departments', label: 'Cơ quan phụ trách' },
             { key: 'routing', label: 'Quy tắc định tuyến' },
           ] as const
         ).map((t) => (
@@ -1839,15 +1833,15 @@ function StandardModal({
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
       <div className="bg-white border border-gray-200 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl my-auto relative">
         {/* Modal Header */}
-        <div className="relative px-5 py-4 border-b border-gray-200 flex items-center justify-between bg-white">
+        <div className="relative px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-white">
           <div className="absolute top-0 left-0 right-0 h-[3px] bg-orange-500" />
-          <h3 className="font-display text-[16px] font-bold text-gray-900 uppercase tracking-wide">
+          <h3 className="font-display text-[16px] font-bold text-slate-900">
             {title}
           </h3>
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-200/60 transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-200/60 transition-colors cursor-pointer"
           >
             ✕
           </button>
@@ -1864,11 +1858,11 @@ function StandardModal({
           {children}
 
           {/* Modal Footer */}
-          <div className="col-span-2 flex gap-3 pt-3 border-t border-gray-100 mt-2">
+          <div className="col-span-2 flex gap-3 pt-3 border-t border-slate-100 mt-2">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2.5 rounded-xl border border-gray-300 text-gray-600 text-[12px] font-semibold hover:text-gray-800 transition-colors cursor-pointer"
+              className="flex-1 h-9 rounded-xl border border-slate-300 text-slate-600 text-[12px] font-semibold hover:bg-slate-50 hover:text-slate-800 transition-colors cursor-pointer"
             >
               Hủy
             </button>
@@ -1876,12 +1870,9 @@ function StandardModal({
               type="button"
               disabled={saving}
               onClick={onSave}
-              className="flex-1 relative rounded-xl overflow-hidden py-2.5 active:scale-[0.97] transition-transform disabled:opacity-60 cursor-pointer"
+              className="flex-1 h-9 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-[12px] transition-colors disabled:opacity-60 cursor-pointer"
             >
-              <div className="absolute inset-0 bg-gradient-to-r from-[#c2410c] to-[#f97316]" />
-              <span className="relative text-white font-bold uppercase tracking-wide text-[12px]">
-                {saving ? 'Đang lưu...' : saveLabel}
-              </span>
+              {saving ? 'Đang lưu...' : saveLabel}
             </button>
           </div>
         </div>
@@ -1892,22 +1883,22 @@ function StandardModal({
 
 function Table({ headers, children }: { headers: string[]; children: React.ReactNode }) {
   return (
-    <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs">
+    <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
       <div className="overflow-x-auto scrollbar-thin">
         <table className="w-full text-left">
           <thead>
-            <tr className="border-b border-gray-200 bg-gray-50/80">
+            <tr className="border-b border-slate-200 bg-slate-50/80">
               {headers.map((h) => (
                 <th
                   key={h}
-                  className="px-4 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-[0.16em] whitespace-nowrap"
+                  className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap"
                 >
                   {h}
                 </th>
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-gray-100">{children}</tbody>
+          <tbody className="divide-y divide-slate-100">{children}</tbody>
         </table>
       </div>
     </div>
@@ -1918,19 +1909,9 @@ function CTA({ onClick, label }: { onClick: () => void; label: string }) {
   return (
     <button
       onClick={onClick}
-      className="relative rounded-xl overflow-hidden px-4 py-2 active:scale-[0.97] transition-transform cursor-pointer"
+      className="h-9 px-3.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-[12px] transition-colors shadow-2xs cursor-pointer"
     >
-      <div className="absolute inset-0 bg-gradient-to-r from-[#c2410c] to-[#f97316]" />
-      <div
-        className="absolute inset-0 opacity-[0.06]"
-        style={{
-          background:
-            'repeating-linear-gradient(-45deg,white,white 8px,transparent 8px,transparent 16px)',
-        }}
-      />
-      <span className="relative text-white font-bold uppercase tracking-wide text-[12px]">
-        {label}
-      </span>
+      {label}
     </button>
   );
 }

@@ -13,7 +13,7 @@ import {
   PaperclipIcon,
   InfoIcon,
 } from './StaffIcons';
-import PageHeader, { PageBackButton, PAGE_CONTAINER } from '../components/PageHeader';
+import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
 import {
   StaffTicketItem,
   StaffTicketStepEvidence,
@@ -449,17 +449,12 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
             {ticket.isLifeThreatening &&
               !['COMPLETED', 'CANCELLED', 'REJECTED'].includes(
                 (ticket.status || '').toUpperCase()
-              ) && (
-                <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border text-red-700 bg-red-50 border-red-300 inline-flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-red-600 animate-pulse" />
-                  Ưu tiên khẩn cấp
-                </span>
-              )}
+              ) && <SosBadge />}
           </>
         }
         subtitle={
           <span className="inline-flex items-center gap-1 truncate max-w-xl">
-            <MapPinIcon className="w-3.5 h-3.5 text-gray-400 flex-shrink-0" /> {ticket.address || 'Chưa xác định địa chỉ hiện trường'}
+            <MapPinIcon className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" /> {ticket.address || 'Chưa xác định địa chỉ hiện trường'}
           </span>
         }
         actions={
@@ -469,7 +464,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               type="button"
               onClick={() => handleStatusSubmit('IN_PROGRESS')}
               disabled={submitting}
-              className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-[12px] uppercase tracking-wide transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
+              className="h-9 px-3.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
             >
               <PlayIcon className="w-3.5 h-3.5 text-white" /> Bắt đầu xử lý
             </button>
@@ -478,7 +473,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
           <button
             type="button"
             onClick={() => openEvidenceModal()}
-            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
+            className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
           >
             <CameraIcon className="w-3.5 h-3.5 text-white" /> Gửi bằng chứng
           </button>
@@ -486,16 +481,16 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
           <button
             type="button"
             onClick={() => openStatusModal()}
-            className="px-3.5 py-2 rounded-xl border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 font-bold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
+            className="h-9 px-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
           >
-            <SlidersIcon className="w-3.5 h-3.5 text-gray-700" /> Đổi trạng thái
+            <SlidersIcon className="w-3.5 h-3.5 text-slate-700" /> Đổi trạng thái
           </button>
 
           {/* Nút gửi yêu cầu tới Quản lý (thay thế chuyển giao & từ chối) */}
           <button
             type="button"
             onClick={() => openRequestModal()}
-            className="px-3.5 py-2 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
+            className="h-9 px-3.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
             title="Nhân viên tạo yêu cầu gửi tới người quản lý phụ trách phòng ban"
           >
             <SendIcon className="w-3.5 h-3.5 text-indigo-700" /> Gửi yêu cầu tới Quản lý
@@ -525,11 +520,11 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
         {/* CỘT TRÁI (5/12): THÔNG TIN PHẢN ÁNH TỪ NGƯỜI DÂN */}
         <div className="lg:col-span-5 space-y-4">
           <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100">
-              <h3 className="font-display text-[13px] font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className={SECTION_TITLE}>
                 Hiện trường phản ánh
               </h3>
-              <span className="font-mono-cf text-[11px] text-gray-400">
+              <span className="font-mono-cf text-[11px] text-slate-400">
                 {ticket.createdAt ? ticket.createdAt.replace('T', ' ').slice(0, 16) : '—'}
               </span>
             </div>
@@ -657,12 +652,12 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
         <div className="lg:col-span-7 space-y-4">
           {/* 1. KHỐI QUY TRÌNH CÁC BƯỚC XỬ LÝ (TÍCH HỢP ĐỔI TRẠNG THÁI & TẢI BẰNG CHỨNG TỪNG BƯỚC) */}
           <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
               <div>
-                <h3 className="font-display text-[13px] font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
+                <h3 className={SECTION_TITLE}>
                   Quy trình xử lý theo từng bước ({ticket.steps?.length || 0})
                 </h3>
-                <p className="text-[11px] text-gray-500 mt-0.5">
+                <p className="text-[12px] text-slate-500 mt-0.5">
                   Cập nhật trạng thái tiến độ và đính kèm bằng chứng nghiệm thu cho từng bước
                 </p>
               </div>
@@ -857,12 +852,12 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
 
           {/* 2. TỔNG HỢP TOÀN BỘ BẰNG CHỨNG HIỆN TRƯỜNG */}
           <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
               <div>
-                <h3 className="font-display text-[13px] font-bold text-gray-900 uppercase tracking-wider flex items-center gap-1.5">
+                <h3 className={SECTION_TITLE}>
                   Kho bằng chứng & hình ảnh tổng hợp ({evidencesList.length})
                 </h3>
-                <p className="text-[11px] text-gray-500 mt-0.5">
+                <p className="text-[12px] text-slate-500 mt-0.5">
                   Toàn bộ hình ảnh, video nghiệm thu đã tải lên của hồ sơ
                 </p>
               </div>
