@@ -219,12 +219,16 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
   // API: Staff tạo request gửi đến Manager (POST /api/v1/staff/requests)
   // Thay thế cho quyền forward/reject trực tiếp, gửi yêu cầu để Manager xem xét & điều chỉnh
   async function handleRequestSubmit() {
-    if (!requestTitle.trim()) {
-      setFeedback({ type: 'error', message: 'Vui lòng nhập tiêu đề yêu cầu.' });
+    if (!ticketId || !ticketId.trim()) {
+      setFeedback({ type: 'error', message: 'Không tìm thấy mã hồ sơ để gửi yêu cầu.' });
       return;
     }
-    if (!requestContent.trim()) {
-      setFeedback({ type: 'error', message: 'Vui lòng nhập nội dung chi tiết của yêu cầu.' });
+    if (!requestTitle.trim() || requestTitle.trim().length < 5) {
+      setFeedback({ type: 'error', message: 'Vui lòng nhập tiêu đề yêu cầu (tối thiểu 5 ký tự).' });
+      return;
+    }
+    if (!requestContent.trim() || requestContent.trim().length < 10) {
+      setFeedback({ type: 'error', message: 'Vui lòng nhập nội dung chi tiết của yêu cầu (tối thiểu 10 ký tự).' });
       return;
     }
     setSubmitting(true);

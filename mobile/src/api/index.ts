@@ -550,6 +550,62 @@ export async function updateProfile(
 }
 
 /* =========================================================
+   UPDATE MY PHONE NUMBER (VIA FIREBASE PHONE AUTH)
+   PUT /api/v1/profile/phone
+   ========================================================= */
+
+export async function updateMyPhoneNumber(
+  firebaseIdToken: string,
+  newPhoneNumber?: string,
+  accessToken?: string | null
+): Promise<UserProfile> {
+  let token = accessToken;
+  if (!token) {
+    token = await AsyncStorage.getItem('accessToken');
+  }
+  if (!token) {
+    throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+  }
+
+  const cleanPhone = (newPhoneNumber || '').replace(/\s+/g, '');
+  const bodyPayload: Record<string, any> = {
+    firebaseIdToken: firebaseIdToken.trim(),
+  };
+  if (cleanPhone) {
+    bodyPayload.phoneNumber = cleanPhone;
+    bodyPayload.newPhoneNumber = cleanPhone;
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}/api/v1/profile/phone`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(bodyPayload),
+    });
+  } catch {
+    throw new ApiError('Không thể kết nối đến máy chủ. Vui lòng thử lại.');
+  }
+
+  const payload = (await response.json().catch(() => null)) as
+    | ApiResponse<UserProfile>
+    | null;
+
+  const message =
+    payload?.message || `Cập nhật số điện thoại thất bại (${response.status})`;
+
+  if (!response.ok || !payload?.success || !payload.data) {
+    throw new ApiError(message, response.status);
+  }
+
+  return payload.data;
+}
+
+/* =========================================================
    GENERIC POST
    ========================================================= */
 
@@ -624,6 +680,9 @@ export interface VerifyPhoneFirebaseData {
 export async function verifyPhoneFirebase(
   firebaseIdToken: string
 ): Promise<VerifyPhoneFirebaseData> {
+  if (!firebaseIdToken || !firebaseIdToken.trim()) {
+    throw new ApiError('Thiếu mã xác thực Firebase ID Token.');
+  }
   const payload = await post<VerifyPhoneFirebaseData>(
     '/api/v1/auth/verify-phone-firebase',
     {
@@ -650,6 +709,12 @@ export async function resetPassword(
   firebaseIdToken: string,
   newPassword: string
 ): Promise<void> {
+  if (!firebaseIdToken || !firebaseIdToken.trim()) {
+    throw new ApiError('Thiếu mã xác thực Firebase ID Token.');
+  }
+  if (!newPassword || newPassword.length < 6) {
+    throw new ApiError('Mật khẩu mới phải có tối thiểu 6 ký tự.');
+  }
   await post('/api/v1/auth/reset-password', {
     firebaseIdToken: firebaseIdToken.trim(),
     newPassword,
@@ -1942,6 +2007,13 @@ export function mapBackendStatus(status?: string): {
         borderColor: 'rgba(249, 115, 22, 0.25)',
       };
     case 'RESOLVED':
+      return {
+        statusText: 'CHỜ NGHIỆM THU',
+        statusKey: 'processing',
+        color: '#ea580c',
+        bgColor: 'rgba(249, 115, 22, 0.08)',
+        borderColor: 'rgba(249, 115, 22, 0.25)',
+      };
     case 'COMPLETED':
       return {
         statusText: 'HOÀN THÀNH',
@@ -2683,6 +2755,12 @@ export async function updateStaffTicketStatus(
   stepId?: string,
   accessToken?: string | null
 ): Promise<ReportedTicket> {
+  if (!ticketId || !ticketId.trim()) {
+    throw new ApiError('Thiếu mã hồ sơ (ticketId).');
+  }
+  if (!targetStatus || !targetStatus.trim()) {
+    throw new ApiError('Thiếu trạng thái đích cần cập nhật (targetStatus).');
+  }
   let token = accessToken;
   if (!token) {
     token = await AsyncStorage.getItem('accessToken');
@@ -2797,6 +2875,12 @@ export async function createStaffRequest(
   data: CreateStaffRequestPayload,
   accessToken?: string | null
 ): Promise<any> {
+  if (!data?.title || !data.title.trim()) {
+    throw new ApiError('Vui lòng nhập tiêu đề yêu cầu.');
+  }
+  if (!data?.content || !data.content.trim()) {
+    throw new ApiError('Vui lòng nhập nội dung chi tiết yêu cầu.');
+  }
   let token = accessToken;
   if (!token) {
     token = await AsyncStorage.getItem('accessToken');

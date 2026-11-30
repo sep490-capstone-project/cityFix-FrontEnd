@@ -95,8 +95,33 @@ export default function ReviewDraftScreen({
         throw new Error('Chưa có vị trí sự cố.');
       }
 
+      if (
+        typeof draft.location.lat !== 'number' ||
+        typeof draft.location.lng !== 'number' ||
+        Number.isNaN(draft.location.lat) ||
+        Number.isNaN(draft.location.lng) ||
+        draft.location.lat < -90 ||
+        draft.location.lat > 90 ||
+        draft.location.lng < -180 ||
+        draft.location.lng > 180
+      ) {
+        throw new Error('Tọa độ GPS của vị trí sự cố không hợp lệ.');
+      }
+
       if (!draft.aiAnalysis) {
         throw new Error('Chưa có kết quả phân tích AI.');
+      }
+
+      const finalDescription = (
+        draft.userDescription ||
+        draft.aiAnalysis.description ||
+        ''
+      ).trim();
+      if (!finalDescription || finalDescription.length < 5) {
+        throw new Error('Vui lòng nhập mô tả sự cố (tối thiểu 5 ký tự).');
+      }
+      if (finalDescription.length > 2000) {
+        throw new Error('Mô tả sự cố không được vượt quá 2000 ký tự.');
       }
 
       const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

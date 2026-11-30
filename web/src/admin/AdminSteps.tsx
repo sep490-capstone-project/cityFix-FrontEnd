@@ -226,7 +226,7 @@ export default function AdminSteps() {
 
     form.setFieldsValue({
       subCategoryId: filterSubCategoryId,
-      duration: 0,
+      duration: 1,
       stepName: '',
       description: '',
     });
@@ -241,7 +241,7 @@ export default function AdminSteps() {
       subCategoryId: step.subCategoryId,
       stepName: step.stepName,
       description: step.description,
-      duration: step.duration,
+      duration: Math.max(1, Number(step.duration) || 1),
     });
 
     if (subCategories.length === 0) {
@@ -252,6 +252,19 @@ export default function AdminSteps() {
   };
 
   const handleSave = async (values: StepFormValues) => {
+    if (!values.subCategoryId) {
+      message.error('Vui lòng chọn danh mục con.');
+      return;
+    }
+    if (!values.stepName || !values.stepName.trim()) {
+      message.error('Vui lòng nhập tên bước xử lý.');
+      return;
+    }
+    if (Number(values.duration) < 1) {
+      message.error('Thời lượng thực hiện bước phải tối thiểu từ 1 giờ trở lên.');
+      return;
+    }
+
     setSaving(true);
 
     try {
@@ -259,7 +272,7 @@ export default function AdminSteps() {
         subCategoryId: values.subCategoryId,
         stepName: values.stepName.trim(),
         description: values.description?.trim() ?? '',
-        duration: Number(values.duration),
+        duration: Math.max(1, Number(values.duration) || 1),
       };
 
       if (editingStep) {
@@ -719,14 +732,19 @@ export default function AdminSteps() {
                 required: true,
                 message: 'Vui lòng nhập thời lượng.',
               },
+              {
+                type: 'number',
+                min: 1,
+                message: 'Thời lượng phải tối thiểu từ 1 giờ trở lên.',
+              },
             ]}
           >
             <InputNumber
-              min={0}
+              min={1}
               precision={0}
               style={{ width: '100%' }}
               addonAfter="giờ"
-              placeholder="Nhập thời lượng thực hiện"
+              placeholder="Nhập thời lượng thực hiện (tối thiểu 1 giờ)"
             />
           </Form.Item>
         </Form>

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { User, getDept } from '../data';
 import { getProfile, updateProfile, getDepartments, getDepartmentById, DepartmentItem, formatDepartmentLevel, UserProfile, ApiError } from '../services';
+import { formatProvinceName, formatWardName, formatStandardAddress } from '../constants/vnProvinces2025';
 
 interface Props {
   currentUser: User;
@@ -102,8 +103,25 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!editForm.fullName.trim()) {
-      setFeedback({ type: 'error', message: 'Họ và tên không được để trống.' });
+    if (!editForm.fullName.trim() || editForm.fullName.trim().length < 2) {
+      setFeedback({ type: 'error', message: 'Vui lòng nhập họ và tên hợp lệ (tối thiểu 2 ký tự).' });
+      return;
+    }
+    const cleanPhone = editForm.phoneNumber.replace(/\s/g, '').trim();
+    if (!cleanPhone || !/^0\d{9,10}$/.test(cleanPhone)) {
+      setFeedback({ type: 'error', message: 'Số điện thoại phải gồm 10–11 chữ số và bắt đầu bằng số 0.' });
+      return;
+    }
+    if (!editForm.province.trim()) {
+      setFeedback({ type: 'error', message: 'Tỉnh / Thành phố không được để trống.' });
+      return;
+    }
+    if (!editForm.ward.trim()) {
+      setFeedback({ type: 'error', message: 'Phường / Xã không được để trống.' });
+      return;
+    }
+    if (!editForm.address.trim()) {
+      setFeedback({ type: 'error', message: 'Địa chỉ liên hệ không được để trống.' });
       return;
     }
 
@@ -113,10 +131,10 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
     try {
       const updated = await updateProfile({
         fullName: editForm.fullName.trim(),
-        phoneNumber: editForm.phoneNumber.trim(),
-        address: editForm.address.trim(),
-        province: editForm.province.trim(),
-        ward: editForm.ward.trim(),
+        phoneNumber: cleanPhone,
+        address: formatStandardAddress(editForm.address.trim()),
+        province: formatProvinceName(editForm.province.trim()),
+        ward: formatWardName(editForm.ward.trim()),
       });
 
       setProfile((prev) => ({

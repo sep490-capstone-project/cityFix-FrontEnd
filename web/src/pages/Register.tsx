@@ -180,13 +180,24 @@ export default function Register({
 
   function validateStep1() {
     const e: Record<string, string> = {};
-    if (!form.fullName.trim()) e.fullName = 'Bắt buộc nhập họ tên';
-    if (!form.email.includes('@')) e.email = 'Email không hợp lệ';
-    if (form.phone.replace(/\D/g, '').length < 10)
-      e.phone = 'Số điện thoại tối thiểu 10 số';
-    if (form.password.length < 6) e.password = 'Mật khẩu tối thiểu 6 ký tự';
-    if (form.password !== form.confirmPassword)
+    if (!form.fullName.trim() || form.fullName.trim().length < 2) {
+      e.fullName = 'Họ và tên phải có tối thiểu 2 ký tự';
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      e.email = 'Địa chỉ email không đúng định dạng';
+    }
+    const cleanPhone = form.phone.replace(/\s/g, '');
+    if (!/^0\d{9,10}$/.test(cleanPhone)) {
+      e.phone = 'Số điện thoại phải gồm 10–11 chữ số và bắt đầu bằng số 0';
+    }
+    if (form.password.length < 6) {
+      e.password = 'Mật khẩu tối thiểu 6 ký tự';
+    } else if (form.password.length > 100) {
+      e.password = 'Mật khẩu không vượt quá 100 ký tự';
+    }
+    if (form.password !== form.confirmPassword) {
       e.confirmPassword = 'Mật khẩu không khớp';
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   }

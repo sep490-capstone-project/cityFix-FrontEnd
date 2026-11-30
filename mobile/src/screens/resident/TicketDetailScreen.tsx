@@ -271,9 +271,9 @@ export default function TicketDetailScreen({
   }
 
   const isInitiated = (ticketData?.status || ticket.rawStatus || '').toUpperCase() === 'INITIATED';
+  // Chỉ khi vé đã COMPLETED mới hiển thị phần Đánh giá và Bằng chứng hoàn tất cho Resident
   const isCompleted =
-    ticket.statusKey === 'done' ||
-    ['RESOLVED', 'COMPLETED'].includes((ticketData?.status || ticket.rawStatus || '').toUpperCase());
+    (ticketData?.status || ticket.rawStatus || '').toUpperCase() === 'COMPLETED';
 
   // Image gallery states
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
@@ -393,8 +393,12 @@ export default function TicketDetailScreen({
     const targetId = ticketData?.id || ticket.id;
     if (!targetId) return;
 
-    if (ratingScore < 1 || ratingScore > 5) {
+    if (!Number.isInteger(ratingScore) || ratingScore < 1 || ratingScore > 5) {
       Alert.alert('Chưa chọn mức đánh giá', 'Vui lòng chọn từ 1 đến 5 sao trước khi gửi đánh giá của bạn.');
+      return;
+    }
+    if (ratingFeedback.trim().length > 500) {
+      Alert.alert('Nhận xét quá dài', 'Nội dung đánh giá không được vượt quá 500 ký tự.');
       return;
     }
 

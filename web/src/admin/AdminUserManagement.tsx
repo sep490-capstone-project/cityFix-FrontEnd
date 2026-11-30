@@ -295,16 +295,33 @@ export default function UserManagement() {
   }
 
   async function saveUser() {
-    if (!form.fullName.trim()) {
-      setFormError('Vui lòng nhập họ và tên');
+    if (!form.fullName.trim() || form.fullName.trim().length < 2) {
+      setFormError('Vui lòng nhập họ và tên hợp lệ (tối thiểu 2 ký tự)');
       return;
     }
-    if (!form.email.trim() || !form.email.includes('@')) {
-      setFormError('Email không hợp lệ');
+    if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      setFormError('Địa chỉ email không đúng định dạng');
       return;
     }
     if (modal === 'create' && (!form.password || form.password.length < 6)) {
       setFormError('Mật khẩu tối thiểu 6 ký tự');
+      return;
+    }
+    const cleanPhone = form.phoneNumber.replace(/\s/g, '').trim();
+    if (!cleanPhone || !/^0\d{9,10}$/.test(cleanPhone)) {
+      setFormError('Số điện thoại phải gồm 10–11 chữ số và bắt đầu bằng số 0');
+      return;
+    }
+    if (!form.province.trim()) {
+      setFormError('Vui lòng chọn Tỉnh / Thành phố');
+      return;
+    }
+    if (!form.ward.trim()) {
+      setFormError('Vui lòng chọn Phường / Xã');
+      return;
+    }
+    if (!form.address.trim()) {
+      setFormError('Vui lòng nhập địa chỉ liên hệ (số nhà, tên đường)');
       return;
     }
 
@@ -409,11 +426,12 @@ export default function UserManagement() {
     try {
       const userDeptIds = extractUserDepartmentIds(u);
       await updateAdminUser(targetId, {
-        fullName: u.fullName,
-        phoneNumber: u.phoneNumber || u.phone || '',
-        province: u.province || '',
-        ward: u.ward || '',
-        address: u.address || '',
+        email: u.email,
+        fullName: (u.fullName || 'Người dùng').trim(),
+        phoneNumber: (u.phoneNumber || u.phone || '0900000000').replace(/\s/g, '').trim(),
+        province: formatProvinceName(u.province || 'TP. Hồ Chí Minh'),
+        ward: formatWardName(u.ward || 'P. Bến Thành'),
+        address: formatStandardAddress(u.address || 'TP. Hồ Chí Minh'),
         status: nextStatus,
         roleId: u.roleId,
         role: extractUserRole(u),
