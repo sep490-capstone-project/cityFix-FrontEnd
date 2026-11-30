@@ -466,12 +466,17 @@ export default function StaffTicketDetailScreen({
   };
 
   const handleSubmitStaffRequest = async () => {
-    if (!requestTitle.trim()) {
-      Alert.alert('Chưa có tiêu đề', 'Vui lòng nhập tóm tắt nội dung vướng mắc cần hỗ trợ.');
+    const targetTicketId = ticketData?.id || ticket.id;
+    if (!targetTicketId) {
+      Alert.alert('Lỗi hồ sơ', 'Không tìm thấy mã hồ sơ để gửi yêu cầu.');
       return;
     }
-    if (!requestContent.trim()) {
-      Alert.alert('Chưa có nội dung', 'Vui lòng mô tả chi tiết lý do hoặc vướng mắc thực tế gửi đến Quản lý.');
+    if (!requestTitle.trim() || requestTitle.trim().length < 5) {
+      Alert.alert('Tiêu đề chưa hợp lệ', 'Vui lòng nhập tóm tắt nội dung vướng mắc cần hỗ trợ (tối thiểu 5 ký tự).');
+      return;
+    }
+    if (!requestContent.trim() || requestContent.trim().length < 10) {
+      Alert.alert('Nội dung chưa hợp lệ', 'Vui lòng mô tả chi tiết lý do hoặc vướng mắc thực tế gửi đến Quản lý (tối thiểu 10 ký tự).');
       return;
     }
 

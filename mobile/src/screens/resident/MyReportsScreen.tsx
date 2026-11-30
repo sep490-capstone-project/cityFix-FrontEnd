@@ -209,8 +209,8 @@ export default function MyReportsScreen({ navigate, authUser, openTicket, filter
       if (res && Array.isArray(res.content)) {
         setTickets(res.content);
 
-        // Kiểm tra những hồ sơ báo cáo đã hoàn thành xem hồ sơ báo cáo nào đã được đánh giá để ẩn khung ngôi sao
-        const resolvedTickets = res.content.filter((t) => mapBackendStatus(t.status).statusKey === 'done').slice(0, 5);
+        // Kiểm tra những hồ sơ báo cáo đã COMPLETED xem hồ sơ nào đã được đánh giá để ẩn khung ngôi sao
+        const resolvedTickets = res.content.filter((t) => (t.status || '').toUpperCase() === 'COMPLETED').slice(0, 5);
         if (resolvedTickets.length > 0) {
           Promise.allSettled(
             resolvedTickets.map((t) =>
@@ -305,7 +305,15 @@ export default function MyReportsScreen({ navigate, authUser, openTicket, filter
   };
 
   const handleSubmitRating = async () => {
-    if (!selectedTicketForRating) return;
+    if (!selectedTicketForRating || !selectedTicketForRating.id) return;
+    if (!Number.isInteger(ratingScore) || ratingScore < 1 || ratingScore > 5) {
+      Alert.alert('Chưa chọn mức đánh giá', 'Vui lòng chọn từ 1 đến 5 sao trước khi gửi đánh giá.');
+      return;
+    }
+    if (ratingFeedback.trim().length > 500) {
+      Alert.alert('Nhận xét quá dài', 'Nội dung đánh giá không được vượt quá 500 ký tự.');
+      return;
+    }
     try {
       setSubmittingRating(true);
       if (editingRatingId) {
@@ -540,7 +548,7 @@ export default function MyReportsScreen({ navigate, authUser, openTicket, filter
               (t.imageUrls && t.imageUrls.length > 0 ? t.imageUrls[0] : null) ||
               t.imageUrl ||
               (t.images && t.images[0]);
-            const isResolved = stInfo.statusKey === 'done';
+            const isResolved = (t.status || '').toUpperCase() === 'COMPLETED';
             const isAlreadyRated = ratedTicketIds.has(t.id);
 
             return (

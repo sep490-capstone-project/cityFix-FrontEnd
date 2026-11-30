@@ -213,8 +213,20 @@ export default function StaffProfileScreen({
     if (!authUser || saving) return;
 
     const trimmedFullName = editFullName.trim();
-    if (!trimmedFullName) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập họ và tên nhân viên.');
+    if (!trimmedFullName || trimmedFullName.length < 2) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng nhập họ và tên nhân viên hợp lệ (tối thiểu 2 ký tự).');
+      return;
+    }
+    if (!editProvince.trim()) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng chọn Tỉnh / Thành phố.');
+      return;
+    }
+    if (!editWard.trim()) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng chọn Phường / Xã.');
+      return;
+    }
+    if (!editAddress.trim()) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng nhập địa chỉ liên hệ.');
       return;
     }
 

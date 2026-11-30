@@ -169,8 +169,16 @@ export default function Login({ onLogin, onGoRegister }: Props) {
 
   async function handleSaveNewPassword(e: React.FormEvent) {
     e.preventDefault();
+    if (!resetToken || !resetToken.trim()) {
+      setResetError('Phiên xác thực OTP không hợp lệ hoặc đã hết hạn. Vui lòng xác thực lại số điện thoại.');
+      return;
+    }
     if (newPassword.length < 6) {
       setResetError('Mật khẩu mới phải có tối thiểu 6 ký tự.');
+      return;
+    }
+    if (newPassword.length > 100) {
+      setResetError('Mật khẩu mới không được vượt quá 100 ký tự.');
       return;
     }
     if (newPassword !== confirmNewPassword) {
@@ -223,8 +231,13 @@ export default function Login({ onLogin, onGoRegister }: Props) {
     setError('');
     setSuccessBanner('');
 
-    if (!email.trim() || !password) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
       setError('Vui lòng nhập đầy đủ email và mật khẩu.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Địa chỉ email không đúng định dạng.');
       return;
     }
 

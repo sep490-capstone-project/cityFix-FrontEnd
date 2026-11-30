@@ -202,7 +202,22 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
   // Cập nhật hạn chót cho bước (PUT /api/v1/manager/tickets/steps/{stepId}/deadline)
   // Chỉ thực hiện khi vé đang ở trạng thái là Đang xử lý (IN_PROGRESS)
   async function handleUpdateStepDeadline(stepId: string, deadlineStr: string, altStepId?: string) {
-    if (!stepId || !deadlineStr) return;
+    if (!stepId) return;
+    if (!deadlineStr || !deadlineStr.trim()) {
+      setFeedback({
+        type: 'error',
+        message: 'Vui lòng chọn ngày và giờ hạn chót cho bước xử lý.',
+      });
+      return;
+    }
+    const parsedTime = new Date(deadlineStr.trim()).getTime();
+    if (Number.isNaN(parsedTime) || parsedTime <= Date.now()) {
+      setFeedback({
+        type: 'error',
+        message: 'Thời hạn hoàn thành mới phải lớn hơn thời điểm hiện tại.',
+      });
+      return;
+    }
     if (ticket?.status !== 'IN_PROGRESS') {
       setFeedback({
         type: 'error',

@@ -929,8 +929,18 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
   // 2. Từ chối hồ sơ
   async function handleRejectSubmit() {
     if (!selectedTicket) return;
-    if (!rejectReason.trim()) {
-      setFeedback({ type: 'error', message: 'Vui lòng nhập lý do từ chối tiếp nhận hồ sơ.' });
+    if (!rejectReason.trim() || rejectReason.trim().length < 5) {
+      setFeedback({
+        type: 'error',
+        message: 'Vui lòng nhập lý do từ chối tiếp nhận hồ sơ (tối thiểu 5 ký tự).',
+      });
+      return;
+    }
+    if (rejectReason.trim().length > 500) {
+      setFeedback({
+        type: 'error',
+        message: 'Lý do từ chối không được vượt quá 500 ký tự.',
+      });
       return;
     }
 
@@ -998,6 +1008,21 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
   // 3. Cập nhật deadline cho bước
   async function handleUpdateStepDeadline(stepId: string, deadlineStr: string) {
     if (!selectedTicket || !stepId) return;
+    if (!deadlineStr || !deadlineStr.trim()) {
+      setFeedback({
+        type: 'error',
+        message: 'Vui lòng chọn ngày và giờ hạn chót cho bước xử lý.',
+      });
+      return;
+    }
+    const parsedTime = new Date(deadlineStr.trim()).getTime();
+    if (Number.isNaN(parsedTime) || parsedTime <= Date.now()) {
+      setFeedback({
+        type: 'error',
+        message: 'Thời hạn hoàn thành mới phải lớn hơn thời điểm hiện tại.',
+      });
+      return;
+    }
     const ticketId = selectedTicket.id || selectedTicket.ticketId || '';
     try {
       await updateStepDeadline(stepId, { deadline: deadlineStr });

@@ -536,6 +536,10 @@ export default function RegisterScreen({ navigate, goBack, onRegistered }: Props
       e.ward = 'Tên phường bắt buộc phải ghi đúng "P." (VD: P. Bến Thành)';
     }
 
+    if (!address.trim()) {
+      e.address = 'Vui lòng nhập số nhà, tên đường nơi cư trú.';
+    }
+
     if (password.length < 8) e.password = 'Mật khẩu cần tối thiểu 8 ký tự.';
     if (!confirmPw || confirmPw !== password) e.confirmPw = 'Mật khẩu xác nhận chưa trùng khớp.';
     return e;
@@ -960,13 +964,17 @@ export default function RegisterScreen({ navigate, goBack, onRegistered }: Props
 
             <AnimatedField
               label="ĐỊA CHỈ CHI TIẾT"
-              required={false}
-              optional
+              required
               placeholder="Số nhà, tên đường, khu phố..."
               icon="home-outline"
               iconFocused="home"
               value={address}
-              onChange={setAddress}
+              error={errors.address}
+              isValid={address.trim().length > 0}
+              onChange={(v) => {
+                setAddress(v);
+                if (errors.address) setErrors((prev) => ({ ...prev, address: '' }));
+              }}
             />
           </Animated.View>
 

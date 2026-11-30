@@ -184,8 +184,12 @@ function CategoryMgmt({ onGoToSubCategories }: { onGoToSubCategories?: (category
   }
 
   async function save() {
-    if (!form.name.trim()) {
-      setActionError('Vui lòng nhập tên danh mục');
+    if (!form.name.trim() || form.name.trim().length < 2) {
+      setActionError('Vui lòng nhập tên danh mục (tối thiểu 2 ký tự)');
+      return;
+    }
+    if (form.name.trim().length > 150) {
+      setActionError('Tên danh mục không được vượt quá 150 ký tự');
       return;
     }
 
@@ -195,15 +199,15 @@ function CategoryMgmt({ onGoToSubCategories }: { onGoToSubCategories?: (category
     try {
       if (modal === 'create') {
         const created = await createAdminCategory({
-          name: form.name,
-          description: form.description,
+          name: form.name.trim(),
+          description: form.description.trim(),
         });
         setCats((prev) => [created, ...prev]);
       } else if (sel) {
         const targetId = sel.id || sel.categoryId || '';
         const updated = await updateAdminCategory(targetId, {
-          name: form.name,
-          description: form.description,
+          name: form.name.trim(),
+          description: form.description.trim(),
         });
         setCats((prev) =>
           prev.map((x) =>
@@ -470,8 +474,12 @@ function SubCategoryMgmt({
       setActionError('Vui lòng chọn danh mục chính');
       return;
     }
-    if (!form.name.trim()) {
-      setActionError('Vui lòng nhập tên danh mục con');
+    if (!form.name.trim() || form.name.trim().length < 2) {
+      setActionError('Vui lòng nhập tên danh mục con (tối thiểu 2 ký tự)');
+      return;
+    }
+    if (form.name.trim().length > 150) {
+      setActionError('Tên danh mục con không được vượt quá 150 ký tự');
       return;
     }
 
@@ -957,16 +965,17 @@ function DepartmentMgmt() {
   }
 
   async function save() {
-    if (!form.name.trim()) {
-      setActionError('Vui lòng nhập tên cơ quan phụ trách');
+    if (!form.name.trim() || form.name.trim().length < 2) {
+      setActionError('Vui lòng nhập tên cơ quan phụ trách (tối thiểu 2 ký tự)');
       return;
     }
-    if (!form.contactEmail.trim() || !form.contactEmail.includes('@')) {
-      setActionError('Email liên hệ không hợp lệ');
+    if (!form.contactEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail.trim())) {
+      setActionError('Email liên hệ không đúng định dạng');
       return;
     }
-    if (!form.phoneNumber.trim()) {
-      setActionError('Vui lòng nhập số điện thoại');
+    const cleanPhone = form.phoneNumber.replace(/\s/g, '').trim();
+    if (!cleanPhone || !/^0\d{9,10}$/.test(cleanPhone)) {
+      setActionError('Số điện thoại cơ quan phải gồm 10–11 chữ số và bắt đầu bằng số 0');
       return;
     }
 
@@ -976,19 +985,19 @@ function DepartmentMgmt() {
     try {
       if (modal === 'create') {
         const created = await createDepartment({
-          name: form.name,
+          name: form.name.trim(),
           level: 'WARD',
-          contactEmail: form.contactEmail,
-          phoneNumber: form.phoneNumber,
+          contactEmail: form.contactEmail.trim(),
+          phoneNumber: cleanPhone,
         });
-        setDepts((prev) => [created || { ...form, level: 'WARD', departmentId: `D${Date.now()}` }, ...prev]);
+        setDepts((prev) => [created || { ...form, name: form.name.trim(), contactEmail: form.contactEmail.trim(), phoneNumber: cleanPhone, level: 'WARD', departmentId: `D${Date.now()}` }, ...prev]);
       } else if (sel) {
         const targetId = sel.departmentId;
         const updated = await updateDepartment(targetId, {
-          name: form.name,
+          name: form.name.trim(),
           level: 'WARD',
-          contactEmail: form.contactEmail,
-          phoneNumber: form.phoneNumber,
+          contactEmail: form.contactEmail.trim(),
+          phoneNumber: cleanPhone,
           isActive: form.isActive,
         });
         setDepts((prev) =>
