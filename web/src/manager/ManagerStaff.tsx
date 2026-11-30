@@ -133,11 +133,11 @@ export default function ManagerStaff({ currentUser }: Props) {
       userId: currentUser.userId || '',
       id: currentUser.userId || '',
       email: currentUser.email || '',
-      fullName: currentUser.fullName || 'Cán bộ Quản lý',
+      fullName: currentUser.fullName || 'Quản lý điều phối',
       phoneNumber: currentUser.phoneNumber || '',
       role: 'MANAGER',
       status: 'ACTIVE',
-      departmentName: 'Quản lý Điều phối Đơn vị',
+      departmentName: 'Quản lý điều phối',
     };
   }, [currentUser]);
 
@@ -176,7 +176,7 @@ export default function ManagerStaff({ currentUser }: Props) {
             userId: u.userId || u.id || '',
             id: u.userId || u.id || '',
             email: u.email || '—',
-            fullName: u.fullName || u.name || 'Cán bộ',
+            fullName: u.fullName || u.name || 'Cán bộ kỹ thuật',
             phoneNumber: u.phoneNumber || u.phone || '—',
             role: 'STAFF',
             status: u.status || 'ACTIVE',
@@ -405,7 +405,7 @@ export default function ManagerStaff({ currentUser }: Props) {
         'Mã nhân sự (User ID)',
       ],
       filteredStaffList.map((u) => [
-        u.fullName || 'Cán bộ',
+        u.fullName || 'Cán bộ kỹ thuật',
         u.role === 'MANAGER' ? 'MANAGER (Quản lý điều phối)' : 'STAFF (Cán bộ kỹ thuật)',
         u.departmentName || '—',
         u.email || '—',
@@ -423,21 +423,21 @@ export default function ManagerStaff({ currentUser }: Props) {
     downloadExcelReport(
       'CityFix_Bao_Cao_Nhan_Su_Don_Vi',
       'BÁO CÁO ĐỘI NGŨ CÁN BỘ & PHÒNG BAN TRỰC THUỘC',
-      `Quản lý phụ trách: ${currentUser?.fullName || 'Cán bộ Quản lý'} • Tổng số: ${allStaff.length} nhân sự (${departments.length} đơn vị)`,
+      `Quản lý điều phối: ${currentUser?.fullName || 'Quản lý điều phối'} • Tổng số: ${allStaff.length} nhân sự (${departments.length} đơn vị)`,
       [
         {
-          heading: '1. Tổng quan Cơ cấu Nhân sự Đơn vị',
+          heading: '1. Tổng quan cơ cấu nhân sự đơn vị',
           headers: ['Chỉ tiêu', 'Số lượng', 'Ghi chú'],
           rows: [
-            ['Tổng số Phòng ban / Đơn vị phụ trách', departments.length, 'Đơn vị chuyên môn được phân quyền'],
+            ['Tổng số cơ quan phụ trách', departments.length, 'Đơn vị chuyên môn được phân quyền'],
             ['Quản lý điều phối', allManagers.length, 'Phụ trách xét duyệt, phân công & nghiệm thu'],
             ['Cán bộ kỹ thuật', allFieldStaff.length, 'Trực tiếp xử lý các bước sự cố'],
-            ['Cán bộ đang sẵn sàng nhận việc', availableStaffCount, 'Không có việc tồn đọng'],
-            ['Cán bộ đang thực hiện nhiệm vụ', busyStaffCount, 'Đang xử lý hồ sơ hiện trường'],
+            ['Cán bộ kỹ thuật sẵn sàng nhận việc', availableStaffCount, 'Không có việc tồn đọng'],
+            ['Cán bộ kỹ thuật đang thực hiện nhiệm vụ', busyStaffCount, 'Đang xử lý hồ sơ hiện trường'],
           ],
         },
         {
-          heading: '2. Danh sách Chi tiết Cán bộ theo Bộ lọc',
+          heading: '2. Danh sách chi tiết cán bộ kỹ thuật theo bộ lọc',
           headers: [
             'Họ và tên',
             'Vai trò',
@@ -449,7 +449,7 @@ export default function ManagerStaff({ currentUser }: Props) {
             'Mã nhân sự (User ID)',
           ],
           rows: filteredStaffList.map((u) => [
-            u.fullName || 'Cán bộ',
+            u.fullName || 'Cán bộ kỹ thuật',
             u.role === 'MANAGER' ? 'MANAGER' : 'STAFF',
             u.departmentName || '—',
             u.email || '—',
@@ -461,7 +461,7 @@ export default function ManagerStaff({ currentUser }: Props) {
         },
       ]
     );
-    message.success('Đã xuất Báo cáo Nhân sự Phòng ban (.xls) thành công!');
+    message.success('Đã xuất báo cáo cán bộ kỹ thuật & cơ quan (.xls) thành công!');
   };
 
   return (
@@ -470,7 +470,7 @@ export default function ManagerStaff({ currentUser }: Props) {
           1. HEADER ĐỒNG BỘ MÀU CHỦ ĐẠO HỆ THỐNG (BRAND ORANGE)
          ========================================================================= */}
       <PageHeader
-        title="Cán bộ & phòng ban trực thuộc"
+        title="Cán bộ kỹ thuật & cơ quan"
         badges={
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200 inline-flex items-center gap-1.5">
             <BuildingOfficeIcon className="w-3.5 h-3.5 text-orange-600" />
@@ -799,7 +799,7 @@ export default function ManagerStaff({ currentUser }: Props) {
                   key={dept.departmentId}
                   className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs"
                 >
-                  {/* Header Phòng ban + Thanh thông tin Quản lý phụ trách gọn gàng */}
+                  {/* Header Phòng ban + Thanh thông tin Quản lý điều phối gọn gàng */}
                   <div className="px-5 py-4 bg-gray-50/70 border-b border-gray-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                     <div className="space-y-1.5">
                       <div className="flex items-center gap-2.5 flex-wrap">
@@ -817,7 +817,7 @@ export default function ManagerStaff({ currentUser }: Props) {
                           {isWardLevel ? 'Cấp Xã/Phường' : 'Cấp Thành phố/Tỉnh'}
                         </span>
                         <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
-                          {rawStaffMembers.length} Cán bộ Kỹ thuật
+                          {rawStaffMembers.length} Cán bộ kỹ thuật
                         </span>
                       </div>
 
@@ -846,7 +846,7 @@ export default function ManagerStaff({ currentUser }: Props) {
                         <div
                           onClick={() => setSelectedUser(manager)}
                           className="px-3 py-1.5 rounded-xl bg-white border border-gray-200 hover:border-orange-300 transition-colors cursor-pointer flex items-center gap-2.5 shadow-2xs"
-                          title="Bấm để xem thông tin Quản lý phụ trách"
+                          title="Bấm để xem thông tin Quản lý điều phối"
                         >
                           <div className="w-7 h-7 rounded-lg bg-orange-100 text-orange-700 font-bold text-xs flex items-center justify-center">
                             <UserShieldIcon className="w-4 h-4" />
@@ -870,7 +870,7 @@ export default function ManagerStaff({ currentUser }: Props) {
                     </div>
                   </div>
 
-                  {/* Danh sách Cán bộ Kỹ thuật trong phòng ban */}
+                  {/* Danh sách Cán bộ kỹ thuật trong phòng ban */}
                   <div className="p-5">
                     {roleFilter === 'MANAGER' && manager ? (
                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -1040,7 +1040,7 @@ export default function ManagerStaff({ currentUser }: Props) {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="bg-gray-50/80 border-b border-gray-100 text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                <tr className="bg-gray-50/80 border-b border-gray-100 text-[11px] font-semibold text-slate-500">
                   <th className="py-3.5 px-4">Họ và tên</th>
                   <th className="py-3.5 px-4">Vai trò</th>
                   <th className="py-3.5 px-4">Đơn vị / Phòng ban</th>
@@ -1116,7 +1116,7 @@ export default function ManagerStaff({ currentUser }: Props) {
 
                         <td className="py-3.5 px-4">
                           {isManager ? (
-                            <span className="text-[11px] text-gray-500">Quản lý & Duyệt hồ sơ</span>
+                            <span className="text-[11px] text-gray-500">Quản lý & duyệt hồ sơ</span>
                           ) : (
                             <div className="flex items-center gap-2">
                               <span

@@ -327,7 +327,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
       downloadCsvFile(
         'CityFix_Tra_Cuu_Ho_So',
         [
-          'Mã Hồ sơ',
+          'Mã hồ sơ',
           'Danh mục',
           'Nội dung sự cố',
           'Cơ quan phụ trách',
@@ -373,7 +373,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
         `Tổng số kết quả: ${rowsToExport.length} hồ sơ • Tỷ lệ hoàn thành toàn hệ thống: ${kpiRate}%`,
         [
           {
-            heading: 'Danh sách Hồ sơ theo Bộ lọc hiện tại',
+            heading: 'Danh sách hồ sơ theo bộ lọc hiện tại',
             headers: [
               'Mã hồ sơ',
               'Danh mục',
@@ -397,7 +397,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
           },
         ],
       );
-      message.success(`Đã xuất Báo cáo Excel (${rowsToExport.length} hồ sơ) thành công!`);
+      message.success(`Đã xuất báo cáo Excel (${rowsToExport.length} hồ sơ) thành công!`);
     } finally {
       setExporting(false);
     }
@@ -409,7 +409,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
           1. CLEAN COMMAND HEADER (ĐỒNG BỘ TOÀN HỆ THỐNG)
          ========================================================================= */}
       <PageHeader
-        title="Tra cứu & giám sát hồ sơ sự cố"
+        title="Tra cứu hồ sơ"
         badges={
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
             Toàn hệ thống ({totalElements} kết quả)
@@ -572,7 +572,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
             }}
             className="text-[12px] border border-gray-200 rounded-xl px-3 py-2 bg-gray-50 text-gray-700 outline-none focus:border-orange-500 focus:bg-white cursor-pointer"
           >
-            <option value="ALL">Tất cả Cơ quan ({departments.length})</option>
+            <option value="ALL">Tất cả cơ quan ({departments.length})</option>
             <option value="UNASSIGNED">Chưa phân tuyến</option>
             {departments.map((d) => (
               <option key={d.departmentId} value={d.departmentId}>
@@ -590,7 +590,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
             }}
             className="text-[12px] border border-gray-200 rounded-xl px-3 py-2 bg-gray-50 text-gray-700 outline-none focus:border-orange-500 focus:bg-white cursor-pointer"
           >
-            <option value="ALL">Tất cả Danh mục ({categories.length})</option>
+            <option value="ALL">Tất cả danh mục ({categories.length})</option>
             {categories.map((c) => {
               const cid = c.id || c.categoryId || '';
               return (
@@ -732,7 +732,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50/80">
                 {[
-                  'Mã Hồ sơ',
+                  'Mã hồ sơ',
                   'Nội dung & Danh mục',
                   'Địa bàn hành chính',
                   'Cơ quan phụ trách',
@@ -743,7 +743,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
                 ].map((h) => (
                   <th
                     key={h}
-                    className="px-4 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-[0.14em] whitespace-nowrap"
+                    className="px-4 py-3 text-[12px] font-semibold text-slate-600  whitespace-nowrap"
                   >
                     {h}
                   </th>
@@ -806,7 +806,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
                       <td className="px-4 py-3.5">
                         <span className="text-xs font-semibold text-gray-700">{deptName}</span>
                         {t.assigneeName && (
-                          <p className="text-[11px] text-gray-400 mt-0.5">Cán bộ: {t.assigneeName}</p>
+                          <p className="text-[11px] text-gray-400 mt-0.5">Cán bộ kỹ thuật: {t.assigneeName}</p>
                         )}
                       </td>
 
@@ -952,7 +952,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
                 </div>
                 {quickTicket.assigneeName && (
                   <div className="flex justify-between gap-2">
-                    <span className="text-gray-400">Cán bộ xử lý:</span>
+                    <span className="text-gray-400">Cán bộ kỹ thuật:</span>
                     <span className="font-semibold text-gray-800 text-right">
                       {quickTicket.assigneeName}
                     </span>
@@ -996,7 +996,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
                 }}
                 className="flex-1 py-2 px-4 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold text-center transition-colors cursor-pointer"
               >
-                Xem đầy đủ Chi tiết & Nhật ký Xử lý →
+                Xem đầy đủ chi tiết & nhật ký xử lý →
               </button>
             </div>
           </div>

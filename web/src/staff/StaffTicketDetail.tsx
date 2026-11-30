@@ -219,12 +219,16 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
   // API: Staff tạo request gửi đến Manager (POST /api/v1/staff/requests)
   // Thay thế cho quyền forward/reject trực tiếp, gửi yêu cầu để Manager xem xét & điều chỉnh
   async function handleRequestSubmit() {
-    if (!requestTitle.trim()) {
-      setFeedback({ type: 'error', message: 'Vui lòng nhập tiêu đề yêu cầu.' });
+    if (!ticketId || !ticketId.trim()) {
+      setFeedback({ type: 'error', message: 'Không tìm thấy mã hồ sơ để gửi yêu cầu.' });
       return;
     }
-    if (!requestContent.trim()) {
-      setFeedback({ type: 'error', message: 'Vui lòng nhập nội dung chi tiết của yêu cầu.' });
+    if (!requestTitle.trim() || requestTitle.trim().length < 5) {
+      setFeedback({ type: 'error', message: 'Vui lòng nhập tiêu đề yêu cầu (tối thiểu 5 ký tự).' });
+      return;
+    }
+    if (!requestContent.trim() || requestContent.trim().length < 10) {
+      setFeedback({ type: 'error', message: 'Vui lòng nhập nội dung chi tiết của yêu cầu (tối thiểu 10 ký tự).' });
       return;
     }
     setSubmitting(true);
@@ -241,14 +245,14 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
         : '';
       setFeedback({
         type: 'success',
-        message: `Đã gửi yêu cầu tới Quản lý${mgrNames} thành công! Quản lý sẽ nhận được thông báo thời gian thực.`,
+        message: `Đã gửi yêu cầu tới Quản lý điều phối${mgrNames} thành công! Quản lý điều phối sẽ nhận được thông báo thời gian thực.`,
       });
       setModalType(null);
       setRequestTitle('');
       setRequestContent('');
       setRequestStepId('');
     } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : 'Gửi yêu cầu tới Quản lý thất bại.';
+      const msg = err instanceof ApiError ? err.message : 'Gửi yêu cầu tới Quản lý điều phối thất bại.';
       setFeedback({ type: 'error', message: msg });
     } finally {
       setSubmitting(false);
@@ -439,10 +443,13 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
       {/* Thanh Điều hướng & Thao tác Đầu trang */}
       <PageHeader
         leading={<PageBackButton onClick={onBack} label="Quay lại" />}
-        title={`Hồ sơ #${ticketId.slice(0, 8)}`}
+        title="Chi tiết hồ sơ"
         badges={
           <>
-            <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${si.cls}`}>
+            <span className="font-mono-cf px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+              #{ticketId.slice(0, 8)}
+            </span>
+            <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${si.cls}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${si.dot}`} />
               {si.label}
             </span>
@@ -491,9 +498,9 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
             type="button"
             onClick={() => openRequestModal()}
             className="h-9 px-3.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
-            title="Nhân viên tạo yêu cầu gửi tới người quản lý phụ trách phòng ban"
+            title="Cán bộ kỹ thuật tạo yêu cầu gửi tới Quản lý điều phối"
           >
-            <SendIcon className="w-3.5 h-3.5 text-indigo-700" /> Gửi yêu cầu tới Quản lý
+            <SendIcon className="w-3.5 h-3.5 text-indigo-700" /> Gửi yêu cầu tới Quản lý điều phối
           </button>
         </>
         }
@@ -601,25 +608,25 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
             {/* Phân loại & Mức độ */}
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
-                <span className="text-[10px] font-bold text-gray-400 block mb-1">Danh mục</span>
+                <span className="text-[11px] font-semibold text-slate-500 block mb-1">Danh mục</span>
                 <span className="text-[11px] font-bold text-gray-800 truncate block">
                   {ticket.categoryName || cat?.name || (Array.isArray(ticket.subCategories) && (ticket.subCategories[0]?.name || (ticket.subCategories[0] as any)?.subCategoryName)) || '—'}
                 </span>
               </div>
               <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
-                <span className="text-[10px] font-bold text-gray-400 block mb-1">Cơ quan phụ trách</span>
+                <span className="text-[11px] font-semibold text-slate-500 block mb-1">Cơ quan phụ trách</span>
                 <span className="text-[11px] font-bold text-gray-800 truncate block">
                   {ticket.departmentName || dept?.name || 'Chưa phân công'}
                 </span>
               </div>
               <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
-                <span className="text-[10px] font-bold text-gray-400 block mb-1">Mức nghiêm trọng</span>
+                <span className="text-[11px] font-semibold text-slate-500 block mb-1">Mức nghiêm trọng</span>
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border inline-block ${sv.cls}`}>
                   {sv.label}
                 </span>
               </div>
               <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
-                <span className="text-[10px] font-bold text-gray-400 block mb-1">Độ ưu tiên</span>
+                <span className="text-[11px] font-semibold text-slate-500 block mb-1">Độ ưu tiên</span>
                 <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border inline-block ${pi.cls}`}>
                   {pi.label}
                 </span>
@@ -721,7 +728,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                             {/* Người giải quyết & Khả năng làm ngay tức thì / Chờ bước phụ thuộc */}
                             <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                               <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white border border-gray-200 text-[10px] shadow-2xs">
-                                <span className="text-gray-500 font-medium">Người giải quyết:</span>
+                                <span className="text-gray-500 font-medium">Cán bộ kỹ thuật:</span>
                                 <span className="font-extrabold text-gray-900">
                                   {readiness.assigneeName}
                                 </span>
@@ -777,7 +784,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                         <div className="flex items-center gap-2 flex-wrap">
                           {/* Đổi trạng thái bước */}
                           <div className="flex items-center gap-1.5 bg-white border border-gray-300 rounded-xl px-2.5 py-1.5 shadow-2xs">
-                            <span className="text-[10px] font-bold text-gray-400">Trạng thái:</span>
+                            <span className="text-[11px] font-semibold text-slate-500">Trạng thái:</span>
                             <select
                               value={st.status || 'PENDING'}
                               disabled={submitting || st.status === 'COMPLETED'}
@@ -808,7 +815,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                             type="button"
                             onClick={() => openRequestModal(stepInstanceId, `Yêu cầu hỗ trợ bước: ${getStepTitle(st, i)}`)}
                             className="px-2.5 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[11px] transition-all shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
-                            title="Gửi yêu cầu hoặc báo cáo vấn đề của bước này lên Quản lý"
+                            title="Gửi yêu cầu hoặc báo cáo vấn đề của bước này lên Quản lý điều phối"
                           >
                             <MessageSquareIcon className="w-3.5 h-3.5 text-indigo-700" />
                             <span>Báo cáo bước</span>
@@ -819,7 +826,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                       {/* Danh sách ảnh bằng chứng đính kèm riêng cho bước này */}
                       {st.evidences && st.evidences.length > 0 && (
                         <div className="pt-2 border-t border-gray-200/60 space-y-1.5">
-                          <p className="text-[10px] font-bold text-gray-500 flex items-center gap-1">
+                          <p className="text-[12px] font-semibold text-slate-600 flex items-center gap-1">
                             <span className="inline-flex items-center gap-1"><PaperclipIcon className="w-3.5 h-3.5 text-gray-500" /> Minh chứng đã nộp cho bước</span> ({st.evidences.length}):
                           </p>
                           <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
@@ -900,7 +907,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                         {ev.resolutionNote || 'Bằng chứng xử lý'}
                       </p>
                       <div className="flex items-center justify-between text-[10px] text-gray-400 font-mono-cf pt-1">
-                        <span>{ev.staffName || 'Cán bộ'}</span>
+                        <span>{ev.staffName || 'Cán bộ kỹ thuật'}</span>
                         <span>{ev.createdAt ? ev.createdAt.slice(0, 10) : ''}</span>
                       </div>
                     </div>
@@ -922,9 +929,9 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                   <SendIcon className="w-4 h-4 text-indigo-600" />
                 </span>
                 <div>
-                  <h3 className="text-[15px] font-bold text-gray-900">Gửi yêu cầu tới Quản lý phòng ban</h3>
+                  <h3 className="text-[15px] font-bold text-gray-900">Gửi yêu cầu tới Quản lý điều phối điều phối</h3>
                   <p className="text-[11px] text-gray-500">
-                    Tạo thông báo thời gian thực gửi Quản lý để xem xét & điều chỉnh hồ sơ
+                    Tạo thông báo thời gian thực gửi Quản lý điều phối để xem xét & điều chỉnh hồ sơ
                   </p>
                 </div>
               </div>
@@ -945,22 +952,22 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                   {
                     label: 'Chuyển giao phòng ban',
                     title: 'Đề xuất chuyển giao hồ sơ sang phòng ban khác',
-                    content: 'Kính gửi Quản lý: Hồ sơ này không thuộc chuyên môn xử lý của phòng ban hiện tại. Đề xuất xem xét chuyển giao sang phòng ban phụ trách phù hợp.',
+                    content: 'Kính gửi Quản lý điều phối: Hồ sơ này không thuộc chuyên môn xử lý của phòng ban hiện tại. Đề xuất xem xét chuyển giao sang phòng ban phụ trách phù hợp.',
                   },
                   {
                     label: 'Đề xuất từ chối hồ sơ',
                     title: 'Đề xuất từ chối tiếp nhận hồ sơ do không hợp lệ',
-                    content: 'Kính gửi Quản lý: Qua khảo sát thực tế, sự cố không tồn tại hoặc phản ánh không đúng sự thật. Đề xuất Quản lý xem xét từ chối hồ sơ.',
+                    content: 'Kính gửi Quản lý điều phối: Qua khảo sát thực tế, sự cố không tồn tại hoặc phản ánh không đúng sự thật. Đề xuất Quản lý điều phối xem xét từ chối hồ sơ.',
                   },
                   {
                     label: 'Đề xuất gia hạn deadline',
                     title: 'Đề xuất gia hạn thời gian xử lý sự cố',
-                    content: 'Kính gửi Quản lý: Do điều kiện khách quan (thời tiết / vật tư chưa về kịp), bước xử lý cần thêm thời gian để hoàn thành đúng tiêu chuẩn. Đề xuất gia hạn deadline.',
+                    content: 'Kính gửi Quản lý điều phối: Do điều kiện khách quan (thời tiết / vật tư chưa về kịp), bước xử lý cần thêm thời gian để hoàn thành đúng tiêu chuẩn. Đề xuất gia hạn deadline.',
                   },
                   {
                     label: 'Xin hỗ trợ nhân lực/vật tư',
                     title: 'Đề xuất xin hỗ trợ thêm thiết bị và nhân lực',
-                    content: 'Kính gửi Quản lý: Quy mô sự cố phức tạp hơn dự kiến, kính đề nghị Quản lý điều phối thêm nhân lực và thiết bị hỗ trợ xử lý hiện trường.',
+                    content: 'Kính gửi Quản lý điều phối: Quy mô sự cố phức tạp hơn dự kiến, kính đề nghị Quản lý điều phối thêm nhân lực và thiết bị hỗ trợ xử lý hiện trường.',
                   },
                 ].map((preset, idx) => (
                   <button
@@ -1055,7 +1062,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                 ) : (
                   <>
                     <SendIcon className="w-3.5 h-3.5 text-white" />
-                    <span>Gửi yêu cầu tới Quản lý</span>
+                    <span>Gửi yêu cầu tới Quản lý điều phối</span>
                   </>
                 )}
               </button>
@@ -1222,7 +1229,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               <div className="space-y-0.5">
                 <p className="font-bold text-[12px] text-blue-950">Quy trình nghiệm thu:</p>
                 <p className="text-[11px] text-blue-800 leading-relaxed">
-                  Gửi minh chứng sẽ chuyển bước này sang trạng thái <strong>"Đã giải quyết"</strong>. Khi <strong>tất cả các bước</strong> của hồ sơ đều được giải quyết, hồ sơ sẽ chuyển sang <strong>"Đã giải quyết"</strong> để Quản lý thẩm định và phê duyệt hoàn thành.
+                  Gửi minh chứng sẽ chuyển bước này sang trạng thái <strong>"Đã giải quyết"</strong>. Khi <strong>tất cả các bước</strong> của hồ sơ đều được giải quyết, hồ sơ sẽ chuyển sang <strong>"Đã giải quyết"</strong> để Quản lý điều phối thẩm định và phê duyệt hoàn thành.
                 </p>
               </div>
             </div>

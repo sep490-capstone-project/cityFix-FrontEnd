@@ -296,16 +296,33 @@ export default function UserManagement() {
   }
 
   async function saveUser() {
-    if (!form.fullName.trim()) {
-      setFormError('Vui lòng nhập họ và tên');
+    if (!form.fullName.trim() || form.fullName.trim().length < 2) {
+      setFormError('Vui lòng nhập họ và tên hợp lệ (tối thiểu 2 ký tự)');
       return;
     }
-    if (!form.email.trim() || !form.email.includes('@')) {
-      setFormError('Email không hợp lệ');
+    if (!form.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      setFormError('Địa chỉ email không đúng định dạng');
       return;
     }
     if (modal === 'create' && (!form.password || form.password.length < 6)) {
       setFormError('Mật khẩu tối thiểu 6 ký tự');
+      return;
+    }
+    const cleanPhone = form.phoneNumber.replace(/\s/g, '').trim();
+    if (!cleanPhone || !/^0\d{9,10}$/.test(cleanPhone)) {
+      setFormError('Số điện thoại phải gồm 10–11 chữ số và bắt đầu bằng số 0');
+      return;
+    }
+    if (!form.province.trim()) {
+      setFormError('Vui lòng chọn Tỉnh / Thành phố');
+      return;
+    }
+    if (!form.ward.trim()) {
+      setFormError('Vui lòng chọn Phường / Xã');
+      return;
+    }
+    if (!form.address.trim()) {
+      setFormError('Vui lòng nhập địa chỉ liên hệ (số nhà, tên đường)');
       return;
     }
 
@@ -410,11 +427,12 @@ export default function UserManagement() {
     try {
       const userDeptIds = extractUserDepartmentIds(u);
       await updateAdminUser(targetId, {
-        fullName: u.fullName,
-        phoneNumber: u.phoneNumber || u.phone || '',
-        province: u.province || '',
-        ward: u.ward || '',
-        address: u.address || '',
+        email: u.email,
+        fullName: (u.fullName || 'Người dùng').trim(),
+        phoneNumber: (u.phoneNumber || u.phone || '0900000000').replace(/\s/g, '').trim(),
+        province: formatProvinceName(u.province || 'TP. Hồ Chí Minh'),
+        ward: formatWardName(u.ward || 'P. Bến Thành'),
+        address: formatStandardAddress(u.address || 'TP. Hồ Chí Minh'),
         status: nextStatus,
         roleId: u.roleId,
         role: extractUserRole(u),
@@ -522,7 +540,7 @@ export default function UserManagement() {
     <div className={PAGE_CONTAINER}>
       {/* 1. Header Card */}
       <PageHeader
-        title="Quản lý tài khoản & phân quyền"
+        title="Quản lý người dùng"
         badges={
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
             {filtered.length} / {users.length} người dùng
@@ -653,7 +671,7 @@ export default function UserManagement() {
                 ].map((h) => (
                   <th
                     key={h}
-                    className="px-4 py-3 text-[11px] font-bold text-gray-400 uppercase tracking-wider whitespace-nowrap"
+                    className="px-4 py-3 text-[11px] font-bold text-gray-400  whitespace-nowrap"
                   >
                     {h}
                   </th>
@@ -840,7 +858,7 @@ export default function UserManagement() {
                           key={r.label}
                           className="flex items-center gap-4 px-5 py-3"
                         >
-                          <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider w-32 flex-shrink-0">
+                          <p className="text-[11px] font-bold text-gray-400  w-32 flex-shrink-0">
                             {r.label}
                           </p>
                           <p
@@ -855,7 +873,7 @@ export default function UserManagement() {
 
                       {/* Cơ quan phụ trách */}
                       <div className="flex items-start gap-4 px-5 py-3">
-                        <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider w-32 flex-shrink-0 pt-1">
+                        <p className="text-[11px] font-bold text-gray-400  w-32 flex-shrink-0 pt-1">
                           {selDeptList.length > 1 ? `Cơ quan (${selDeptList.length})` : 'Cơ quan'}
                         </p>
                         <div className="flex-1">
@@ -882,7 +900,7 @@ export default function UserManagement() {
                       </div>
 
                       <div className="flex items-center gap-4 px-5 py-3">
-                        <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider w-32 flex-shrink-0">
+                        <p className="text-[11px] font-bold text-gray-400  w-32 flex-shrink-0">
                           Trạng thái
                         </p>
                         <span
@@ -902,7 +920,7 @@ export default function UserManagement() {
                       </div>
 
                       <div className="flex items-center gap-4 px-5 py-3">
-                        <p className="text-[11px] font-bold text-gray-400 uppercase tracking-wider w-32 flex-shrink-0">
+                        <p className="text-[11px] font-bold text-gray-400  w-32 flex-shrink-0">
                           Ngày tạo
                         </p>
                         <p className="text-xs text-gray-800 font-medium font-mono-cf">
@@ -925,7 +943,7 @@ export default function UserManagement() {
                 /* Create / Edit Mode */
                 <div className="px-5 py-5 grid grid-cols-2 gap-3 flex-1 overflow-y-auto bg-white">
                   <div className="space-y-1.5 col-span-2">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Họ và tên <span className="text-red-500">*</span>
                     </label>
                     <input
@@ -937,7 +955,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Email <span className="text-red-500">*</span>
                     </label>
                     <input
@@ -951,7 +969,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       {modal === 'create' ? 'Mật khẩu *' : 'Mật khẩu mới (tùy chọn)'}
                     </label>
                     <input
@@ -964,7 +982,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Số điện thoại
                     </label>
                     <input
@@ -976,7 +994,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Tỉnh / Thành phố
                     </label>
                     <select
@@ -1006,7 +1024,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Phường / Xã
                     </label>
                     <select
@@ -1034,7 +1052,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Địa chỉ
                     </label>
                     <input
@@ -1046,7 +1064,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Vai trò
                     </label>
                     <select
@@ -1082,7 +1100,7 @@ export default function UserManagement() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                    <label className="text-[11px] font-bold text-gray-500 ">
                       Trạng thái
                     </label>
                     <select
@@ -1099,7 +1117,7 @@ export default function UserManagement() {
                     <div className="space-y-2 col-span-2 bg-orange-50/40 border border-orange-200/80 rounded-2xl p-3.5">
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-1.5">
-                          <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">
+                          <label className="text-[11px] font-bold text-gray-700 ">
                             Cơ quan quản lý ({form.departmentIds.length} đã chọn)
                           </label>
                         </div>
@@ -1122,7 +1140,7 @@ export default function UserManagement() {
                       </div>
 
                       <p className="text-[11px] text-gray-500">
-                        Vai trò Quản lý có thể được phân công phụ trách một hoặc nhiều cơ quan chuyên môn trên hệ thống.
+                        Vai trò Quản lý điều phối có thể được phân công phụ trách một hoặc nhiều cơ quan chuyên môn trên hệ thống.
                       </p>
 
                       {/* Filter search */}
@@ -1178,7 +1196,7 @@ export default function UserManagement() {
                     </div>
                   ) : (
                     <div className="space-y-1.5 col-span-2">
-                      <label className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">
+                      <label className="text-[11px] font-bold text-gray-500 ">
                         Cơ quan / Phòng ban
                       </label>
                       <select

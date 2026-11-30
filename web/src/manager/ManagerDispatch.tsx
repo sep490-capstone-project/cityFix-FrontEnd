@@ -237,7 +237,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
             if (uid) {
               loadedStaff.push({
                 userId: uid,
-                fullName: u.fullName || u.name || 'Cán bộ',
+                fullName: u.fullName || u.name || 'Cán bộ kỹ thuật',
                 email: u.email || '',
                 phoneNumber: u.phoneNumber || u.phone || '',
                 role: u.role || 'STAFF',
@@ -865,7 +865,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
       if (!st.assigneeId || !isValidUuid(st.assigneeId)) {
         setFeedback({
           type: 'error',
-          message: `Vui lòng chỉ định Cán bộ phụ trách cho Bước ${i + 1} (${st.stepName || 'Xử lý'}).`,
+          message: `Vui lòng chỉ định Cán bộ kỹ thuật cho Bước ${i + 1} (${st.stepName || 'Xử lý'}).`,
         });
         return;
       }
@@ -929,8 +929,18 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
   // 2. Từ chối hồ sơ
   async function handleRejectSubmit() {
     if (!selectedTicket) return;
-    if (!rejectReason.trim()) {
-      setFeedback({ type: 'error', message: 'Vui lòng nhập lý do từ chối tiếp nhận hồ sơ.' });
+    if (!rejectReason.trim() || rejectReason.trim().length < 5) {
+      setFeedback({
+        type: 'error',
+        message: 'Vui lòng nhập lý do từ chối tiếp nhận hồ sơ (tối thiểu 5 ký tự).',
+      });
+      return;
+    }
+    if (rejectReason.trim().length > 500) {
+      setFeedback({
+        type: 'error',
+        message: 'Lý do từ chối không được vượt quá 500 ký tự.',
+      });
       return;
     }
 
@@ -998,6 +1008,21 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
   // 3. Cập nhật deadline cho bước
   async function handleUpdateStepDeadline(stepId: string, deadlineStr: string) {
     if (!selectedTicket || !stepId) return;
+    if (!deadlineStr || !deadlineStr.trim()) {
+      setFeedback({
+        type: 'error',
+        message: 'Vui lòng chọn ngày và giờ hạn chót cho bước xử lý.',
+      });
+      return;
+    }
+    const parsedTime = new Date(deadlineStr.trim()).getTime();
+    if (Number.isNaN(parsedTime) || parsedTime <= Date.now()) {
+      setFeedback({
+        type: 'error',
+        message: 'Thời hạn hoàn thành mới phải lớn hơn thời điểm hiện tại.',
+      });
+      return;
+    }
     const ticketId = selectedTicket.id || selectedTicket.ticketId || '';
     try {
       await updateStepDeadline(stepId, { deadline: deadlineStr });
@@ -1079,7 +1104,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
     <div className={PAGE_CONTAINER}>
       {/* Header Trang */}
       <PageHeader
-        title="Điều phối & phân công hồ sơ"
+        title="Điều phối & duyệt hồ sơ"
         subtitle="Xem xét phản ánh từ người dân, kiểm tra tính xác thực và điều động cơ quan chức năng tiếp nhận xử lý"
         badges={
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
@@ -1176,7 +1201,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50/80">
                 {['MÃ HỒ SƠ', 'DANH MỤC', 'ĐỊA CHỈ HIỆN TRƯỜNG', 'ĐỘ ƯU TIÊN', 'THỜI GIAN TIẾP NHẬN', 'THAO TÁC'].map((h) => (
-                  <th key={h} className="px-4 py-3.5 text-[11px] font-bold text-gray-500 uppercase tracking-wider whitespace-nowrap">
+                  <th key={h} className="px-4 py-3.5 text-[11px] font-bold text-gray-500  whitespace-nowrap">
                     {h}
                   </th>
                 ))}
@@ -1300,7 +1325,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                         <button
                           type="button"
                           onClick={() => selectTicketForAction(t)}
-                          className="px-3.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px] uppercase tracking-wide transition-all shadow-xs active:scale-[0.97] cursor-pointer"
+                          className="px-3.5 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px]  transition-all shadow-xs active:scale-[0.97] cursor-pointer"
                         >
                           Điều phối
                         </button>
@@ -1578,10 +1603,10 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                       <div className="pt-0.5 space-y-2.5">
                         <div className="bg-white border border-slate-200 rounded-xl p-3 shadow-2xs space-y-1.5 text-xs">
                           <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-bold text-slate-400 uppercase">Người phản ánh</span>
+                            <span className="text-[10px] font-bold text-slate-400">Người phản ánh</span>
                             {selectedTicket.isAnonymous ? (
                               <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-bold">
-                                Ẩn danh (Chỉ Quản lý xem)
+                                Ẩn danh (Chỉ Quản lý điều phối xem)
                               </span>
                             ) : (
                               <span className="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
@@ -1618,7 +1643,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                     {/* 1. Lựa chọn Phân loại danh mục sự cố & Đơn vị phụ trách */}
                     <div className="bg-white border border-slate-200 rounded-2xl p-4.5 space-y-3 shadow-xs">
                       <div className="flex items-center justify-between">
-                        <label className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide flex items-center gap-1.5">
+                        <label className="text-[11px] font-extrabold text-slate-700  flex items-center gap-1.5">
                           <TagIcon className="w-3 h-3 text-orange-500 inline mr-1" /> Phân loại sự cố & Đơn vị phụ trách <span className="text-red-500">*</span>
                         </label>
                         {loadingSteps && (
@@ -1640,7 +1665,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                               <span className="font-bold">Hồ sơ phản ánh gồm {subs.length} loại sự cố đồng thời:</span>{' '}
                               <span className="font-semibold text-blue-800">{subs.map((s) => s.name).join(', ')}</span>.
                               <p className="text-[10px] text-blue-600 mt-0.5">
-                                Các danh mục đã được tự động thêm vào Danh mục chủ trì và Danh mục phối hợp liên phòng ban bên dưới.
+                                Các danh mục đã được tự động thêm vào danh mục chủ trì và danh mục phối hợp liên phòng ban bên dưới.
                               </p>
                             </div>
                           </div>
@@ -1650,7 +1675,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                       {/* 1.1. Đơn vị chủ trì xử lý (Danh mục chính) */}
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <label className="text-[10px] font-bold text-slate-500 uppercase tracking-wide">
+                          <label className="text-[10px] font-bold text-slate-500 ">
                             Đơn vị chủ trì xử lý (Danh mục chính) <span className="text-red-500">*</span>
                           </label>
                           <span className="text-[10px] text-slate-400">Phòng ban chịu trách nhiệm chính</span>
@@ -1688,7 +1713,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                       {/* 1.2. Đơn vị phối hợp hỗ trợ (Danh mục bổ sung) */}
                       <div className="pt-2 border-t border-slate-100 space-y-2">
                         <div className="flex items-center justify-between">
-                          <label className="text-[10px] font-extrabold text-blue-700 uppercase tracking-wide flex items-center gap-1">
+                          <label className="text-[10px] font-extrabold text-blue-700  flex items-center gap-1">
                             Đơn vị phối hợp hỗ trợ ({selectedSubCategoryIds.length > 1 ? selectedSubCategoryIds.length - 1 : 0})
                           </label>
                           <span className="text-[10px] text-slate-400">Điều phối liên phòng ban</span>
@@ -1805,7 +1830,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
 
                     {/* 3. Ý kiến chỉ đạo & Ghi chú tiếp nhận */}
                     <div className="bg-white border border-slate-200 rounded-2xl p-4.5 space-y-2 shadow-xs">
-                      <label className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide block">
+                      <label className="text-[11px] font-extrabold text-slate-700  block">
                         Ý kiến chỉ đạo & Ghi chú tiếp nhận
                       </label>
                       <textarea
@@ -1834,7 +1859,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                       {reviewSteps.length > 1 && (
                         <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
                           <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-extrabold text-slate-700 uppercase tracking-wide flex items-center gap-1">
+                            <span className="font-extrabold text-slate-700  flex items-center gap-1">
                               Sơ đồ trình tự thực hiện:
                             </span>
                             <span className="text-[10px] text-slate-500 font-medium">
@@ -1960,7 +1985,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                 {/* Lựa chọn bước quy trình mẫu */}
                                 <div>
                                   <div className="flex items-center justify-between mb-1">
-                                    <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wide">
+                                    <label className="text-[10px] font-extrabold text-slate-500 ">
                                       Chọn mẫu quy trình chuẩn <span className="text-red-500">*</span>
                                     </label>
                                     {!isValidUuid(st.stepId) && (
@@ -2015,8 +2040,8 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                   {/* Dropdown chọn cán bộ phụ trách từ GET /api/v1/departments/staffs/by-sub-category */}
                                   <div>
-                                    <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wide block mb-1">
-                                      Cán bộ phụ trách thực hiện <span className="text-red-500">*</span>
+                                    <label className="text-[10px] font-extrabold text-slate-500  block mb-1">
+                                      Cán bộ kỹ thuật phụ trách thực hiện <span className="text-red-500">*</span>
                                     </label>
                                     <select
                                       value={st.assigneeId}
@@ -2030,7 +2055,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                         <option key={staff.userId || staff.email} value={staff.userId}>
                                           {staff.fullName}
                                           {staff.phoneNumber ? ` - ${staff.phoneNumber}` : ''}
-                                          {staff.departmentName ? ` (${staff.departmentName})` : ' (Cán bộ)'}
+                                          {staff.departmentName ? ` (${staff.departmentName})` : ' (Cán bộ kỹ thuật)'}
                                         </option>
                                       ))}
                                     </select>
@@ -2038,7 +2063,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
 
                                   {/* Ghi chú nội dung công việc */}
                                   <div>
-                                    <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wide block mb-1">
+                                    <label className="text-[10px] font-extrabold text-slate-500  block mb-1">
                                       Nội dung yêu cầu công việc
                                     </label>
                                     <input
@@ -2055,7 +2080,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                   {/* Hạn chót bước tùy chọn (Hệ thống tự tính nếu để trống) */}
                                   <div className="col-span-1 md:col-span-2">
                                     <div className="flex items-center justify-between mb-1">
-                                      <label className="text-[10px] font-extrabold text-slate-500 uppercase tracking-wide">
+                                      <label className="text-[10px] font-extrabold text-slate-500 ">
                                         Thời hạn hoàn thành riêng cho bước này (Tùy chọn)
                                       </label>
                                       <span className="text-[10px] text-slate-400">
@@ -2076,7 +2101,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                 {/* LOGIC ĐIỀU PHỐI BƯỚC: BẮT ĐẦU KHI NÀO? (CỰC KỲ DỄ HIỂU, 100% TIẾNG VIỆT) */}
                                 <div className="p-3 bg-white border border-slate-200/90 rounded-xl space-y-2.5">
                                   <div className="flex items-center justify-between">
-                                    <label className="text-[11px] font-extrabold text-slate-800 uppercase tracking-wide flex items-center gap-1.5">
+                                    <label className="text-[11px] font-extrabold text-slate-800  flex items-center gap-1.5">
                                       <span className="inline-flex items-center gap-1"><SlidersIcon className="w-3.5 h-3.5 text-slate-700" /> Thời điểm kích hoạt bước này:</span>
                                     </label>
                                     <span className="text-[10px] text-slate-400">
@@ -2233,7 +2258,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                   </div>
 
                   <div className="space-y-1.5 bg-white border border-slate-200 rounded-2xl p-4.5">
-                    <label className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide block">
+                    <label className="text-[11px] font-extrabold text-slate-700  block">
                       Lý do từ chối tiếp nhận <span className="text-red-500">*</span>
                     </label>
                     <textarea
@@ -2247,7 +2272,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-white border border-slate-200 rounded-2xl p-4.5">
                     <div>
-                      <label className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide block mb-1.5">
+                      <label className="text-[11px] font-extrabold text-slate-700  block mb-1.5">
                         Kiến nghị danh mục đúng (nếu có)
                       </label>
                       <select
@@ -2265,7 +2290,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                     </div>
 
                     <div>
-                      <label className="text-[11px] font-extrabold text-slate-700 uppercase tracking-wide block mb-1.5">
+                      <label className="text-[11px] font-extrabold text-slate-700  block mb-1.5">
                         Kiến nghị chuyển tiếp cơ quan khác
                       </label>
                       <select
@@ -2342,7 +2367,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                   </p>
                                   <div className="flex items-center gap-2 mt-0.5 flex-wrap">
                                     <span className="text-[11px] text-slate-500">
-                                      Cán bộ: <span className="font-semibold text-slate-700">{st.assigneeName || 'Chưa phân công'}</span>
+                                      Cán bộ kỹ thuật: <span className="font-semibold text-slate-700">{st.assigneeName || 'Chưa phân công'}</span>
                                     </span>
                                     {st.dependsOnStepIds && st.dependsOnStepIds.length > 0 ? (
                                       <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">
@@ -2535,7 +2560,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                             {/* Bằng chứng đã có của bước */}
                             {st.evidences && st.evidences.length > 0 && (
                               <div className="pt-2 border-t border-slate-200/60">
-                                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wide block mb-1.5">
+                                <span className="text-[10px] font-bold text-slate-500  block mb-1.5">
                                   <span className="inline-flex items-center gap-1"><PaperclipIcon className="w-3.5 h-3.5 text-gray-500" /> Bằng chứng nghiệm thu</span> ({st.evidences.length} ảnh):
                                 </span>
                                 <div className="flex gap-2 flex-wrap">

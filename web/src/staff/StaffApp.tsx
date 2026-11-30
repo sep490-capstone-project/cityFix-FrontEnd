@@ -23,7 +23,7 @@ export default function StaffApp({ userId, onLogout }: Props) {
 
   const initialUser: User = getUser(userId) ?? {
     userId: userId || 'STAFF',
-    fullName: 'Cán bộ Kỹ thuật',
+    fullName: 'Cán bộ kỹ thuật',
     email: '',
     phoneNumber: '',
     province: '',
@@ -146,9 +146,9 @@ export default function StaffApp({ userId, onLogout }: Props) {
       : 'Đơn vị hiện trường');
 
   const staffTopTitle =
-    page === 'dashboard' ? 'Tổng quan công việc' :
-    page === 'tickets' ? 'Hồ sơ tiếp nhận & xử lý' :
-    page === 'ticket-detail' ? 'Chi tiết hồ sơ sự cố' :
+    page === 'dashboard' ? 'Tổng quan' :
+    page === 'tickets' ? 'Hồ sơ tiếp nhận' :
+    page === 'ticket-detail' ? 'Chi tiết hồ sơ' :
     'Hồ sơ cá nhân';
 
   useEffect(() => {
@@ -171,7 +171,7 @@ export default function StaffApp({ userId, onLogout }: Props) {
           <div className="flex items-center gap-2">
             <img src={cityfixLogo} alt="CityFix" className="h-12 w-24 object-contain object-left" />
             <span className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-semibold">
-              Cán bộ
+              Cán bộ kỹ thuật
             </span>
           </div>
         </div>
@@ -201,7 +201,7 @@ export default function StaffApp({ userId, onLogout }: Props) {
 
         {/* Dept info */}
         <div className="mx-3 mb-2.5 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2.5">
-          <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-0.5">
+          <p className="text-[11px] font-semibold text-slate-500  mb-0.5">
             Cơ quan phụ trách
           </p>
           <p className="text-xs text-gray-800 font-semibold leading-snug line-clamp-2">
@@ -216,8 +216,8 @@ export default function StaffApp({ userId, onLogout }: Props) {
               {currentUser?.fullName ? currentUser.fullName.charAt(0).toUpperCase() : 'S'}
             </div>
             <div className="min-w-0 flex-1">
-              <p className="text-xs font-bold text-gray-900 truncate">{currentUser?.fullName || 'Cán bộ Kỹ thuật'}</p>
-              <p className="text-[10px] font-semibold text-orange-600 uppercase tracking-wider">
+              <p className="text-xs font-bold text-gray-900 truncate">{currentUser?.fullName || 'Cán bộ kỹ thuật'}</p>
+              <p className="text-[10px] font-semibold text-orange-600 ">
                 Cán bộ kỹ thuật
               </p>
             </div>

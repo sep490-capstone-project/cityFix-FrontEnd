@@ -374,7 +374,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
       `Tổng số hồ sơ: ${totalTickets} • Đã giải quyết: ${completedTickets} (${completionRate}%) • Cơ quan: ${totalDepts}`,
       [
         {
-          heading: '1. Tổng hợp Chỉ số Vận hành Toàn Hệ thống',
+          heading: '1. Tổng hợp chỉ số vận hành toàn hệ thống',
           headers: ['Chỉ tiêu', 'Số lượng', 'Ghi chú'],
           rows: [
             ['Tổng số hồ sơ trên hệ thống', totalTickets, `Tỷ lệ hoàn thành: ${completionRate}%`],
@@ -387,7 +387,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
           ],
         },
         {
-          heading: '2. Tình trạng Giải quyết theo Đơn vị Phụ trách',
+          heading: '2. Tình trạng giải quyết theo cơ quan phụ trách',
           headers: ['Mã đơn vị', 'Tên cơ quan', 'Cấp quản lý', 'Tổng hồ sơ', 'Đang xử lý', 'Đã hoàn thành', 'Tỷ lệ (%)'],
           rows: deptProgress.map((d) => [
             d.departmentId,
@@ -401,7 +401,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
         },
       ],
     );
-    message.success('Đã xuất Báo cáo Tổng quan Hệ thống (.xls) thành công!');
+    message.success('Đã xuất báo cáo tổng quan (.xls) thành công!');
   };
 
   return (
@@ -410,7 +410,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
           1. CLEAN COMMAND HEADER (ĐỒNG BỘ TOÀN HỆ THỐNG)
          ========================================================================= */}
       <PageHeader
-        title="Bảng điều hành hệ thống"
+        title="Tổng quan"
         badges={
           <>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1.5">
@@ -596,7 +596,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
 
             <div className="flex items-center gap-2 text-xs">
               <span className="px-2.5 py-1 rounded-xl bg-orange-50 text-orange-700 font-bold border border-orange-200 shadow-2xs">
-                {staffAndManagerCount} Cán bộ & Quản lý
+                {staffAndManagerCount} Cán bộ kỹ thuật & Quản lý điều phối
               </span>
               <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700 font-bold border border-slate-200 shadow-2xs">
                 {totalStepsCount} Bước quy trình
@@ -767,7 +767,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
                 }}
                 className="text-[11px] border border-gray-200 rounded-lg px-2.5 py-1 bg-white text-gray-700 outline-none focus:border-orange-500 cursor-pointer max-w-[165px]"
               >
-                <option value="ALL">Tất cả Cơ quan ({departments.length})</option>
+                <option value="ALL">Tất cả cơ quan ({departments.length})</option>
                 <option value="UNASSIGNED">Chưa phân tuyến</option>
                 {departments.map((d) => (
                   <option key={d.departmentId} value={d.departmentId}>
@@ -829,7 +829,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
                         </span>
                         {t.assigneeName && (
                           <span className="text-[11px] text-gray-500">
-                            • Cán bộ: <strong className="text-gray-700">{t.assigneeName}</strong>
+                            • Cán bộ kỹ thuật: <strong className="text-gray-700">{t.assigneeName}</strong>
                           </span>
                         )}
                       </div>

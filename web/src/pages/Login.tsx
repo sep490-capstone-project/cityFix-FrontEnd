@@ -174,8 +174,16 @@ export default function Login({ onLogin, onGoRegister }: Props) {
 
   async function handleSaveNewPassword(e: React.FormEvent) {
     e.preventDefault();
+    if (!resetToken || !resetToken.trim()) {
+      setResetError('Phiên xác thực OTP không hợp lệ hoặc đã hết hạn. Vui lòng xác thực lại số điện thoại.');
+      return;
+    }
     if (newPassword.length < 6) {
       setResetError('Mật khẩu mới phải có tối thiểu 6 ký tự.');
+      return;
+    }
+    if (newPassword.length > 100) {
+      setResetError('Mật khẩu mới không được vượt quá 100 ký tự.');
       return;
     }
     if (newPassword !== confirmNewPassword) {
@@ -228,8 +236,13 @@ export default function Login({ onLogin, onGoRegister }: Props) {
     setError('');
     setSuccessBanner('');
 
-    if (!email.trim() || !password) {
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail || !password) {
       setError('Vui lòng nhập đầy đủ email và mật khẩu.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setError('Địa chỉ email không đúng định dạng.');
       return;
     }
 
@@ -397,9 +410,9 @@ export default function Login({ onLogin, onGoRegister }: Props) {
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500" />
           </span>
-          <span className="text-slate-700 font-bold uppercase tracking-wider text-[10px]">CityFix · Cổng Điều Phối & Quản Trị Đô Thị</span>
+          <span className="text-slate-700 font-bold  text-[10px]">CityFix · Cổng điều phối & quản trị đô thị</span>
           <span className="text-slate-300">|</span>
-          <span className="font-mono-cf text-[10px] text-slate-500">Hệ thống Trực tuyến 24/7</span>
+          <span className="font-mono-cf text-[10px] text-slate-500">Hệ thống trực tuyến 24/7</span>
         </div>
       </div>
 
@@ -472,10 +485,10 @@ export default function Login({ onLogin, onGoRegister }: Props) {
             alt="CityFix"
             className="w-36 h-28 object-contain -mb-3 drop-shadow-2xs"
           />
-          <h2 className="text-[11px] font-bold text-slate-600 uppercase tracking-[0.2em] mt-1">
+          <h2 className="text-[11px] font-bold text-slate-600  mt-1">
             {resetMode
-              ? 'KHÔI PHỤC MẬT KHẨU QUA SỐ ĐIỆN THOẠI'
-              : 'CỔNG ĐIỀU PHỐI & QUẢN TRỊ — ĐĂNG NHẬP'}
+              ? 'Khôi phục mật khẩu qua số điện thoại'
+              : 'Cổng điều phối & quản trị — Đăng nhập'}
           </h2>
         </div>
 
@@ -494,8 +507,8 @@ export default function Login({ onLogin, onGoRegister }: Props) {
 
                 {/* Email Field */}
                 <div className="space-y-1.5">
-                  <label className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.14em] block">
-                    EMAIL
+                  <label className="text-[10px] font-bold text-slate-500  block">
+                    Email
                   </label>
                   <div className="relative flex items-center">
                     <span className="absolute left-3.5 text-slate-400">
@@ -520,8 +533,8 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                 {/* Mật khẩu Field */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.14em]">
-                      MẬT KHẨU
+                    <label className="text-[10px] font-bold text-slate-500 ">
+                      Mật khẩu
                     </label>
                     <button
                       type="button"
@@ -603,7 +616,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
               </form>
             </>
           ) : (
-            /* LUỒNG ĐẶT LẠI MẬT KHẨU 3 BƯỚC QUA FIREBASE SMS OTP */
+            /* LUỒNG ĐẶT LẠI Mật khẩu 3 BƯỚC QUA FIREBASE SMS OTP */
             <div className="p-6 space-y-4">
               {/* Thanh tiến trình 3 bước */}
               <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
@@ -623,7 +636,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                       {s}
                     </span>
                     <span
-                      className={`text-[10px] font-bold uppercase ${
+                      className={`text-[10px] font-bold ${
                         resetStep >= s ? 'text-slate-800' : 'text-slate-400'
                       }`}
                     >
@@ -649,8 +662,8 @@ export default function Login({ onLogin, onGoRegister }: Props) {
               {resetStep === 1 && (
                 <form onSubmit={handleSendResetSms} className="space-y-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.14em] block">
-                      SỐ ĐIỆN THOẠI ĐÃ ĐĂNG KÝ
+                    <label className="text-[10px] font-bold text-slate-500  block">
+                      Số điện thoại đã đăng ký
                     </label>
                     <input
                       type="tel"
@@ -691,8 +704,8 @@ export default function Login({ onLogin, onGoRegister }: Props) {
               {resetStep === 2 && (
                 <form onSubmit={handleConfirmResetOtp} className="space-y-4">
                   <div className="space-y-1.5 text-center">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.14em] block">
-                      NHẬP MÃ OTP 6 CHỮ SỐ
+                    <label className="text-[10px] font-bold text-slate-500  block">
+                      Nhập mã OTP 6 chữ số
                     </label>
                     <input
                       type="text"
@@ -740,8 +753,8 @@ export default function Login({ onLogin, onGoRegister }: Props) {
               {resetStep === 3 && (
                 <form onSubmit={handleSaveNewPassword} className="space-y-4">
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.14em] block">
-                      MẬT KHẨU MỚI
+                    <label className="text-[10px] font-bold text-slate-500  block">
+                      Mật khẩu mới
                     </label>
                     <input
                       type="password"
@@ -756,8 +769,8 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-slate-500 uppercase tracking-[0.14em] block">
-                      XÁC NHẬN MẬT KHẨU MỚI
+                    <label className="text-[10px] font-bold text-slate-500  block">
+                      XÁC NHẬN Mật khẩu mới
                     </label>
                     <input
                       type="password"

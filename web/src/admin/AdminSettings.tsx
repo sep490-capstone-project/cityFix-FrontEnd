@@ -71,10 +71,10 @@ export default function Settings({ initialTab = 'categories', onTabChange }: Set
   return (
     <div className={PAGE_CONTAINER}>
       <PageHeader
-        title="Cấu hình & định tuyến hệ thống"
+        title="Cài đặt hệ thống"
         badges={
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
-            Quản trị hệ thống
+            Quản trị viên
           </span>
         }
         subtitle="Thiết lập danh mục sự cố, danh mục con (SLA), cơ quan phụ trách và quy tắc định tuyến tự động"
@@ -178,8 +178,12 @@ function CategoryMgmt({ onGoToSubCategories }: { onGoToSubCategories?: (category
   }
 
   async function save() {
-    if (!form.name.trim()) {
-      setActionError('Vui lòng nhập tên danh mục');
+    if (!form.name.trim() || form.name.trim().length < 2) {
+      setActionError('Vui lòng nhập tên danh mục (tối thiểu 2 ký tự)');
+      return;
+    }
+    if (form.name.trim().length > 150) {
+      setActionError('Tên danh mục không được vượt quá 150 ký tự');
       return;
     }
 
@@ -189,15 +193,15 @@ function CategoryMgmt({ onGoToSubCategories }: { onGoToSubCategories?: (category
     try {
       if (modal === 'create') {
         const created = await createAdminCategory({
-          name: form.name,
-          description: form.description,
+          name: form.name.trim(),
+          description: form.description.trim(),
         });
         setCats((prev) => [created, ...prev]);
       } else if (sel) {
         const targetId = sel.id || sel.categoryId || '';
         const updated = await updateAdminCategory(targetId, {
-          name: form.name,
-          description: form.description,
+          name: form.name.trim(),
+          description: form.description.trim(),
         });
         setCats((prev) =>
           prev.map((x) =>
@@ -321,7 +325,7 @@ function CategoryMgmt({ onGoToSubCategories }: { onGoToSubCategories?: (category
           error={actionError}
         >
           <div className="space-y-1.5 col-span-2">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Tên danh mục sự cố <span className="text-red-500">*</span>
             </label>
             <input
@@ -333,7 +337,7 @@ function CategoryMgmt({ onGoToSubCategories }: { onGoToSubCategories?: (category
           </div>
 
           <div className="space-y-1.5 col-span-2">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Mô tả chi tiết
             </label>
             <textarea
@@ -464,8 +468,12 @@ function SubCategoryMgmt({
       setActionError('Vui lòng chọn danh mục chính');
       return;
     }
-    if (!form.name.trim()) {
-      setActionError('Vui lòng nhập tên danh mục con');
+    if (!form.name.trim() || form.name.trim().length < 2) {
+      setActionError('Vui lòng nhập tên danh mục con (tối thiểu 2 ký tự)');
+      return;
+    }
+    if (form.name.trim().length > 150) {
+      setActionError('Tên danh mục con không được vượt quá 150 ký tự');
       return;
     }
 
@@ -740,7 +748,7 @@ function SubCategoryMgmt({
           error={actionError}
         >
           <div className="space-y-1.5 col-span-2">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Thuộc danh mục chính <span className="text-red-500">*</span>
             </label>
             <select
@@ -761,7 +769,7 @@ function SubCategoryMgmt({
           </div>
 
           <div className="space-y-1.5 col-span-2">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Tên danh mục con <span className="text-red-500">*</span>
             </label>
             <input
@@ -774,7 +782,7 @@ function SubCategoryMgmt({
 
           {modal === 'edit' && (
             <div className="space-y-1.5">
-              <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em] flex items-center justify-between">
+              <label className="text-[12px] font-semibold text-slate-600  flex items-center justify-between">
                 <span>Thời gian SLA (giờ)</span>
                 <span className="text-[10px] font-normal text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded">
                   Tự động tính từ các bước
@@ -787,7 +795,7 @@ function SubCategoryMgmt({
           )}
 
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Mức độ ưu tiên
             </label>
             <select
@@ -804,7 +812,7 @@ function SubCategoryMgmt({
           </div>
 
           <div className="space-y-1.5 col-span-2">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Mô tả chi tiết
             </label>
             <textarea
@@ -951,16 +959,17 @@ function DepartmentMgmt() {
   }
 
   async function save() {
-    if (!form.name.trim()) {
-      setActionError('Vui lòng nhập tên cơ quan phụ trách');
+    if (!form.name.trim() || form.name.trim().length < 2) {
+      setActionError('Vui lòng nhập tên cơ quan phụ trách (tối thiểu 2 ký tự)');
       return;
     }
-    if (!form.contactEmail.trim() || !form.contactEmail.includes('@')) {
-      setActionError('Email liên hệ không hợp lệ');
+    if (!form.contactEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.contactEmail.trim())) {
+      setActionError('Email liên hệ không đúng định dạng');
       return;
     }
-    if (!form.phoneNumber.trim()) {
-      setActionError('Vui lòng nhập số điện thoại');
+    const cleanPhone = form.phoneNumber.replace(/\s/g, '').trim();
+    if (!cleanPhone || !/^0\d{9,10}$/.test(cleanPhone)) {
+      setActionError('Số điện thoại cơ quan phải gồm 10–11 chữ số và bắt đầu bằng số 0');
       return;
     }
 
@@ -970,19 +979,19 @@ function DepartmentMgmt() {
     try {
       if (modal === 'create') {
         const created = await createDepartment({
-          name: form.name,
+          name: form.name.trim(),
           level: 'WARD',
-          contactEmail: form.contactEmail,
-          phoneNumber: form.phoneNumber,
+          contactEmail: form.contactEmail.trim(),
+          phoneNumber: cleanPhone,
         });
-        setDepts((prev) => [created || { ...form, level: 'WARD', departmentId: `D${Date.now()}` }, ...prev]);
+        setDepts((prev) => [created || { ...form, name: form.name.trim(), contactEmail: form.contactEmail.trim(), phoneNumber: cleanPhone, level: 'WARD', departmentId: `D${Date.now()}` }, ...prev]);
       } else if (sel) {
         const targetId = sel.departmentId;
         const updated = await updateDepartment(targetId, {
-          name: form.name,
+          name: form.name.trim(),
           level: 'WARD',
-          contactEmail: form.contactEmail,
-          phoneNumber: form.phoneNumber,
+          contactEmail: form.contactEmail.trim(),
+          phoneNumber: cleanPhone,
           isActive: form.isActive,
         });
         setDepts((prev) =>
@@ -1078,7 +1087,7 @@ function DepartmentMgmt() {
           'Cấp',
           'Email liên hệ',
           'Số điện thoại',
-          'Cán bộ',
+          'Cán bộ kỹ thuật',
           'Trạng thái',
           'Hành động',
         ]}
@@ -1146,7 +1155,7 @@ function DepartmentMgmt() {
           error={actionError}
         >
           <div className="space-y-1.5 col-span-2">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Tên cơ quan phụ trách <span className="text-red-500">*</span>
             </label>
             <input
@@ -1158,7 +1167,7 @@ function DepartmentMgmt() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Cấp quản lý <span className="text-red-500">*</span>
             </label>
             <select
@@ -1171,7 +1180,7 @@ function DepartmentMgmt() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Trạng thái
             </label>
             <select
@@ -1185,7 +1194,7 @@ function DepartmentMgmt() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Email liên hệ <span className="text-red-500">*</span>
             </label>
             <input
@@ -1198,7 +1207,7 @@ function DepartmentMgmt() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Số điện thoại liên hệ <span className="text-red-500">*</span>
             </label>
             <input
@@ -1706,7 +1715,7 @@ function RoutingMgmt() {
           error={actionError}
         >
           <div className="space-y-1.5 col-span-2">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Danh mục sự cố <span className="text-red-500">*</span>
             </label>
             <select
@@ -1727,7 +1736,7 @@ function RoutingMgmt() {
           </div>
 
           <div className="space-y-1.5 col-span-2">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Cơ quan xử lý <span className="text-red-500">*</span>
             </label>
             <select
@@ -1745,7 +1754,7 @@ function RoutingMgmt() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Tỉnh / Thành phố <span className="text-red-500">*</span>
             </label>
             <select
@@ -1781,7 +1790,7 @@ function RoutingMgmt() {
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+            <label className="text-[12px] font-semibold text-slate-600 ">
               Phường / Xã {loadingWards ? '(Đang tải...)' : ''} <span className="text-red-500">*</span>
             </label>
             <select
@@ -1891,7 +1900,7 @@ function Table({ headers, children }: { headers: string[]; children: React.React
               {headers.map((h) => (
                 <th
                   key={h}
-                  className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap"
+                  className="px-4 py-3 text-[11px] font-semibold text-slate-500  whitespace-nowrap"
                 >
                   {h}
                 </th>

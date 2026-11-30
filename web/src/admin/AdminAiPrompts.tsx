@@ -214,7 +214,7 @@ export default function AdminAiPrompts() {
     <div className={PAGE_CONTAINER}>
       {/* Header Card */}
       <PageHeader
-        title="Quản lý AI Prompt"
+        title="Cấu hình AI Prompt"
         subtitle="Quản lý tệp tri thức và chỉ dẫn hệ thống cho trợ lý ảo trên ứng dụng di động của cư dân"
         actions={
           <>
@@ -262,7 +262,7 @@ export default function AdminAiPrompts() {
         </div>
 
         <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-xs">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+          <p className="text-[11px] font-bold  text-gray-400">
             Tổng số phiên bản lịch sử
           </p>
           <div className="mt-2 flex items-baseline gap-2">
@@ -278,7 +278,7 @@ export default function AdminAiPrompts() {
 
         <div className="bg-white border border-gray-200 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
           <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400">
+            <p className="text-[11px] font-bold  text-gray-400">
               Bản lưu trữ PDF mới nhất
             </p>
             <p className="text-xs text-gray-600 mt-1.5 truncate">

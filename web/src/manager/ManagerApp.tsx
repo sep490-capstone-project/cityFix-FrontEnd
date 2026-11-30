@@ -26,7 +26,7 @@ export default function ManagerApp({ userId, onLogout }: Props) {
   // Khởi tạo user cho MANAGER, ưu tiên thông tin thực tế từ backend
   const initialUser: User = getUser(userId) ?? {
     userId: userId || 'MANAGER',
-    fullName: 'Cán bộ Quản lý',
+    fullName: 'Quản lý điều phối',
     email: '',
     phoneNumber: '',
     province: '',
@@ -143,11 +143,11 @@ export default function ManagerApp({ userId, onLogout }: Props) {
       : 'Quản lý điều phối');
 
   const managerTopTitle =
-    page === 'dashboard' ? 'Tổng quan đơn vị' :
-    page === 'tickets' ? 'Quản lý hồ sơ tiếp nhận' :
-    page === 'ticket-detail' ? 'Chi tiết hồ sơ sự cố' :
+    page === 'dashboard' ? 'Tổng quan' :
+    page === 'tickets' ? 'Quản lý hồ sơ' :
+    page === 'ticket-detail' ? 'Chi tiết hồ sơ' :
     page === 'dispatch' ? 'Điều phối & duyệt hồ sơ' :
-    page === 'staff' ? 'Cán bộ & phòng ban' :
+    page === 'staff' ? 'Cán bộ kỹ thuật & cơ quan' :
     'Hồ sơ cá nhân';
 
   useEffect(() => {
@@ -158,7 +158,7 @@ export default function ManagerApp({ userId, onLogout }: Props) {
     { key: 'dashboard', label: 'Tổng quan', icon: <GridIcon /> },
     { key: 'tickets', label: 'Quản lý hồ sơ', icon: <TicketIcon /> },
     { key: 'dispatch', label: 'Điều phối & duyệt hồ sơ', icon: <DispatchIcon /> },
-    { key: 'staff', label: 'Cán bộ & phòng ban', icon: <StaffIcon /> },
+    { key: 'staff', label: 'Cán bộ kỹ thuật & cơ quan', icon: <StaffIcon /> },
     { key: 'profile', label: 'Hồ sơ cá nhân', icon: <UserIcon /> },
   ] as const;
 
@@ -172,7 +172,7 @@ export default function ManagerApp({ userId, onLogout }: Props) {
           <div className="flex items-center gap-2">
             <img src={cityfixLogo} alt="CityFix" className="h-12 w-24 object-contain object-left" />
             <span className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-semibold">
-              Quản lý
+              Quản lý điều phối
             </span>
           </div>
         </div>
@@ -208,7 +208,7 @@ export default function ManagerApp({ userId, onLogout }: Props) {
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-xs font-bold text-gray-900 truncate">{currentUser.fullName}</p>
-              <p className="text-[10px] font-semibold text-orange-600 uppercase tracking-wider">
+              <p className="text-[10px] font-semibold text-orange-600 ">
                 Quản lý điều phối
               </p>
             </div>

@@ -29,7 +29,7 @@ const NAV: { key: string; label: string; icon: () => React.ReactElement; hasSubm
   { key: 'dashboard',     label: 'Tổng quan',          icon: GridIcon     },
   { key: 'tickets',       label: 'Tra cứu hồ sơ',      icon: TicketIcon   },
   { key: 'analytics',     label: 'Thống kê & báo cáo', icon: ChartIcon    },
-  { key: 'users',         label: 'Người dùng',         icon: UsersIcon    },
+  { key: 'users',         label: 'Quản lý người dùng', icon: UsersIcon    },
   { key: 'settings',      label: 'Cài đặt hệ thống',   icon: GearIcon,    hasSubmenu: true },
   { key: 'steps',         label: 'Quy trình xử lý',    icon: ReviewIcon   },
   { key: 'ai-prompts',    label: 'Cấu hình AI Prompt', icon: SparklesIcon },
@@ -230,13 +230,13 @@ function MainApp() {
   }
 
   const adminTopTitle =
-    page === 'dashboard' ? 'Tổng quan hệ thống' :
-    page === 'tickets' ? 'Tra cứu hồ sơ sự cố' :
-    page === 'ticket-detail' ? 'Chi tiết hồ sơ sự cố' :
+    page === 'dashboard' ? 'Tổng quan' :
+    page === 'tickets' ? 'Tra cứu hồ sơ' :
+    page === 'ticket-detail' ? 'Chi tiết hồ sơ' :
     page === 'analytics' ? 'Thống kê & báo cáo' :
     page === 'users' ? 'Quản lý người dùng' :
-    page === 'steps' ? 'Quản lý quy trình xử lý' :
-    page === 'ai-prompts' ? 'Quản lý AI Prompt' :
+    page === 'steps' ? 'Quy trình xử lý' :
+    page === 'ai-prompts' ? 'Cấu hình AI Prompt' :
     'Cài đặt hệ thống';
 
   useEffect(() => {
@@ -333,7 +333,7 @@ function MainApp() {
             />
             {!collapsed && (
               <span className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-semibold">
-                Quản trị
+                Quản trị viên
               </span>
             )}
           </div>
@@ -425,7 +425,7 @@ function MainApp() {
             {!collapsed && (
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-gray-900 truncate">{userEmail || 'admin@cityfix.vn'}</p>
-                <p className="text-[10px] font-semibold text-orange-600 uppercase tracking-wider">Quản trị viên</p>
+                <p className="text-[10px] font-semibold text-orange-600 ">Quản trị viên</p>
               </div>
             )}
             {!collapsed && (

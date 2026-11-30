@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { User, getDept } from '../data';
 import PageHeader, { PAGE_CONTAINER, SECTION_TITLE } from '../components/PageHeader';
 import { getProfile, updateProfile, getDepartments, getDepartmentById, DepartmentItem, formatDepartmentLevel, UserProfile, ApiError } from '../services';
+import { formatProvinceName, formatWardName, formatStandardAddress } from '../constants/vnProvinces2025';
 
 interface Props {
   currentUser: User;
@@ -103,8 +104,25 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!editForm.fullName.trim()) {
-      setFeedback({ type: 'error', message: 'Họ và tên không được để trống.' });
+    if (!editForm.fullName.trim() || editForm.fullName.trim().length < 2) {
+      setFeedback({ type: 'error', message: 'Vui lòng nhập họ và tên hợp lệ (tối thiểu 2 ký tự).' });
+      return;
+    }
+    const cleanPhone = editForm.phoneNumber.replace(/\s/g, '').trim();
+    if (!cleanPhone || !/^0\d{9,10}$/.test(cleanPhone)) {
+      setFeedback({ type: 'error', message: 'Số điện thoại phải gồm 10–11 chữ số và bắt đầu bằng số 0.' });
+      return;
+    }
+    if (!editForm.province.trim()) {
+      setFeedback({ type: 'error', message: 'Tỉnh / Thành phố không được để trống.' });
+      return;
+    }
+    if (!editForm.ward.trim()) {
+      setFeedback({ type: 'error', message: 'Phường / Xã không được để trống.' });
+      return;
+    }
+    if (!editForm.address.trim()) {
+      setFeedback({ type: 'error', message: 'Địa chỉ liên hệ không được để trống.' });
       return;
     }
 
@@ -114,10 +132,10 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
     try {
       const updated = await updateProfile({
         fullName: editForm.fullName.trim(),
-        phoneNumber: editForm.phoneNumber.trim(),
-        address: editForm.address.trim(),
-        province: editForm.province.trim(),
-        ward: editForm.ward.trim(),
+        phoneNumber: cleanPhone,
+        address: formatStandardAddress(editForm.address.trim()),
+        province: formatProvinceName(editForm.province.trim()),
+        ward: formatWardName(editForm.ward.trim()),
       });
 
       setProfile((prev) => ({
@@ -174,9 +192,12 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
             </span>
           </div>
         }
-        title={displayFullName}
+        title="Hồ sơ cá nhân"
         badges={
           <>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-800 border border-slate-200">
+              {displayFullName}
+            </span>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
               {displayRoleLabel}
             </span>
@@ -242,7 +263,7 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
 
           <div className="p-5 space-y-4">
             <div>
-              <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+              <label className="block text-[11px] font-bold text-gray-500  mb-1">
                 Họ và tên *
               </label>
               <input
@@ -256,7 +277,7 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+              <label className="block text-[11px] font-bold text-gray-500  mb-1">
                 Số điện thoại
               </label>
               <input
@@ -270,7 +291,7 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+                <label className="block text-[11px] font-bold text-gray-500  mb-1">
                   Tỉnh / Thành phố
                 </label>
                 <input
@@ -282,7 +303,7 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+                <label className="block text-[11px] font-bold text-gray-500  mb-1">
                   Phường / Xã
                 </label>
                 <input
@@ -296,7 +317,7 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-gray-500 uppercase tracking-wider mb-1">
+              <label className="block text-[11px] font-bold text-gray-500  mb-1">
                 Địa chỉ
               </label>
               <input
@@ -344,7 +365,7 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
           <div className="divide-y divide-gray-100">
             {fields.map((f) => (
               <div key={f.label} className="flex items-start justify-between px-5 py-3 gap-4">
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.15em] flex-shrink-0 mt-0.5 w-36">
+                <p className="text-[11px] font-semibold text-slate-500  flex-shrink-0 mt-0.5 w-36">
                   {f.label}
                 </p>
                 <p className={`text-[13px] text-gray-800 text-right ${f.mono ? 'font-mono-cf' : ''}`}>

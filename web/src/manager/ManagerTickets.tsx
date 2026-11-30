@@ -141,10 +141,10 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
     downloadExcelReport(
       'CityFix_Danh_Sach_Ho_So_Don_Vi',
       'DANH SÁCH HỒ SƠ SỰ CỐ THUỘC ĐƠN VỊ',
-      `Quản lý: ${currentUser.fullName || 'Cán bộ Quản lý'} • Tổng số: ${filtered.length} hồ sơ`,
+      `Quản lý điều phối: ${currentUser.fullName || 'Quản lý điều phối'} • Tổng số: ${filtered.length} hồ sơ`,
       [
         {
-          heading: 'Danh sách Hồ sơ theo Bộ lọc hiện tại',
+          heading: 'Danh sách hồ sơ theo bộ lọc hiện tại',
           headers: [
             'Mã hồ sơ',
             'Danh mục',
@@ -172,7 +172,7 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
         },
       ]
     );
-    message.success(`Đã xuất ${filtered.length} hồ sơ ra Báo cáo Excel (.xls)!`);
+    message.success(`Đã xuất ${filtered.length} hồ sơ ra báo cáo Excel (.xls)!`);
   };
 
   const STATUS_OPTS: { value: string; label: string }[] = [
@@ -190,7 +190,7 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
     <div className={PAGE_CONTAINER}>
       {/* 1. Header Card & Tabs */}
       <PageHeader
-        title="Quản lý hồ sơ tiếp nhận"
+        title="Quản lý hồ sơ"
         badges={
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
             {filtered.length} hồ sơ
@@ -331,7 +331,7 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/80">
                 {['Mã hồ sơ', 'Danh mục', 'Người phản ánh', 'Địa chỉ', 'Tiến độ bước', 'Trạng thái', 'Ngày tạo', 'Thao tác'].map((h) => (
-                  <th key={h} className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">
+                  <th key={h} className="px-4 py-3 text-[11px] font-semibold text-slate-500  whitespace-nowrap">
                     {h}
                   </th>
                 ))}
@@ -459,7 +459,7 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
                           {t.isAnonymous && (
                             <span
                               className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold"
-                              title="Người dân bật ẩn danh (Chỉ Quản lý xem được thông tin)"
+                              title="Người dân bật ẩn danh (Chỉ Quản lý điều phối xem được thông tin)"
                             >
                               Ẩn danh
                             </span>

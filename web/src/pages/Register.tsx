@@ -185,13 +185,24 @@ export default function Register({
 
   function validateStep1() {
     const e: Record<string, string> = {};
-    if (!form.fullName.trim()) e.fullName = 'Bắt buộc nhập họ tên';
-    if (!form.email.includes('@')) e.email = 'Email không hợp lệ';
-    if (form.phone.replace(/\D/g, '').length < 10)
-      e.phone = 'Số điện thoại tối thiểu 10 số';
-    if (form.password.length < 6) e.password = 'Mật khẩu tối thiểu 6 ký tự';
-    if (form.password !== form.confirmPassword)
+    if (!form.fullName.trim() || form.fullName.trim().length < 2) {
+      e.fullName = 'Họ và tên phải có tối thiểu 2 ký tự';
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+      e.email = 'Địa chỉ email không đúng định dạng';
+    }
+    const cleanPhone = form.phone.replace(/\s/g, '');
+    if (!/^0\d{9,10}$/.test(cleanPhone)) {
+      e.phone = 'Số điện thoại phải gồm 10–11 chữ số và bắt đầu bằng số 0';
+    }
+    if (form.password.length < 6) {
+      e.password = 'Mật khẩu tối thiểu 6 ký tự';
+    } else if (form.password.length > 100) {
+      e.password = 'Mật khẩu không vượt quá 100 ký tự';
+    }
+    if (form.password !== form.confirmPassword) {
       e.confirmPassword = 'Mật khẩu không khớp';
+    }
     setErrors(e);
     return Object.keys(e).length === 0;
   }
@@ -476,9 +487,9 @@ export default function Register({
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-2 w-2 bg-green-500" />
           </span>
-          <span className="text-slate-700 font-bold uppercase tracking-wider text-[10px]">Cổng Quản Trị Đô Thị TP.HCM</span>
+          <span className="text-slate-700 font-bold  text-[10px]">Cổng quản trị đô thị TP.HCM</span>
           <span className="text-slate-300">|</span>
-          <span className="font-mono-cf text-[10px] text-slate-500">Đăng ký Tài khoản Hệ thống</span>
+          <span className="font-mono-cf text-[10px] text-slate-500">Đăng ký tài khoản hệ thống</span>
         </div>
       </div>
 
@@ -506,8 +517,8 @@ export default function Register({
         {/* Logo */}
         <div className="flex flex-col items-center mb-4 text-center">
           <img src={cityfixLogo} alt="CityFix" className="w-36 h-28 object-contain -mb-3 drop-shadow-2xs" />
-          <h2 className="text-[11px] font-bold text-slate-600 uppercase tracking-[0.2em] mt-1">
-            ĐĂNG KÝ TÀI KHOẢN CITYFIX
+          <h2 className="text-[11px] font-bold text-slate-600  mt-1">
+            Đăng ký tài khoản CityFix
           </h2>
         </div>
 
@@ -522,7 +533,7 @@ export default function Register({
                 {s}
               </div>
               <span
-                className={`text-[10px] font-bold uppercase tracking-wider truncate ${
+                className={`text-[10px] font-bold  truncate ${
                   step >= s ? 'text-slate-800' : 'text-slate-400'
                 }`}
               >
@@ -841,7 +852,7 @@ export default function Register({
                   </svg>
                 </div>
                 <h3 className="text-[16px] font-bold text-gray-900">
-                  Xác thực Số điện thoại
+                  Xác thực số điện thoại
                 </h3>
                 <p className="text-[12px] text-gray-500">
                   Mã OTP 6 chữ số được gửi qua SMS tới số điện thoại:
@@ -873,7 +884,7 @@ export default function Register({
               {otpSent && (
                 <>
                   <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em] block text-center">
+                    <label className="text-[12px] font-semibold text-slate-600  block text-center">
                       Nhập mã OTP SMS (6 chữ số)
                     </label>
                     <input
@@ -998,7 +1009,7 @@ export default function Register({
               {/* Thành phố lớn chọn nhanh */}
               {pickerMode === 'province' && !pickerSearch.trim() && (
                 <div className="mt-2.5">
-                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+                  <p className="text-[10px] font-bold text-slate-400  mb-1.5">
                     Đô thị trung ương phổ biến
                   </p>
                   <div className="flex flex-wrap gap-1.5">
@@ -1118,7 +1129,7 @@ function Field({
 }) {
   return (
     <div className="space-y-1.5">
-      <label className="text-[10px] font-bold text-gray-500 uppercase tracking-[0.15em]">
+      <label className="text-[12px] font-semibold text-slate-600 ">
         {label}
       </label>
       {children}

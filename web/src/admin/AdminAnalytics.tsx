@@ -264,7 +264,7 @@ export default function AdminAnalytics() {
 
   const maxAreaCount = Math.max(...filteredAreas.map((a) => a.count), 1);
 
-  // Thống kê theo Cơ quan Phụ trách (Department Breakdown) từ API
+  // Thống kê theo Cơ quan phụ trách (Department Breakdown) từ API
   const filteredDepts = useMemo(() => {
     const levelMap = new Map<string, 'CITY' | 'WARD'>();
     departments.forEach((d) => levelMap.set(d.departmentId, d.level));
@@ -330,7 +330,7 @@ export default function AdminAnalytics() {
     }
   }
 
-  // Xuất Báo cáo Excel (.xls) đồng bộ với Manager & Staff
+  // Xuất báo cáo Excel (.xls) đồng bộ với Manager & Staff
   function handleExportExcel() {
     downloadExcelReport(
       `CityFix_BaoCaoThongKe_${timeRange}`,
@@ -338,7 +338,7 @@ export default function AdminAnalytics() {
       `Tổng tiếp nhận: ${summary.total} • Đã giải quyết: ${summary.done} (${summary.rate}%) • Đang xử lý: ${summary.inProgress}`,
       [
         {
-          heading: '1. Tổng hợp Chỉ số Giải quyết Hồ sơ',
+          heading: '1. Tổng hợp chỉ số giải quyết hồ sơ',
           headers: ['Chỉ tiêu', 'Giá trị', 'Ghi chú'],
           rows: [
             ['Tổng số hồ sơ tiếp nhận', summary.total, RANGE_META[timeRange].label],
@@ -348,14 +348,14 @@ export default function AdminAnalytics() {
           ],
         },
         {
-          heading: '2. Kết quả Xử lý theo Cơ quan Phụ trách',
+          heading: '2. Kết quả xử lý theo cơ quan phụ trách',
           headers: [
-            'Mã Đơn vị',
-            'Tên Cơ quan Phụ trách',
+            'Mã đơn vị',
+            'Tên cơ quan phụ trách',
             'Cấp quản lý',
-            'Tổng Hồ sơ',
+            'Tổng hồ sơ',
             'Đang xử lý',
-            'Đã Hoàn thành',
+            'Đã hoàn thành',
             'Quá hạn SLA',
             'Thời gian TB (Giờ)',
             'Tỷ lệ (%)',
@@ -374,7 +374,7 @@ export default function AdminAnalytics() {
         },
       ],
     );
-    message.success('Đã xuất Báo cáo Thống kê (.xls) thành công!');
+    message.success('Đã xuất báo cáo thống kê (.xls) thành công!');
   }
 
   const hasActiveFilter =
@@ -390,7 +390,7 @@ export default function AdminAnalytics() {
           1. CLEAN COMMAND HEADER (ĐỒNG BỘ TOÀN HỆ THỐNG)
          ========================================================================= */}
       <PageHeader
-        title="Thống kê & báo cáo hệ thống"
+        title="Thống kê & báo cáo"
         badges={
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
             {RANGE_META[timeRange].label}
@@ -476,7 +476,7 @@ export default function AdminAnalytics() {
             onChange={(e) => setDeptFilter(e.target.value)}
             className="text-[12px] border border-gray-200 rounded-xl px-3 py-2 bg-gray-50 text-gray-700 outline-none focus:border-orange-500 focus:bg-white cursor-pointer"
           >
-            <option value="ALL">Tất cả Cơ quan ({departments.length})</option>
+            <option value="ALL">Tất cả cơ quan ({departments.length})</option>
             {departments.map((d) => (
               <option key={d.departmentId} value={d.departmentId}>
                 {d.name}
@@ -490,7 +490,7 @@ export default function AdminAnalytics() {
             onChange={(e) => setCatFilter(e.target.value)}
             className="text-[12px] border border-gray-200 rounded-xl px-3 py-2 bg-gray-50 text-gray-700 outline-none focus:border-orange-500 focus:bg-white cursor-pointer"
           >
-            <option value="ALL">Tất cả Danh mục ({categories.length})</option>
+            <option value="ALL">Tất cả danh mục ({categories.length})</option>
             {categories.map((c) => {
               const cid = c.id || c.categoryId || '';
               return (
@@ -822,7 +822,7 @@ export default function AdminAnalytics() {
                     <span className="font-display text-2xl font-black text-gray-900 leading-none">
                       {summary.rate}%
                     </span>
-                    <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider mt-1">
+                    <span className="text-[10px] font-bold text-emerald-600  mt-1">
                       Hoàn thành
                     </span>
                     <span className="text-[9px] text-gray-400 font-mono-cf mt-0.5">
@@ -961,7 +961,7 @@ export default function AdminAnalytics() {
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50/80">
                 {[
-                  'Cơ quan Phụ trách',
+                  'Cơ quan phụ trách',
                   'Cấp quản lý',
                   'Tổng tiếp nhận',
                   'Đang xử lý',
@@ -971,7 +971,7 @@ export default function AdminAnalytics() {
                 ].map((h) => (
                   <th
                     key={h}
-                    className="px-4 py-3 text-[10px] font-bold text-gray-500 uppercase tracking-[0.14em] whitespace-nowrap"
+                    className="px-4 py-3 text-[12px] font-semibold text-slate-600  whitespace-nowrap"
                   >
                     {h}
                   </th>

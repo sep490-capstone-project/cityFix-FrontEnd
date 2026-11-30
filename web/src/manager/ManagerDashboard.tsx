@@ -201,7 +201,7 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
       phoneNumber: u.phoneNumber,
       role: u.role,
       departmentId: u.departmentId,
-      departmentName: departmentName || 'Cơ quan Phụ trách',
+      departmentName: departmentName || 'Cơ quan phụ trách',
       address: u.address,
       ward: u.ward,
       province: u.province,
@@ -286,7 +286,7 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
         'Danh mục',
         'Nội dung phản ánh',
         'Địa chỉ',
-        'Cán bộ phụ trách',
+        'Cán bộ kỹ thuật',
         'Độ ưu tiên',
         'Trạng thái',
         'Ngày tiếp nhận',
@@ -306,36 +306,36 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
   };
 
   const handleExportExcel = () => {
-    const deptTitle = departmentName || 'Cơ quan Đô thị phụ trách';
+    const deptTitle = departmentName || 'Cơ quan đô thị phụ trách';
     downloadExcelReport(
       'CityFix_Tong_Quan_Don_Vi',
       `BÁO CÁO ĐIỀU HÀNH ĐƠN VỊ — ${deptTitle.toUpperCase()}`,
-      `${deptTitle} • Người xuất: ${currentUser.fullName || 'Quản lý đơn vị'}`,
+      `${deptTitle} • Người xuất: ${currentUser.fullName || 'Quản lý điều phối'}`,
       [
         {
-          heading: '1. Tổng hợp Chỉ số Xử lý của Đơn vị',
+          heading: '1. Tổng hợp chỉ số xử lý của đơn vị',
           headers: ['Chỉ tiêu', 'Số lượng', 'Tỷ lệ / Ghi chú'],
           rows: [
             ['Tổng hồ sơ tiếp nhận', tickets.length, '100% hồ sơ thuộc đơn vị'],
             ['Đã giải quyết / Hoàn thành', completedTickets.length, `${resolutionMetrics.overallRate}% tổng số hồ sơ`],
             ['Đang xử lý tại hiện trường', inProgressTickets.length, `${resolutionMetrics.inProgressPct}% tổng số hồ sơ`],
             ['Chờ điều phối / Phân công', unassignedTickets.length, `${resolutionMetrics.unassignedPct}% tổng số hồ sơ`],
-            ['Sự cố Khẩn cấp (SOS)', criticalTickets.length, 'Cần ưu tiên xử lý'],
+            ['Sự cố khẩn cấp (SOS)', criticalTickets.length, 'Cần ưu tiên xử lý'],
           ],
         },
         {
-          heading: '2. Danh sách Nhân sự & Khối lượng Công việc',
+          heading: '2. Danh sách nhân sự & khối lượng công việc',
           headers: ['Họ và tên', 'Vai trò', 'Số điện thoại / Email', 'Số việc đang thực hiện'],
           rows: enrichedStaffList.map((s) => [
-            s.fullName || 'Cán bộ',
+            s.fullName || 'Cán bộ kỹ thuật',
             s.displayRole,
             s.phoneNumber || s.email || '—',
             s.activeCount,
           ]),
         },
         {
-          heading: '3. Danh sách Hồ sơ của Đơn vị',
-          headers: ['Mã hồ sơ', 'Danh mục', 'Nội dung', 'Địa chỉ', 'Người phụ trách', 'Trạng thái', 'Ngày tạo'],
+          heading: '3. Danh sách hồ sơ của đơn vị',
+          headers: ['Mã hồ sơ', 'Danh mục', 'Nội dung', 'Địa chỉ', 'Cán bộ kỹ thuật', 'Trạng thái', 'Ngày tạo'],
           rows: tickets.map((t) => [
             t.id || t.ticketId || '',
             t.categoryName || 'Sự cố hạ tầng',
@@ -348,14 +348,14 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
         },
       ]
     );
-    message.success('Đã xuất Báo cáo Điều hành Đơn vị (.xls) thành công!');
+    message.success('Đã xuất báo cáo tổng quan (.xls) thành công!');
   };
 
   return (
     <div className={PAGE_CONTAINER}>
       {/* 1. HEADER WITH BRAND ORANGE ACCENT */}
       <PageHeader
-        title="Bảng điều hành đơn vị"
+        title="Tổng quan"
         badges={
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200 inline-flex items-center gap-1.5">
             <BuildingIcon className="w-3.5 h-3.5 text-orange-600" />
@@ -884,7 +884,7 @@ export default function ManagerDashboard({ currentUser, onOpenTicket, onViewAll 
 
             <div className="px-5 py-2.5 bg-gray-50/70 border-t border-gray-100 flex items-center justify-between text-[11px] text-gray-500">
               <span>
-                Cán bộ trực ca: <strong className="text-gray-800">{totalStaffCount} kỹ thuật viên</strong>
+                Nhân sự trực ca: <strong className="text-slate-800">{totalStaffCount} cán bộ kỹ thuật</strong>
               </span>
               <span className="text-emerald-600 font-semibold">Sẵn sàng nhận việc</span>
             </div>

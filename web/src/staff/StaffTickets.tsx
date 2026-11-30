@@ -119,7 +119,7 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
         'Mức độ',
         'Độ ưu tiên',
         'Trạng thái',
-        'Người xử lý',
+        'Cán bộ kỹ thuật',
         'Ngày tạo',
       ],
       filtered.map((t) => [
@@ -129,7 +129,7 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
         sevInfo(t.severity || 'LOW').label,
         priorityInfo(t.priority || t.subCategories?.[0]?.priority).label,
         statusInfo(t.status as any).label,
-        t.assigneeName || currentUser.fullName || 'Cán bộ đơn vị',
+        t.assigneeName || currentUser.fullName || 'Cán bộ kỹ thuật',
         t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : '—',
       ])
     );
@@ -143,7 +143,7 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
       `Cán bộ kỹ thuật: ${currentUser.fullName} • Số lượng: ${filtered.length} hồ sơ`,
       [
         {
-          heading: 'Danh sách Hồ sơ theo Bộ lọc hiện tại',
+          heading: 'Danh sách hồ sơ theo bộ lọc hiện tại',
           headers: [
             'Mã hồ sơ',
             'Danh mục',
@@ -151,7 +151,7 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
             'Mức độ',
             'Độ ưu tiên',
             'Trạng thái',
-            'Người xử lý',
+            'Cán bộ kỹ thuật',
             'Ngày tạo',
           ],
           rows: filtered.map((t) => [
@@ -161,13 +161,13 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
             sevInfo(t.severity || 'LOW').label,
             priorityInfo(t.priority || t.subCategories?.[0]?.priority).label,
             statusInfo(t.status as any).label,
-            t.assigneeName || currentUser.fullName || 'Cán bộ đơn vị',
+            t.assigneeName || currentUser.fullName || 'Cán bộ kỹ thuật',
             t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : '—',
           ]),
         },
       ]
     );
-    message.success(`Đã xuất ${filtered.length} hồ sơ ra Báo cáo Excel (.xls)!`);
+    message.success(`Đã xuất ${filtered.length} hồ sơ ra báo cáo Excel (.xls)!`);
   };
 
   const STATUS_OPTS = [
@@ -184,7 +184,7 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
     <div className={PAGE_CONTAINER}>
       {/* 1. Header khu vực nội dung chính */}
       <PageHeader
-        title="Hồ sơ tiếp nhận & xử lý hiện trường"
+        title="Hồ sơ tiếp nhận"
         badges={
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
             Hiển thị: {filtered.length}/{tickets.length} hồ sơ
@@ -327,28 +327,28 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
           <table className="w-full text-left border-collapse min-w-[880px]">
             <thead>
               <tr className="border-b border-slate-200 bg-slate-50/90">
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 ">
                   Mã hồ sơ
                 </th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 ">
                   Danh mục
                 </th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 ">
                   Địa chỉ
                 </th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 ">
                   Độ ưu tiên
                 </th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 ">
                   Trạng thái
                 </th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
-                  Người xử lý
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 ">
+                  Cán bộ kỹ thuật
                 </th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 ">
                   Ngày tạo
                 </th>
-                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500 uppercase tracking-wider text-right">
+                <th className="px-4 py-3 text-[11px] font-semibold text-slate-500  text-right">
                   Thao tác
                 </th>
               </tr>
@@ -444,7 +444,7 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
                       {t.assigneeName ? (
                         <span className="font-semibold text-gray-800">{t.assigneeName}</span>
                       ) : (
-                        <span className="text-gray-400 italic">Cán bộ đơn vị</span>
+                        <span className="text-gray-400 italic">Cán bộ kỹ thuật</span>
                       )}
                     </td>
 

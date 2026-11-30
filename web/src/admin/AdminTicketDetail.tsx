@@ -24,13 +24,13 @@ interface Props {
 const ACTION_LABEL: Record<string, string> = {
   CREATED:            'Người dân gửi phản ánh sự cố',
   AI_REVIEWED:        'Hệ thống tiếp nhận & phân loại tự động',
-  MANUAL_APPROVED:    'Quản trị / Điều phối viên xác nhận hồ sơ',
-  ROUTED:             'Định tuyến tự động về Cơ quan phụ trách',
-  ASSIGNED:           'Giao việc cho Cán bộ hiện trường',
-  REASSIGNED:         'Điều chuyển Cán bộ xử lý',
-  REROUTED:           'Chuyển tuyến sang Đơn vị khác',
-  WORK_STARTED:       'Cán bộ bắt đầu xử lý tại hiện trường',
-  EVIDENCE_SUBMITTED: 'Cán bộ tải lên ảnh minh chứng hoàn thành',
+  MANUAL_APPROVED:    'Quản trị viên / Quản lý điều phối xác nhận hồ sơ',
+  ROUTED:             'Định tuyến tự động về cơ quan phụ trách',
+  ASSIGNED:           'Giao việc cho Cán bộ kỹ thuật',
+  REASSIGNED:         'Điều chuyển Cán bộ kỹ thuật',
+  REROUTED:           'Chuyển tuyến sang đơn vị khác',
+  WORK_STARTED:       'Cán bộ kỹ thuật bắt đầu xử lý tại hiện trường',
+  EVIDENCE_SUBMITTED: 'Cán bộ kỹ thuật tải lên ảnh minh chứng hoàn thành',
   CLOSED:             'Xác nhận hoàn tất & đóng hồ sơ sự cố',
 };
 
@@ -232,7 +232,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
     {
       key: 'IN_PROGRESS',
       title: '3. Đang xử lý',
-      desc: ticket.assigneeName || 'Cán bộ hiện trường',
+      desc: ticket.assigneeName || 'Cán bộ kỹ thuật',
       time: ticket.deadline ? `Hạn: ${ticket.deadline}` : undefined,
     },
     {
@@ -260,9 +260,12 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
       {/* ── Tiêu đề trang: Quay lại + Mã hồ sơ + Trạng thái ── */}
       <PageHeader
         leading={<PageBackButton onClick={onBack} label="Quay lại" />}
-        title={<span title={ticket.ticketId}>Hồ sơ #{String(ticket.ticketId || '').slice(0, 8)}</span>}
+        title="Chi tiết hồ sơ"
         badges={
           <>
+            <span title={ticket.ticketId} className="font-mono-cf px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+              #{String(ticket.ticketId || '').slice(0, 8)}
+            </span>
             <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${st.cls}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
               {st.label}
@@ -488,7 +491,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
 
             <div className="p-5 space-y-4">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1.5">
+                <p className="text-[11px] font-bold  text-gray-400 mb-1.5">
                   Nội dung phản ánh từ người dân
                 </p>
                 <p className="text-gray-900 text-sm leading-relaxed font-medium bg-gray-50 rounded-xl p-3.5 border border-gray-100">
@@ -499,8 +502,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
               {/* Ảnh minh chứng khắc phục nếu đã có */}
               {ticket.evidenceUrls && ticket.evidenceUrls.length > 0 && (
                 <div className="pt-2 border-t border-gray-100">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 mb-2">
-                    Hình ảnh Minh chứng Kết quả Xử lý ({ticket.evidenceUrls.length} ảnh)
+                  <p className="text-[11px] font-bold  text-emerald-700 mb-2">
+                    Hình ảnh minh chứng kết quả xử lý ({ticket.evidenceUrls.length} ảnh)
                   </p>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     {ticket.evidenceUrls.map((url, idx) => (
@@ -596,7 +599,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                           </div>
 
                           <div className="text-[10px] text-gray-500 truncate mt-1">
-                            {s.assigneeName ? `Cán bộ: ${s.assigneeName}` : 'Chưa phân công'}
+                            {s.assigneeName ? `Cán bộ kỹ thuật: ${s.assigneeName}` : 'Chưa phân công'}
                           </div>
                         </div>
 
@@ -641,7 +644,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-gray-500 pt-1">
                         <div>
-                          Cán bộ:{' '}
+                          Cán bộ kỹ thuật:{' '}
                           <strong className="text-gray-800">{s.assigneeName || 'Chưa phân công'}</strong>
                         </div>
                         {s.deadline && (
@@ -781,7 +784,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                 <InfoRow label="Danh mục con" value={ticket.subCategoryName} />
               )}
               <InfoRow
-                label="Cán bộ hiện trường"
+                label="Cán bộ kỹ thuật"
                 value={ticket.assigneeName ?? ticket.assigneeId ?? 'Chưa phân công'}
               />
               <InfoRow label="Cảnh báo an toàn" value={dg.label} />

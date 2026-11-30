@@ -221,18 +221,18 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
       `Cán bộ kỹ thuật: ${currentUser.fullName} • Đơn vị: ${deptName} • Tỷ lệ hoàn tất: ${completionRate}%`,
       [
         {
-          heading: '1. Tổng hợp Chỉ số Thực hiện Cá nhân / Đơn vị',
+          heading: '1. Tổng hợp chỉ số thực hiện cá nhân / đơn vị',
           headers: ['Chỉ tiêu', 'Số lượng', 'Ghi chú'],
           rows: [
             ['Tổng hồ sơ được phân công', totalCount, 'Toàn bộ hồ sơ tiếp nhận'],
             ['Đang xử lý tại hiện trường', inProgressTickets.length, 'Đang thực hiện các bước kỹ thuật'],
-            ['Chờ Quản lý nghiệm thu (RESOLVED)', resolvedPendingTickets.length, 'Đã tải minh chứng hoàn tất bước'],
+            ['Chờ Quản lý điều phối nghiệm thu (RESOLVED)', resolvedPendingTickets.length, 'Đã tải minh chứng hoàn tất bước'],
             ['Đã hoàn thành chính thức (COMPLETED)', completedTickets.length, `Đạt tỷ lệ ${completionRate}%`],
-            ['Hồ sơ Khẩn cấp (CRITICAL / SOS)', criticalTickets.length, 'Ưu tiên xử lý hàng đầu'],
+            ['Sự cố khẩn cấp (SOS)', criticalTickets.length, 'Ưu tiên xử lý hàng đầu'],
           ],
         },
         {
-          heading: '2. Các Bước Công Việc Đang Giao Cần Xử Lý',
+          heading: '2. Các bước công việc đang giao cần xử lý',
           headers: ['Mã hồ sơ', 'Tên bước công việc', 'Địa chỉ hiện trường', 'Trạng thái bước'],
           rows: activeSteps.map(({ ticket, step }, idx) => [
             ticket.id || ticket.ticketId || '',
@@ -242,7 +242,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
           ]),
         },
         {
-          heading: '3. Danh sách Hồ sơ Tiếp nhận & Xử lý',
+          heading: '3. Danh sách hồ sơ tiếp nhận & xử lý',
           headers: ['Mã hồ sơ', 'Danh mục', 'Nội dung', 'Địa chỉ', 'Độ ưu tiên', 'Trạng thái', 'Ngày tạo'],
           rows: tickets.map((t) => [
             t.id || t.ticketId || '',
@@ -256,7 +256,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
         },
       ]
     );
-    message.success('Đã xuất Báo cáo Công việc Cán bộ (.xls) thành công!');
+    message.success('Đã xuất báo cáo công việc (.xls) thành công!');
   };
 
   return (
@@ -265,7 +265,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
           1. CLEAN COMMAND HEADER (ĐỒNG BỘ VỚI ADMIN & MANAGER DASHBOARD)
          ========================================================================= */}
       <PageHeader
-        title="Bảng điều hành công việc hiện trường"
+        title="Tổng quan"
         badges={
           <>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 inline-flex items-center gap-1.5">
@@ -280,7 +280,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
         }
         subtitle={
           <>
-            Cán bộ phụ trách: <strong className="text-slate-800">{currentUser.fullName}</strong> • Tiếp nhận bước xử lý, khắc phục sự cố hiện trường và tải ảnh minh chứng nghiệm thu
+            Cán bộ kỹ thuật: <strong className="text-slate-800">{currentUser.fullName}</strong> • Tiếp nhận bước xử lý, khắc phục sự cố hiện trường và tải ảnh minh chứng nghiệm thu
           </>
         }
         actions={
@@ -397,7 +397,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
               val: completedTickets.length,
               sub:
                 resolvedPendingTickets.length > 0
-                  ? `+${resolvedPendingTickets.length} hồ sơ chờ Quản lý duyệt`
+                  ? `+${resolvedPendingTickets.length} hồ sơ chờ Quản lý điều phối duyệt`
                   : 'Đã đóng & nghiệm thu chính thức',
               icon: <CheckCircleIcon className="w-4 h-4" />,
               iconBox: 'bg-emerald-50 text-emerald-600',
@@ -471,7 +471,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
                 style={{ width: `${completionRate}%` }}
               />
               <div
-                title={`Chờ Quản lý duyệt: ${resolvedPendingTickets.length}`}
+                title={`Chờ Quản lý điều phối duyệt: ${resolvedPendingTickets.length}`}
                 className="h-full bg-amber-400 transition-all duration-500"
                 style={{ width: `${resolvedPct}%` }}
               />
@@ -690,7 +690,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
                     >
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-[10px] font-bold text-gray-500">
+                          <span className="font-mono text-[12px] font-semibold text-slate-600">
                             #{(ticket.id || ticket.ticketId || '').slice(0, 8)}
                           </span>
                           <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${sInfo.cls}`}>
@@ -754,7 +754,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
                     >
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono text-[10px] font-bold text-gray-500">
+                          <span className="font-mono text-[12px] font-semibold text-slate-600">
                             #{(t.id || t.ticketId || '').slice(0, 8)}
                           </span>
                           <span className="text-[11px] font-bold text-gray-900 truncate group-hover:text-emerald-700">
@@ -778,7 +778,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
 
             {/* Thanh Quy trình 3 bước SOP gọn gàng ở chân thẻ */}
             <div className="px-5 py-3 bg-gray-50/80 border-t border-gray-100">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
+              <p className="text-[11px] font-semibold text-slate-500  mb-1.5">
                 Quy trình tác nghiệp 3 bước chuẩn SOP
               </p>
               <div className="grid grid-cols-3 gap-2 text-[11px]">
