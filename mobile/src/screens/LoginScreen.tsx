@@ -267,6 +267,11 @@ export default function LoginScreen({ navigate, onLogin }: Props) {
       triggerErrorShake();
       return;
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setError('Địa chỉ email không đúng định dạng.');
+      triggerErrorShake();
+      return;
+    }
     if (!password) {
       setError('Vui lòng nhập mật khẩu đăng nhập.');
       triggerErrorShake();

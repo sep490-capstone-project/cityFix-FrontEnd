@@ -436,7 +436,13 @@ export async function updateStepDeadline(
   deadline: string | { deadline: string },
   altStepId?: string
 ): Promise<TicketStep> {
+  if (!stepId || !stepId.trim()) {
+    throw new ApiError('Thiếu mã bước xử lý (stepId).');
+  }
   let deadlineStr = typeof deadline === 'string' ? deadline : deadline.deadline;
+  if (!deadlineStr || !deadlineStr.trim()) {
+    throw new ApiError('Vui lòng chọn thời hạn hoàn thành (deadline).');
+  }
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(deadlineStr.trim())) {
     deadlineStr = `${deadlineStr.trim()}:00`;
   }
@@ -471,11 +477,17 @@ export async function updateStepDependencies(
   stepId: string,
   payload: UpdateStepDependenciesPayload
 ): Promise<TicketStep> {
+  if (!stepId || !stepId.trim()) {
+    throw new ApiError('Thiếu mã bước xử lý (stepId).');
+  }
+  const cleanDeps = Array.isArray(payload?.dependsOnStepIds)
+    ? payload.dependsOnStepIds.filter((id) => id && id.trim() && id.trim() !== stepId.trim())
+    : [];
   return managerRequest<TicketStep>(
     `/api/v1/manager/tickets/steps/${encodeURIComponent(stepId)}/dependencies`,
     {
       method: 'PUT',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ dependsOnStepIds: cleanDeps }),
     }
   );
 }
@@ -488,6 +500,12 @@ export async function rejectManagerTicket(
   ticketId: string,
   payload: RejectTicketPayload
 ): Promise<ManagerTicketItem> {
+  if (!ticketId || !ticketId.trim()) {
+    throw new ApiError('Thiếu mã hồ sơ (ticketId).');
+  }
+  if (!payload?.reason || !payload.reason.trim()) {
+    throw new ApiError('Vui lòng nhập lý do từ chối tiếp nhận hồ sơ.');
+  }
   try {
     return await managerRequest<ManagerTicketItem>(
       `/api/v1/manager/tickets/${encodeURIComponent(ticketId)}/reject`,
@@ -566,6 +584,12 @@ export async function updateTicketStepDeadlines(
   ticketId: string,
   payload: UpdateStepDeadlinesPayload
 ): Promise<TicketStep[]> {
+  if (!ticketId || !ticketId.trim()) {
+    throw new ApiError('Thiếu mã hồ sơ (ticketId).');
+  }
+  if (!payload?.stepDeadlines || !Array.isArray(payload.stepDeadlines) || payload.stepDeadlines.length === 0) {
+    throw new ApiError('Danh sách thời hạn các bước không được để trống.');
+  }
   return managerRequest<TicketStep[]>(
     `/api/v1/manager/tickets/${encodeURIComponent(ticketId)}/steps/deadlines`,
     {
@@ -720,11 +744,18 @@ export async function addDepartmentUsers(
   departmentId: string,
   userIds: string[]
 ): Promise<any> {
+  if (!departmentId || !departmentId.trim()) {
+    throw new ApiError('Thiếu mã phòng ban (departmentId).');
+  }
+  const cleanUserIds = Array.isArray(userIds) ? userIds.map((u) => (u || '').trim()).filter(Boolean) : [];
+  if (cleanUserIds.length === 0) {
+    throw new ApiError('Vui lòng chọn ít nhất 1 nhân sự để gán vào phòng ban.');
+  }
   return managerRequest<any>(
     `/api/v1/departments/${encodeURIComponent(departmentId)}/users`,
     {
       method: 'POST',
-      body: JSON.stringify({ userIds }),
+      body: JSON.stringify({ userIds: cleanUserIds }),
     }
   );
 }

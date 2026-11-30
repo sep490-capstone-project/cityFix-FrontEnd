@@ -475,9 +475,6 @@ export default function VerifyPhoneScreen({
     const clean = val.replace(/\D/g, '').slice(0, 6);
     setOtp(clean);
     if (error) setError('');
-    if (clean.length === 6) {
-      handleVerifyOtp(clean);
-    }
   };
 
   const handleResendOtp = () => {

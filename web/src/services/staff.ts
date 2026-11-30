@@ -181,11 +181,17 @@ export async function assignStaffTicket(
   ticketId: string,
   payload: AssignStaffTicketPayload
 ): Promise<StaffTicketItem> {
+  if (!ticketId || !ticketId.trim()) {
+    throw new ApiError('Thiếu mã hồ sơ (ticketId).');
+  }
+  if (!payload?.assigneeId || !payload.assigneeId.trim()) {
+    throw new ApiError('Vui lòng chọn cán bộ xử lý (assigneeId).');
+  }
   return staffRequest<StaffTicketItem>(
     `/api/v1/staff/tickets/${encodeURIComponent(ticketId)}/assign`,
     {
       method: 'PUT',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({ assigneeId: payload.assigneeId.trim() }),
     }
   );
 }
@@ -198,11 +204,21 @@ export async function assignStaffTicket(
 export async function createStaffRequest(
   payload: CreateStaffRequestPayload
 ): Promise<StaffRequestResponse> {
+  if (!payload?.title || !payload.title.trim()) {
+    throw new ApiError('Vui lòng nhập tiêu đề yêu cầu.');
+  }
+  if (!payload?.content || !payload.content.trim()) {
+    throw new ApiError('Vui lòng nhập nội dung chi tiết yêu cầu.');
+  }
   return staffRequest<StaffRequestResponse>(
     '/api/v1/staff/requests',
     {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        title: payload.title.trim(),
+        content: payload.content.trim(),
+      }),
     }
   );
 }
@@ -221,6 +237,12 @@ export async function updateStaffTicketStatus(
   note?: string,
   stepId?: string
 ): Promise<StaffTicketItem> {
+  if (!ticketId || !ticketId.trim()) {
+    throw new ApiError('Thiếu mã hồ sơ (ticketId).');
+  }
+  if (!targetStatus || !targetStatus.trim()) {
+    throw new ApiError('Thiếu trạng thái đích cần cập nhật (targetStatus).');
+  }
   const bodyPayload: Record<string, any> = {
     note: note || '',
   };

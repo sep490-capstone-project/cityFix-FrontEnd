@@ -162,7 +162,7 @@ export async function refreshAccessToken(customRefreshToken?: string | null): Pr
     return activeRefreshPromise;
   }
 
-  const refreshTok = customRefreshToken || getRefreshToken();
+  const refreshTok = (customRefreshToken || getRefreshToken() || '').trim();
   if (!refreshTok) {
     return null;
   }
@@ -371,6 +371,9 @@ export async function register(payload: RegisterPayload): Promise<void> {
 export async function verifyPhoneFirebase(
   firebaseIdToken: string
 ): Promise<LoginData> {
+  if (!firebaseIdToken || !firebaseIdToken.trim()) {
+    throw new ApiError('Thiếu mã xác thực Firebase ID Token.');
+  }
   const res = await request<LoginData>('/api/v1/auth/verify-phone-firebase', {
     method: 'POST',
     body: JSON.stringify({
@@ -396,6 +399,12 @@ export async function resetPassword(
   firebaseIdToken: string,
   newPassword: string
 ): Promise<void> {
+  if (!firebaseIdToken || !firebaseIdToken.trim()) {
+    throw new ApiError('Thiếu mã xác thực Firebase ID Token.');
+  }
+  if (!newPassword || newPassword.length < 6) {
+    throw new ApiError('Mật khẩu mới phải có tối thiểu 6 ký tự.');
+  }
   await request<void>('/api/v1/auth/reset-password', {
     method: 'POST',
     body: JSON.stringify({

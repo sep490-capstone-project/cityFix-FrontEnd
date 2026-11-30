@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   Pressable,
   FlatList,
   Keyboard,
+  KeyboardAvoidingView,
   ScrollView,
   StyleSheet,
   StatusBar,
@@ -19,15 +20,22 @@ import {
 } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Ionicons, Feather } from '@expo/vector-icons';
+import { WebView } from 'react-native-webview';
 import { AuthUser } from '../LoginScreen';
 import {
   getMyReportedTickets,
   ReportedTicket,
   mapBackendStatus,
   updateProfile,
+  updateMyPhoneNumber,
   getProfile,
   ApiError,
 } from '../../api';
+import {
+  FIREBASE_CONFIG,
+  formatPhoneNumberE164,
+  formatPhoneDisplay,
+} from '../../constants/firebaseConfig';
 import {
   VN_PROVINCES_2025,
   Province2025,
@@ -38,6 +46,158 @@ import {
   formatProvinceName,
   formatStandardAddress,
 } from '../../constants/vnProvinces2025';
+
+const WebViewComponent = WebView as any;
+
+function buildChangePhoneFirebaseHtml(phoneE164: string): string {
+  const configJson = JSON.stringify(FIREBASE_CONFIG);
+  return `<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Xác thực SĐT mới Firebase</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 96px;
+      padding: 6px;
+    }
+    #recaptcha-wrapper {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 80px;
+      width: 100%;
+    }
+    .status-text {
+      font-size: 11px;
+      color: #64748b;
+      text-align: center;
+      margin-top: 4px;
+    }
+  </style>
+</head>
+<body>
+  <div id="recaptcha-wrapper">
+    <div id="recaptcha-container"></div>
+  </div>
+  <div id="status" class="status-text">Đang khởi tạo bảo mật reCAPTCHA...</div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getAuth, RecaptchaVerifier, signInWithPhoneNumber } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+    const postToRN = (data) => {
+      if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+        window.ReactNativeWebView.postMessage(JSON.stringify(data));
+      }
+    };
+
+    const statusEl = document.getElementById('status');
+    const targetPhone = ${JSON.stringify(phoneE164)};
+
+    try {
+      const firebaseConfig = ${configJson};
+      const app = initializeApp(firebaseConfig);
+      const auth = getAuth(app);
+      auth.languageCode = 'vi';
+
+      window.recaptchaVerifier = new RecaptchaVerifier(auth, 'recaptcha-container', {
+        size: 'normal',
+        callback: async (token) => {
+          statusEl.innerText = 'Đã xác minh bảo mật! Đang gửi mã OTP...';
+          postToRN({ type: 'RECAPTCHA_SOLVED', token });
+          await window.triggerSendOtp(targetPhone);
+        },
+        'expired-callback': () => {
+          statusEl.innerText = 'Mã bảo mật đã hết hạn. Vui lòng tích lại.';
+          postToRN({ type: 'RECAPTCHA_EXPIRED' });
+        }
+      });
+
+      window.recaptchaVerifier.render().then(() => {
+        statusEl.innerText = 'Tích vào ô xác minh bên trên để nhận mã OTP qua SMS';
+        postToRN({ type: 'RECAPTCHA_READY' });
+      }).catch((err) => {
+        statusEl.innerText = 'Lỗi tải reCAPTCHA: ' + (err.message || err);
+        postToRN({ type: 'ERROR', message: err.message || 'Không thể tải reCAPTCHA', code: err.code });
+      });
+
+      window.triggerSendOtp = async (phoneToUse) => {
+        try {
+          postToRN({ type: 'SENDING_OTP' });
+          const confirmationResult = await signInWithPhoneNumber(auth, phoneToUse || targetPhone, window.recaptchaVerifier);
+          window.confirmationResult = confirmationResult;
+          statusEl.innerText = 'Mã OTP đã gửi đến ' + (phoneToUse || targetPhone);
+          postToRN({ type: 'OTP_SENT' });
+        } catch (err) {
+          statusEl.innerText = 'Lỗi gửi SMS: ' + (err.message || err.code || '');
+          postToRN({
+            type: 'ERROR',
+            message: err.message || 'Không thể gửi tin nhắn OTP',
+            code: err.code || 'unknown'
+          });
+        }
+      };
+
+      window.confirmOtpCode = async (otpCode) => {
+        try {
+          if (!window.confirmationResult) {
+            postToRN({
+              type: 'VERIFY_ERROR',
+              message: 'Phiên xác thực chưa sẵn sàng. Vui lòng gửi lại mã OTP.'
+            });
+            return;
+          }
+          const result = await window.confirmationResult.confirm(String(otpCode).trim());
+          const idToken = await result.user.getIdToken(true);
+          postToRN({ type: 'FIREBASE_VERIFIED', idToken });
+        } catch (err) {
+          postToRN({
+            type: 'VERIFY_ERROR',
+            message: err.message || 'Mã OTP không chính xác hoặc đã hết hạn',
+            code: err.code || 'invalid-code'
+          });
+        }
+      };
+    } catch (initErr) {
+      postToRN({
+        type: 'ERROR',
+        message: initErr.message || 'Không thể khởi tạo Firebase Auth'
+      });
+    }
+  </script>
+</body>
+</html>`;
+}
+
+function mapPhoneFirebaseError(code?: string, rawMessage?: string): string {
+  if (!code && !rawMessage) return 'Đã xảy ra lỗi khi xác thực số điện thoại.';
+  const c = (code || '').toLowerCase();
+  if (c.includes('invalid-phone-number')) {
+    return 'Số điện thoại không đúng định dạng hợp lệ (+84...).';
+  }
+  if (c.includes('too-many-requests') || c.includes('quota-exceeded')) {
+    return 'Số điện thoại này đã yêu cầu mã OTP quá nhiều lần. Vui lòng thử lại sau ít phút.';
+  }
+  if (c.includes('invalid-verification-code')) {
+    return 'Mã OTP bạn nhập không chính xác. Vui lòng kiểm tra lại tin nhắn SMS.';
+  }
+  if (c.includes('code-expired') || c.includes('session-expired')) {
+    return 'Mã OTP đã hết hạn. Vui lòng bấm gửi lại mã mới.';
+  }
+  if (c.includes('captcha-check-failed')) {
+    return 'Xác minh bảo mật reCAPTCHA không thành công. Vui lòng thử lại.';
+  }
+  return rawMessage || 'Xác thực không thành công. Vui lòng thử lại.';
+}
 
 interface Props {
   navigate: (screen: string, params?: any) => void;
@@ -74,6 +234,267 @@ export default function ProfileScreen({
   const [pushStatusAlert, setPushStatusAlert] = useState<boolean>(true);
   const [pushSosAlert, setPushSosAlert] = useState<boolean>(true);
   const [settingModal, setSettingModal] = useState<'push' | 'terms' | null>(null);
+
+  // States cho Modal cập nhật số điện thoại qua OTP Firebase (PUT /api/v1/profile/phone)
+  const [phoneModalVisible, setPhoneModalVisible] = useState(false);
+  const [newPhoneInput, setNewPhoneInput] = useState('');
+  const [phoneStep, setPhoneStep] = useState<'input' | 'recaptcha' | 'otp'>('input');
+  const [phoneOtp, setPhoneOtp] = useState('');
+  const [sendingPhoneOtp, setSendingPhoneOtp] = useState(false);
+  const [verifyingPhoneOtp, setVerifyingPhoneOtp] = useState(false);
+  const [phoneError, setPhoneError] = useState('');
+  const [phoneCountdown, setPhoneCountdown] = useState(0);
+  const [phoneWebViewKey, setPhoneWebViewKey] = useState(1);
+  const [phoneOtpFocused, setPhoneOtpFocused] = useState(false);
+  const [keyboardHeight, setKeyboardHeight] = useState<number>(0);
+
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvt, (e) => {
+      setKeyboardHeight(e.endCoordinates?.height || 0);
+    });
+    const hideSub = Keyboard.addListener(hideEvt, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const phoneOtpInputRef = useRef<any>(null);
+  const phoneWebViewRef = useRef<any>(null);
+  const phoneWebConfirmationRef = useRef<any>(null);
+
+  const cleanNewPhone = newPhoneInput.replace(/[\s-]/g, '');
+  const isNewPhoneValid =
+    /^0\d{9,10}$/.test(cleanNewPhone) &&
+    cleanNewPhone !== (authUser?.phone || '').replace(/[\s-]/g, '');
+  const newPhoneE164 = formatPhoneNumberE164(cleanNewPhone);
+  const newPhonePretty = formatPhoneDisplay(cleanNewPhone);
+
+  useEffect(() => {
+    if (phoneCountdown <= 0) return;
+    const t = setInterval(() => {
+      setPhoneCountdown((c) => (c > 0 ? c - 1 : 0));
+    }, 1000);
+    return () => clearInterval(t);
+  }, [phoneCountdown]);
+
+  // Khởi tạo Firebase reCAPTCHA trên nền tảng Web khi người dùng đã bấm xác nhận số điện thoại mới (phoneStep === 'recaptcha')
+  useEffect(() => {
+    if (
+      Platform.OS !== 'web' ||
+      !phoneModalVisible ||
+      !isNewPhoneValid ||
+      phoneStep !== 'recaptcha'
+    ) {
+      return;
+    }
+    let mounted = true;
+
+    const initWebPhoneAuth = async () => {
+      try {
+        const firebaseApp = await import('firebase/app');
+        const firebaseAuth = await import('firebase/auth');
+        const app =
+          firebaseApp.getApps().length > 0
+            ? firebaseApp.getApp()
+            : firebaseApp.initializeApp(FIREBASE_CONFIG);
+        const auth = firebaseAuth.getAuth(app);
+        auth.languageCode = 'vi';
+
+        setTimeout(() => {
+          if (!mounted) return;
+          const container = document.getElementById('profile-phone-web-recaptcha');
+          if (!container) return;
+          container.innerHTML = '';
+
+          const verifier = new firebaseAuth.RecaptchaVerifier(
+            auth,
+            'profile-phone-web-recaptcha',
+            {
+              size: 'normal',
+              callback: async () => {
+                if (!mounted) return;
+                setPhoneError('');
+                setSendingPhoneOtp(true);
+                try {
+                  const confirmRes = await firebaseAuth.signInWithPhoneNumber(
+                    auth,
+                    newPhoneE164,
+                    verifier
+                  );
+                  phoneWebConfirmationRef.current = confirmRes;
+                  setSendingPhoneOtp(false);
+                  setPhoneStep('otp');
+                  setPhoneCountdown(60);
+                  setTimeout(() => phoneOtpInputRef.current?.focus(), 200);
+                } catch (err: any) {
+                  setSendingPhoneOtp(false);
+                  setPhoneError(mapPhoneFirebaseError(err?.code, err?.message));
+                }
+              },
+            }
+          );
+          verifier.render();
+        }, 300);
+      } catch (e: any) {
+        if (mounted) {
+          setPhoneError(e?.message || 'Không thể khởi tạo Firebase.');
+        }
+      }
+    };
+
+    initWebPhoneAuth();
+    return () => {
+      mounted = false;
+    };
+  }, [phoneModalVisible, isNewPhoneValid, newPhoneE164, phoneStep, phoneWebViewKey]);
+
+  const openChangePhoneModal = (prefillPhone?: string) => {
+    Keyboard.dismiss();
+    setNewPhoneInput(prefillPhone || '');
+    setPhoneStep('input');
+    setPhoneOtp('');
+    setPhoneError('');
+    setSendingPhoneOtp(false);
+    setVerifyingPhoneOtp(false);
+    setPhoneCountdown(0);
+    setPhoneWebViewKey((k) => k + 1);
+    setPhoneModalVisible(true);
+  };
+
+  const handleFinalizePhoneUpdate = async (firebaseIdToken: string) => {
+    if (!authUser) return;
+    setVerifyingPhoneOtp(true);
+    setPhoneError('');
+    try {
+      const updatedProfile = await updateMyPhoneNumber(firebaseIdToken, cleanNewPhone);
+      const updatedPhone = updatedProfile?.phoneNumber || cleanNewPhone;
+      const updatedUser: AuthUser = {
+        ...authUser,
+        fullName: updatedProfile?.fullName || authUser.fullName,
+        phone: updatedPhone,
+        address: updatedProfile?.address ?? authUser.address,
+        province: updatedProfile?.province ?? authUser.province,
+        ward: updatedProfile?.ward ?? authUser.ward,
+      };
+      onUpdateUser(updatedUser);
+      setEditPhone(updatedPhone);
+      setPhoneModalVisible(false);
+      setSaveSuccess(true);
+      setTimeout(() => setSaveSuccess(false), 3000);
+      Alert.alert(
+        'Cập nhật thành công',
+        `Số điện thoại của bạn đã được cập nhật thành ${formatPhoneDisplay(updatedPhone)}.`
+      );
+    } catch (err: any) {
+      setPhoneError(
+        err instanceof ApiError
+          ? err.message
+          : err?.message || 'Không thể cập nhật số điện thoại mới. Vui lòng thử lại.'
+      );
+    } finally {
+      setVerifyingPhoneOtp(false);
+    }
+  };
+
+  const handlePhoneWebViewMessage = (event: any) => {
+    try {
+      const data = JSON.parse(event.nativeEvent.data);
+      switch (data.type) {
+        case 'RECAPTCHA_READY':
+          setSendingPhoneOtp(false);
+          break;
+        case 'RECAPTCHA_SOLVED':
+        case 'SENDING_OTP':
+          setPhoneError('');
+          setSendingPhoneOtp(true);
+          break;
+        case 'OTP_SENT':
+          setSendingPhoneOtp(false);
+          setPhoneError('');
+          setPhoneStep('otp');
+          setPhoneCountdown(60);
+          setTimeout(() => phoneOtpInputRef.current?.focus(), 250);
+          break;
+        case 'FIREBASE_VERIFIED':
+          if (data.idToken) {
+            handleFinalizePhoneUpdate(data.idToken);
+          }
+          break;
+        case 'VERIFY_ERROR':
+          setVerifyingPhoneOtp(false);
+          setPhoneError(mapPhoneFirebaseError(data.code, data.message));
+          break;
+        case 'ERROR':
+          setSendingPhoneOtp(false);
+          setVerifyingPhoneOtp(false);
+          setPhoneError(mapPhoneFirebaseError(data.code, data.message));
+          break;
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleVerifyPhoneOtp = async (overrideOtp?: string) => {
+    Keyboard.dismiss();
+    const targetOtp = overrideOtp !== undefined ? overrideOtp : phoneOtp;
+    const cleanOtp = targetOtp.replace(/\D/g, '').trim();
+    if (cleanOtp.length < 6) {
+      setPhoneError('Vui lòng nhập đủ 6 chữ số mã OTP.');
+      return;
+    }
+
+    setVerifyingPhoneOtp(true);
+    setPhoneError('');
+
+    if (Platform.OS === 'web') {
+      try {
+        if (!phoneWebConfirmationRef.current) {
+          setPhoneError('Phiên xác thực chưa sẵn sàng. Vui lòng gửi lại mã OTP.');
+          setPhoneStep('input');
+          setVerifyingPhoneOtp(false);
+          return;
+        }
+        const result = await phoneWebConfirmationRef.current.confirm(cleanOtp);
+        const idToken = await result.user.getIdToken(true);
+        await handleFinalizePhoneUpdate(idToken);
+      } catch (err: any) {
+        setVerifyingPhoneOtp(false);
+        setPhoneError(mapPhoneFirebaseError(err?.code, err?.message));
+      }
+      return;
+    }
+
+    phoneWebViewRef.current?.injectJavaScript(
+      `window.confirmOtpCode && window.confirmOtpCode(${JSON.stringify(cleanOtp)}); true;`
+    );
+  };
+
+  const handleConfirmNewPhone = () => {
+    Keyboard.dismiss();
+    if (!/^0\d{9,10}$/.test(cleanNewPhone)) {
+      setPhoneError('Vui lòng nhập số điện thoại hợp lệ (10 đến 11 chữ số, bắt đầu bằng số 0).');
+      return;
+    }
+    if (cleanNewPhone === (authUser?.phone || '').replace(/[\s-]/g, '')) {
+      setPhoneError('Số điện thoại mới trùng với số hiện tại của bạn. Vui lòng nhập số khác.');
+      return;
+    }
+    setPhoneError('');
+    setPhoneWebViewKey((k) => k + 1);
+    setPhoneStep('recaptcha');
+  };
+
+  const handlePhoneOtpChange = (val: string) => {
+    const clean = val.replace(/\D/g, '').slice(0, 6);
+    setPhoneOtp(clean);
+    if (phoneError) setPhoneError('');
+  };
 
   useEffect(() => {
     (async () => {
@@ -239,12 +660,24 @@ export default function ProfileScreen({
     if (!authUser || saving) return;
 
     const trimmedFullName = editFullName.trim();
-    if (!trimmedFullName) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập họ và tên.');
+    if (!trimmedFullName || trimmedFullName.length < 2) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng nhập họ và tên hợp lệ (tối thiểu 2 ký tự).');
       return;
-  
+    }
+    if (!editProvince.trim()) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng chọn Tỉnh / Thành phố.');
+      return;
+    }
+    if (!editWard.trim()) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng chọn Phường / Xã.');
+      return;
+    }
+    if (!editAddress.trim()) {
+      Alert.alert('Thiếu thông tin', 'Vui lòng nhập địa chỉ cư trú (số nhà, tên đường).');
+      return;
     }
 
+    const currentCleanPhone = (authUser.phone || '').replace(/[\s-]/g, '');
     const cleanPhone = (editPhone || authUser.phone || '').replace(/[\s-]/g, '');
     const phoneRegex = /^\d{10,11}$/;
     if (!phoneRegex.test(cleanPhone)) {
@@ -255,6 +688,7 @@ export default function ProfileScreen({
       return;
     }
 
+    const phoneChanged = cleanPhone !== currentCleanPhone;
 
     setSaving(true);
     try {
@@ -264,7 +698,7 @@ export default function ProfileScreen({
 
       const updatedProfile = await updateProfile({
         fullName: trimmedFullName,
-        phoneNumber: cleanPhone,
+        phoneNumber: currentCleanPhone || cleanPhone,
         address: finalAddress,
         province: finalProvince,
         ward: finalWard,
@@ -273,7 +707,7 @@ export default function ProfileScreen({
       const updatedUser: AuthUser = {
         ...authUser,
         fullName: updatedProfile.fullName || trimmedFullName,
-        phone: updatedProfile.phoneNumber || cleanPhone,
+        phone: updatedProfile.phoneNumber || currentCleanPhone,
         address: updatedProfile.address ?? finalAddress,
         province: updatedProfile.province ?? finalProvince,
         ward: updatedProfile.ward ?? finalWard,
@@ -283,6 +717,11 @@ export default function ProfileScreen({
       setEditMode(false);
       setSaveSuccess(true);
       setTimeout(() => setSaveSuccess(false), 3000);
+
+      // Nếu người dùng đổi sang số điện thoại mới, mở ngay Modal xác thực OTP Firebase để gọi PUT /api/v1/profile/phone
+      if (phoneChanged) {
+        openChangePhoneModal(cleanPhone);
+      }
     } catch (err: any) {
       const msg =
         err instanceof ApiError
@@ -301,9 +740,15 @@ export default function ProfileScreen({
       <StatusBar barStyle="dark-content" />
       <View style={styles.topAccentBar} />
 
-      <ScrollView
-        style={styles.scrollArea}
-        showsVerticalScrollIndicator={false}
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      >
+        <ScrollView
+          style={styles.scrollArea}
+          contentContainerStyle={{ paddingBottom: keyboardHeight > 0 ? keyboardHeight + 24 : 16 }}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -434,22 +879,34 @@ export default function ProfileScreen({
                 )}
               </View>
 
-              {/* Phone (Editable) */}
+              {/* Phone (Editable via Firebase OTP -> PUT /api/v1/profile/phone) */}
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>SĐT</Text>
-                {editMode ? (
-                  <TextInput
-                    style={styles.infoInput}
-                    value={editPhone}
-                    onChangeText={setEditPhone}
-                    keyboardType="phone-pad"
-                    placeholder="0912345678"
-                  />
-                ) : (
-                  <Text style={styles.infoValue}>
+                <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+                  <Text style={[styles.infoValue, { flex: 0 }]}>
                     {authUser?.phone || '—'}
                   </Text>
-                )}
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() => openChangePhoneModal('')}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 4,
+                      backgroundColor: '#fff7ed',
+                      borderWidth: 1,
+                      borderColor: '#fdba74',
+                      paddingHorizontal: 8,
+                      paddingVertical: 4,
+                      borderRadius: 7,
+                    }}
+                  >
+                    <Ionicons name="shield-checkmark-outline" size={12} color="#ea580c" />
+                    <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#ea580c' }}>
+                      Đổi SĐT
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
 
               {/* Province */}
@@ -602,7 +1059,8 @@ export default function ProfileScreen({
             <Text style={styles.logoutBtnText}>ĐĂNG XUẤT</Text>
           </TouchableOpacity>
         </View>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
       {/* Bottom Navigation */}
       <View style={styles.bottomTabBar}>
@@ -1096,6 +1554,421 @@ export default function ProfileScreen({
             </TouchableOpacity>
           </View>
         </View>
+      </Modal>
+
+      {/* MODAL 3: CẬP NHẬT SỐ ĐIỆN THOẠI QUA XÁC THỰC OTP FIREBASE (PUT /api/v1/profile/phone) */}
+      <Modal
+        visible={phoneModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => {
+          Keyboard.dismiss();
+          if (!verifyingPhoneOtp) setPhoneModalVisible(false);
+        }}
+      >
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.pickerBackdrop}
+        >
+          <Pressable
+            style={{ flex: 1 }}
+            onPress={() => {
+              Keyboard.dismiss();
+              if (!verifyingPhoneOtp) setPhoneModalVisible(false);
+            }}
+          />
+          <View
+            style={[
+              styles.pickerSheet,
+              {
+                maxHeight: '92%',
+                minHeight: 'auto',
+                marginBottom: Platform.OS === 'android' && keyboardHeight > 0 ? keyboardHeight : 0,
+              },
+            ]}
+          >
+            <View style={styles.modalHandle} />
+
+            <View style={styles.pickerHeader}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={styles.pickerTitle}>Cập nhật số điện thoại mới</Text>
+                <Text style={styles.pickerSubtitle}>
+                  {phoneStep === 'input'
+                    ? 'Bước 1/3 · Nhập số điện thoại mới cần thay đổi'
+                    : phoneStep === 'recaptcha'
+                    ? `Bước 2/3 · Xác minh bảo mật để gửi OTP tới ${newPhonePretty}`
+                    : `Bước 3/3 · Nhập mã OTP 6 số gửi tới ${newPhonePretty}`}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.pickerCloseBtn}
+                disabled={verifyingPhoneOtp}
+                onPress={() => setPhoneModalVisible(false)}
+              >
+                <Ionicons name="close" size={20} color="#475569" />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={{ paddingBottom: 16, gap: 12 }}
+            >
+              {/* Số điện thoại hiện tại */}
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  backgroundColor: '#f8fafc',
+                  borderWidth: 1,
+                  borderColor: '#e2e8f0',
+                  borderRadius: 12,
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                }}
+              >
+                <Text style={{ fontSize: 12, color: '#64748b', fontWeight: '600' }}>
+                  Số điện thoại hiện tại:
+                </Text>
+                <Text style={{ fontSize: 13, color: '#0f172a', fontWeight: '800' }}>
+                  {authUser?.phone ? formatPhoneDisplay(authUser.phone) : 'Chưa cập nhật'}
+                </Text>
+              </View>
+
+              {/* BƯỚC 1: NHẬP SỐ ĐIỆN THOẠI MỚI & BẤM XÁC NHẬN */}
+              {phoneStep === 'input' ? (
+                <View style={{ gap: 10 }}>
+                  <Text
+                    style={{
+                      fontSize: 11,
+                      fontWeight: '800',
+                      color: '#475569',
+                      letterSpacing: 0.6,
+                    }}
+                  >
+                    SỐ ĐIỆN THOẠI MỚI *
+                  </Text>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      backgroundColor: '#ffffff',
+                      borderWidth: 1.5,
+                      borderColor: isNewPhoneValid ? '#16a34a' : '#fdba74',
+                      borderRadius: 12,
+                      paddingHorizontal: 12,
+                      height: 46,
+                      gap: 8,
+                    }}
+                  >
+                    <Ionicons name="call-outline" size={18} color="#ea580c" />
+                    <TextInput
+                      style={{
+                        flex: 1,
+                        fontSize: 14,
+                        fontWeight: '700',
+                        color: '#0f172a',
+                        paddingVertical: 0,
+                      }}
+                      placeholder="VD: 0912345678"
+                      placeholderTextColor="#94a3b8"
+                      keyboardType="phone-pad"
+                      value={newPhoneInput}
+                      maxLength={11}
+                      onChangeText={(v) => {
+                        const digits = v.replace(/\D/g, '');
+                        setNewPhoneInput(digits);
+                        if (phoneError) setPhoneError('');
+                      }}
+                    />
+                    {isNewPhoneValid ? (
+                      <Ionicons name="checkmark-circle" size={18} color="#16a34a" />
+                    ) : null}
+                  </View>
+
+                  {cleanNewPhone.length >= 10 &&
+                  cleanNewPhone === (authUser?.phone || '').replace(/[\s-]/g, '') ? (
+                    <Text style={{ fontSize: 11.5, color: '#dc2626', fontWeight: '600' }}>
+                      Số điện thoại mới trùng với số hiện tại của bạn. Vui lòng nhập số khác.
+                    </Text>
+                  ) : (
+                    <Text style={{ fontSize: 11.5, color: '#64748b', lineHeight: 16 }}>
+                      Nhập số điện thoại mới rồi bấm nút "Xác nhận số điện thoại" bên dưới để tiếp tục.
+                    </Text>
+                  )}
+
+                  <TouchableOpacity
+                    style={[
+                      styles.modalPrimaryDoneBtn,
+                      !isNewPhoneValid && { opacity: 0.55 },
+                    ]}
+                    disabled={!isNewPhoneValid}
+                    onPress={handleConfirmNewPhone}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={styles.modalPrimaryDoneText}>
+                      Xác nhận số điện thoại
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
+
+              {/* BƯỚC 2: KHUNG RECAPTCHA FIREBASE (Hiển thị sau khi người dùng đã bấm Xác nhận SĐT, ẩn ở bước 3 để giữ kết nối) */}
+              {phoneStep === 'recaptcha' || phoneStep === 'otp' ? (
+                <View
+                  style={
+                    phoneStep === 'otp'
+                      ? { height: 1, width: 1, opacity: 0, overflow: 'hidden' }
+                      : {
+                          backgroundColor: '#fff7ed',
+                          borderWidth: 1,
+                          borderColor: '#fed7aa',
+                          borderRadius: 14,
+                          padding: 10,
+                          gap: 8,
+                        }
+                  }
+                >
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                      <Ionicons name="shield-checkmark-outline" size={16} color="#ea580c" />
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#9a3412', flex: 1 }}>
+                        Tích xác minh để gửi OTP đến {newPhonePretty}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setPhoneError('');
+                        setPhoneStep('input');
+                      }}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#ea580c' }}>
+                        Sửa SĐT
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {Platform.OS === 'web' ? (
+                    <View style={{ minHeight: 86, alignItems: 'center', justifyContent: 'center' }}>
+                      <View nativeID="profile-phone-web-recaptcha" />
+                    </View>
+                  ) : (
+                    <View
+                      style={{
+                        height: 145,
+                        borderRadius: 10,
+                        overflow: 'hidden',
+                        backgroundColor: '#ffffff',
+                      }}
+                    >
+                      <WebViewComponent
+                        key={`phone-wv-${phoneWebViewKey}-${newPhoneE164}`}
+                        ref={phoneWebViewRef}
+                        originWhitelist={['*']}
+                        source={{
+                          html: buildChangePhoneFirebaseHtml(newPhoneE164),
+                          baseUrl: `https://${FIREBASE_CONFIG.authDomain}`,
+                        }}
+                        onMessage={handlePhoneWebViewMessage}
+                        javaScriptEnabled
+                        domStorageEnabled
+                        thirdPartyCookiesEnabled
+                        sharedCookiesEnabled
+                        scrollEnabled={false}
+                        style={{ flex: 1, backgroundColor: 'transparent' }}
+                      />
+                    </View>
+                  )}
+
+                  {sendingPhoneOtp ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 4 }}>
+                      <ActivityIndicator size="small" color="#ea580c" />
+                      <Text style={{ fontSize: 12, color: '#ea580c', fontWeight: '600' }}>
+                        Đang gửi mã OTP qua SMS đến {newPhonePretty}...
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {/* Bước 2: Nhập mã OTP 6 chữ số */}
+              {phoneStep === 'otp' ? (
+                <View style={{ gap: 12 }}>
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      backgroundColor: '#f0fdf4',
+                      borderWidth: 1,
+                      borderColor: '#bbf7d0',
+                      borderRadius: 10,
+                      paddingHorizontal: 12,
+                      paddingVertical: 8,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1 }}>
+                      <Ionicons name="checkmark-circle" size={16} color="#16a34a" />
+                      <Text style={{ fontSize: 12, color: '#166534', fontWeight: '600', flex: 1 }}>
+                        Đã gửi OTP tới {newPhonePretty}
+                      </Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => {
+                        setPhoneOtp('');
+                        setPhoneError('');
+                        setPhoneStep('input');
+                        setPhoneWebViewKey((k) => k + 1);
+                      }}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#ea580c' }}>
+                        Đổi số khác
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <TouchableOpacity
+                    activeOpacity={1}
+                    onPress={() => phoneOtpInputRef.current?.focus()}
+                    style={{
+                      flexDirection: 'row',
+                      justifyContent: 'space-between',
+                      gap: 6,
+                      position: 'relative',
+                    }}
+                  >
+                    {[0, 1, 2, 3, 4, 5].map((idx) => {
+                      const char = phoneOtp[idx] || '';
+                      const isCurrent =
+                        phoneOtpFocused &&
+                        (phoneOtp.length === idx || (phoneOtp.length === 6 && idx === 5));
+                      const isFilled = Boolean(char);
+                      return (
+                        <View
+                          key={idx}
+                          style={{
+                            flex: 1,
+                            height: 48,
+                            borderRadius: 10,
+                            borderWidth: isCurrent || isFilled ? 1.5 : 1,
+                            borderColor: phoneError
+                              ? '#dc2626'
+                              : isCurrent
+                              ? '#ea580c'
+                              : isFilled
+                              ? '#fdba74'
+                              : '#cbd5e1',
+                            backgroundColor: isFilled ? '#fff7ed' : '#f8fafc',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 18,
+                              fontWeight: '800',
+                              color: '#0f172a',
+                            }}
+                          >
+                            {char}
+                          </Text>
+                        </View>
+                      );
+                    })}
+
+                    <TextInput
+                      ref={phoneOtpInputRef}
+                      style={{
+                        position: 'absolute',
+                        width: '100%',
+                        height: '100%',
+                        opacity: 0,
+                      }}
+                      value={phoneOtp}
+                      onChangeText={handlePhoneOtpChange}
+                      onFocus={() => setPhoneOtpFocused(true)}
+                      onBlur={() => setPhoneOtpFocused(false)}
+                      keyboardType="number-pad"
+                      maxLength={6}
+                      textContentType="oneTimeCode"
+                      autoComplete="sms-otp"
+                    />
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.modalPrimaryDoneBtn,
+                      (phoneOtp.length < 6 || verifyingPhoneOtp) && { opacity: 0.55 },
+                    ]}
+                    disabled={phoneOtp.length < 6 || verifyingPhoneOtp}
+                    onPress={() => handleVerifyPhoneOtp()}
+                  >
+                    {verifyingPhoneOtp ? (
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <ActivityIndicator size="small" color="#ffffff" />
+                        <Text style={styles.modalPrimaryDoneText}>
+                          Đang xác thực & cập nhật SĐT...
+                        </Text>
+                      </View>
+                    ) : (
+                      <Text style={styles.modalPrimaryDoneText}>
+                        Xác nhận OTP & Cập nhật SĐT
+                      </Text>
+                    )}
+                  </TouchableOpacity>
+
+                  <View style={{ alignItems: 'center', marginTop: 2 }}>
+                    {phoneCountdown > 0 ? (
+                      <Text style={{ fontSize: 12, color: '#64748b' }}>
+                        Gửi lại mã OTP sau{' '}
+                        <Text style={{ fontWeight: '700', color: '#ea580c' }}>
+                          {phoneCountdown}s
+                        </Text>
+                      </Text>
+                    ) : (
+                      <TouchableOpacity
+                        onPress={() => {
+                          setPhoneOtp('');
+                          setPhoneError('');
+                          setPhoneStep('recaptcha');
+                          setPhoneWebViewKey((k) => k + 1);
+                        }}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                      >
+                        <Ionicons name="refresh-outline" size={15} color="#ea580c" />
+                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#ea580c' }}>
+                          Gửi lại mã OTP qua SMS
+                        </Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              ) : null}
+
+              {/* Thông báo lỗi nếu có */}
+              {phoneError ? (
+                <View
+                  style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    gap: 8,
+                    backgroundColor: '#fef2f2',
+                    borderWidth: 1,
+                    borderColor: '#fecaca',
+                    borderRadius: 10,
+                    padding: 10,
+                  }}
+                >
+                  <Ionicons name="alert-circle" size={18} color="#dc2626" />
+                  <Text style={{ fontSize: 12, color: '#b91c1c', fontWeight: '600', flex: 1 }}>
+                    {phoneError}
+                  </Text>
+                </View>
+              ) : null}
+            </ScrollView>
+          </View>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
