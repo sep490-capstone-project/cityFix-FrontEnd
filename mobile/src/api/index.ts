@@ -2565,12 +2565,16 @@ export function checkStepReadiness(
 
   const pendingDependencies: Array<{ id: string; name: string; status: string }> = [];
 
-  for (const depId of depIds) {
+  for (let dIdx = 0; dIdx < depIds.length; dIdx++) {
+    const depId = depIds[dIdx];
     const parent = allSteps.find(
       (s) =>
-        (s.id && s.id === depId) ||
-        (s.stepId && s.stepId === depId) ||
-        (s.ticketStepId && s.ticketStepId === depId)
+        (s?.id && s.id === depId) ||
+        (s?.stepId && s.stepId === depId) ||
+        (s?.ticketStepId && s.ticketStepId === depId) ||
+        (s?.templateStepId && s.templateStepId === depId) ||
+        (s?.step?.id && s.step.id === depId) ||
+        (s?.step?.stepId && s.step.stepId === depId)
     );
 
     const isFinished = parent
@@ -2578,13 +2582,17 @@ export function checkStepReadiness(
       : false;
 
     if (!isFinished) {
+      const parentIdx = parent ? allSteps.indexOf(parent) : -1;
       pendingDependencies.push({
         id: depId,
         name:
           parent?.stepName ||
           parent?.name ||
           parent?.title ||
-          `Bước [${String(depId).slice(0, 6)}]`,
+          parent?.notes ||
+          (parentIdx >= 0
+            ? `Bước ${parentIdx + 1}`
+            : `Bước [${String(depId).slice(0, 6)}]`),
         status: parent?.status || 'PENDING',
       });
     }
