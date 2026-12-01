@@ -73,43 +73,80 @@ export interface UpdateProfilePayload {
 }
 
 /* =========================================================
-   TOKEN STORAGE HELPERS
+   TOKEN STORAGE HELPERS (PER-TAB SESSION ISOLATION)
+   Dùng sessionStorage để mỗi tab trình duyệt chạy độc lập hoàn toàn
+   (có thể mở song song Admin, Manager, Staff mà không ghi đè token của nhau)
    ========================================================= */
 
 const ACCESS_TOKEN_KEY = 'cityfix_access_token';
 const REFRESH_TOKEN_KEY = 'cityfix_refresh_token';
+export const SESSION_EXPIRED_EVENT = 'cityfix:session-expired';
+
+function clearLegacyLocalStorageTokens(): void {
+  try {
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
+    localStorage.removeItem('accessToken');
+    localStorage.removeItem('refreshToken');
+    localStorage.removeItem('token');
+  } catch {
+    // Ignore storage access errors
+  }
+}
 
 export function getAccessToken(): string | null {
-  return (
-    localStorage.getItem(ACCESS_TOKEN_KEY) ||
-    localStorage.getItem('accessToken') ||
-    localStorage.getItem('token')
-  );
+  try {
+    return (
+      sessionStorage.getItem(ACCESS_TOKEN_KEY) ||
+      sessionStorage.getItem('accessToken') ||
+      sessionStorage.getItem('token')
+    );
+  } catch {
+    return null;
+  }
 }
 
 export function setAccessToken(token: string): void {
-  localStorage.setItem(ACCESS_TOKEN_KEY, token);
-  localStorage.setItem('accessToken', token);
+  try {
+    sessionStorage.setItem(ACCESS_TOKEN_KEY, token);
+    sessionStorage.setItem('accessToken', token);
+    clearLegacyLocalStorageTokens();
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export function getRefreshToken(): string | null {
-  return (
-    localStorage.getItem(REFRESH_TOKEN_KEY) ||
-    localStorage.getItem('refreshToken')
-  );
+  try {
+    return (
+      sessionStorage.getItem(REFRESH_TOKEN_KEY) ||
+      sessionStorage.getItem('refreshToken')
+    );
+  } catch {
+    return null;
+  }
 }
 
 export function setRefreshToken(token: string): void {
-  localStorage.setItem(REFRESH_TOKEN_KEY, token);
-  localStorage.setItem('refreshToken', token);
+  try {
+    sessionStorage.setItem(REFRESH_TOKEN_KEY, token);
+    sessionStorage.setItem('refreshToken', token);
+  } catch {
+    // Ignore storage quota errors
+  }
 }
 
 export function clearTokens(): void {
-  localStorage.removeItem(ACCESS_TOKEN_KEY);
-  localStorage.removeItem(REFRESH_TOKEN_KEY);
-  localStorage.removeItem('accessToken');
-  localStorage.removeItem('refreshToken');
-  localStorage.removeItem('token');
+  try {
+    sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+    sessionStorage.removeItem(REFRESH_TOKEN_KEY);
+    sessionStorage.removeItem('accessToken');
+    sessionStorage.removeItem('refreshToken');
+    sessionStorage.removeItem('token');
+  } catch {
+    // Ignore
+  }
+  clearLegacyLocalStorageTokens();
 }
 
 export function decodeJwt(token: string): Record<string, any> | null {
@@ -140,7 +177,8 @@ export function isTokenExpired(token?: string | null): boolean {
   if (!decoded) return false;
   if (typeof decoded.exp === 'number') {
     const nowSec = Date.now() / 1000;
-    return decoded.exp + 30 <= nowSec;
+    // Chủ động coi là hết hạn trước 30 giây để refresh kịp thời trước khi dính 401
+    return decoded.exp - 30 <= nowSec;
   }
   return false;
 }
@@ -151,13 +189,81 @@ export function isTokenExpired(token?: string | null): boolean {
    ========================================================= */
 
 const rawFetch = window.fetch.bind(window);
+const DEFAULT_FETCH_TIMEOUT_MS = 25000;
 let activeRefreshPromise: Promise<LoginData | null> | null = null;
+let lastSessionExpiredAt = 0;
+
+function notifySessionExpired(): void {
+  const now = Date.now();
+  if (now - lastSessionExpiredAt < 1500) return;
+  lastSessionExpiredAt = now;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
+  }
+}
+
+async function fetchWithTimeout(
+  input: RequestInfo | URL,
+  init?: RequestInit,
+  timeoutMs: number = DEFAULT_FETCH_TIMEOUT_MS
+): Promise<Response> {
+  // Bỏ qua timeout mặc định nếu caller đã tự truyền AbortSignal hoặc đang upload FormData
+  if (init?.signal || init?.body instanceof FormData || timeoutMs <= 0) {
+    return rawFetch(input, init);
+  }
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await rawFetch(input, {
+      ...(init || {}),
+      signal: controller.signal,
+    });
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function getAuthTokenFromInit(init?: RequestInit): string | null {
+  if (!init?.headers) return null;
+  let authHeader = '';
+  if (init.headers instanceof Headers) {
+    authHeader = init.headers.get('Authorization') || '';
+  } else if (Array.isArray(init.headers)) {
+    const entry = init.headers.find(([k]) => k.toLowerCase() === 'authorization');
+    authHeader = entry ? entry[1] : '';
+  } else {
+    const record = init.headers as Record<string, string>;
+    authHeader = record.Authorization || record.authorization || '';
+  }
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : null;
+}
+
+function cloneInitWithBearerToken(init: RequestInit | undefined, token: string): RequestInit {
+  const nextInit: RequestInit = { ...(init || {}) };
+  const nextHeaders = new Headers(init?.headers || {});
+  nextHeaders.set('Authorization', `Bearer ${token}`);
+  nextInit.headers = nextHeaders;
+  return nextInit;
+}
+
+async function runWithRefreshLock<T>(lockKey: string, task: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== 'undefined' ? (navigator as any).locks : null;
+  if (locks && typeof locks.request === 'function') {
+    return locks.request(lockKey, task);
+  }
+  return task();
+}
 
 /**
  * Làm mới Access Token bằng Refresh Token
  * POST /api/v1/auth/refresh
  */
-export async function refreshAccessToken(customRefreshToken?: string | null): Promise<LoginData | null> {
+export async function refreshAccessToken(
+  customRefreshToken?: string | null,
+  staleAccessToken?: string | null
+): Promise<LoginData | null> {
   if (activeRefreshPromise) {
     return activeRefreshPromise;
   }
@@ -167,21 +273,51 @@ export async function refreshAccessToken(customRefreshToken?: string | null): Pr
     return null;
   }
 
-  activeRefreshPromise = (async () => {
+  const lockKey = `cityfix_refresh_${refreshTok.slice(-16)}`;
+
+  activeRefreshPromise = runWithRefreshLock(lockKey, async () => {
     try {
-      const response = await rawFetch(`${BASE_URL}/api/v1/auth/refresh`, {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
+      // Nếu một lệnh khác (hoặc tab nhân bản) đã kịp cập nhật accessToken mới còn hạn, tái sử dụng ngay
+      const latestAccess = getAccessToken();
+      if (
+        latestAccess &&
+        staleAccessToken &&
+        latestAccess !== staleAccessToken &&
+        !isTokenExpired(latestAccess)
+      ) {
+        return {
+          accessToken: latestAccess,
+          refreshToken: getRefreshToken() || undefined,
+        };
+      }
+
+      const latestRefresh = (customRefreshToken || getRefreshToken() || '').trim();
+      if (!latestRefresh) {
+        return null;
+      }
+
+      const response = await fetchWithTimeout(
+        `${BASE_URL}/api/v1/auth/refresh`,
+        {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            refreshToken: latestRefresh,
+          }),
         },
-        body: JSON.stringify({
-          refreshToken: refreshTok,
-        }),
-      });
+        20000
+      );
 
       const payload = (await response.json().catch(() => null)) as ApiResponse<LoginData> | null;
       if (!response.ok || !payload?.success || !payload.data?.accessToken) {
+        // Refresh token không còn hợp lệ (hết hạn / đã bị thu hồi) -> dọn sạch phiên của tab này và báo về Login
+        if (response.status === 400 || response.status === 401 || response.status === 403) {
+          clearTokens();
+          notifySessionExpired();
+        }
         return null;
       }
 
@@ -196,16 +332,17 @@ export async function refreshAccessToken(customRefreshToken?: string | null): Pr
     } finally {
       activeRefreshPromise = null;
     }
-  })();
+  });
 
   return activeRefreshPromise;
 }
 
-// Bọc window.fetch để tự động refresh token và retry cho toàn bộ các service trên Web khi gặp 401
+// Bọc window.fetch để tự động refresh token, áp dụng timeout và retry an toàn cho toàn bộ service trên Web
 if (typeof window !== 'undefined' && !(window as any).__cityfixFetchWrapped) {
   (window as any).__cityfixFetchWrapped = true;
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const urlStr = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+    const isApiRequest = Boolean(BASE_URL && urlStr.startsWith(BASE_URL));
     const isAuthEndpoint =
       urlStr.includes('/api/v1/auth/login') ||
       urlStr.includes('/api/v1/auth/register') ||
@@ -213,39 +350,48 @@ if (typeof window !== 'undefined' && !(window as any).__cityfixFetchWrapped) {
       urlStr.includes('/api/v1/auth/verify-phone-firebase') ||
       urlStr.includes('/api/v1/auth/reset-password');
 
-    // Nếu token hiện tại đã hết hạn và có refreshToken, chủ động refresh trước khi gửi request
-    if (urlStr.startsWith(BASE_URL) && !isAuthEndpoint) {
+    let effectiveInit = init;
+    let sentToken = getAuthTokenFromInit(init) || getAccessToken();
+
+    // 1. Nếu token hiện tại sắp/đã hết hạn và còn refreshToken, chủ động refresh trước khi gửi request
+    if (isApiRequest && !isAuthEndpoint) {
       const currentToken = getAccessToken();
       if (currentToken && isTokenExpired(currentToken) && getRefreshToken()) {
-        const refreshed = await refreshAccessToken();
-        if (refreshed?.accessToken && init?.headers) {
-          if (init.headers instanceof Headers) {
-            init.headers.set('Authorization', `Bearer ${refreshed.accessToken}`);
-          } else if (Array.isArray(init.headers)) {
-            const idx = init.headers.findIndex(([k]) => k.toLowerCase() === 'authorization');
-            if (idx >= 0) init.headers[idx][1] = `Bearer ${refreshed.accessToken}`;
-          } else {
-            (init.headers as Record<string, string>)['Authorization'] = `Bearer ${refreshed.accessToken}`;
-          }
+        const refreshed = await refreshAccessToken(undefined, currentToken);
+        if (refreshed?.accessToken) {
+          sentToken = refreshed.accessToken;
+          effectiveInit = cloneInitWithBearerToken(init, refreshed.accessToken);
         }
       }
     }
 
-    const response = await rawFetch(input, init);
+    const response = isApiRequest
+      ? await fetchWithTimeout(input, effectiveInit, DEFAULT_FETCH_TIMEOUT_MS)
+      : await rawFetch(input, effectiveInit);
 
-    if (
-      response.status === 401 &&
-      urlStr.startsWith(BASE_URL) &&
-      !isAuthEndpoint &&
-      getRefreshToken()
-    ) {
-      const refreshed = await refreshAccessToken();
-      if (refreshed?.accessToken) {
-        const retryInit: RequestInit = { ...(init || {}) };
-        const nextHeaders = new Headers(init?.headers || {});
-        nextHeaders.set('Authorization', `Bearer ${refreshed.accessToken}`);
-        retryInit.headers = nextHeaders;
-        return rawFetch(input, retryInit);
+    // 2. Nếu nhận 401 từ API được bảo vệ, kiểm tra token mới hoặc refresh đúng 1 lần rồi retry
+    if (response.status === 401 && isApiRequest && !isAuthEndpoint) {
+      const latestToken = getAccessToken();
+      if (latestToken && sentToken && latestToken !== sentToken && !isTokenExpired(latestToken)) {
+        return fetchWithTimeout(
+          input,
+          cloneInitWithBearerToken(init, latestToken),
+          DEFAULT_FETCH_TIMEOUT_MS
+        );
+      }
+
+      if (getRefreshToken()) {
+        const refreshed = await refreshAccessToken(undefined, sentToken);
+        if (refreshed?.accessToken) {
+          return fetchWithTimeout(
+            input,
+            cloneInitWithBearerToken(init, refreshed.accessToken),
+            DEFAULT_FETCH_TIMEOUT_MS
+          );
+        }
+      } else {
+        clearTokens();
+        notifySessionExpired();
       }
     }
 

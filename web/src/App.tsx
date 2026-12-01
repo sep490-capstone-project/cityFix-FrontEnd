@@ -15,7 +15,7 @@ import StaffApp from './staff/StaffApp';
 import ManagerApp from './manager/ManagerApp';
 import { Ticket } from './data';
 import cityfixLogo from './assets/cityfix-logo.png';
-import { logout, getAccessToken, getRefreshToken, refreshAccessToken, decodeJwt, getProfile } from './services';
+import { logout, getAccessToken, getRefreshToken, refreshAccessToken, decodeJwt, getProfile, SESSION_EXPIRED_EVENT } from './services';
 import { NotificationBell } from './components';
 import { setDocumentTitle } from './components/PageHeader';
 
@@ -177,6 +177,20 @@ function MainApp() {
       active = false;
     };
   }, [dispatch]);
+
+  // Lắng nghe sự kiện phiên đăng nhập của tab hiện tại hết hạn (refresh token không còn hợp lệ)
+  useEffect(() => {
+    function handleSessionExpired() {
+      dispatch(resetUser());
+      setAuthPage('login');
+      messageApi.warning('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
+    }
+
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    return () => {
+      window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
+    };
+  }, [dispatch, messageApi]);
 
   function showToast(msg: string) {
     messageApi.open({

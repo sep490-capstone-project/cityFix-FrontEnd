@@ -6,6 +6,7 @@ import {
 } from '../data';
 import {
   getManagerInitiatedTickets,
+  getManagerTickets,
   reviewManagerTicket,
   rejectManagerTicket,
   getSuggestedDepartments,
@@ -136,37 +137,38 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
         const list: ManagerTicketItem[] = rawList.map(normalizeManagerTicket);
         setTickets(list);
 
-        // Nếu API danh sách (initiated) lược bỏ trường ảnh, tự động lấy bổ sung từ chi tiết vé
-        const missingImgTickets = list
-          .filter((t) => extractTicketImages(t).length === 0 && (t.id || t.ticketId))
-          .slice(0, 25);
+        // Nếu API danh sách (initiated) lược bỏ trường ảnh, chỉ gọi 1 lần duy nhất getManagerTickets thay vì lặp 25 lần getTicketById
+        const missingImgTickets = list.filter(
+          (t) => extractTicketImages(t).length === 0 && (t.id || t.ticketId)
+        );
         if (missingImgTickets.length > 0) {
-          Promise.allSettled(
-            missingImgTickets.map((t) => getTicketById((t.id || t.ticketId)!))
-          ).then((detailResults) => {
-            const detailMap = new Map<string, ManagerTicketItem>();
-            detailResults.forEach((res) => {
-              if (res.status === 'fulfilled' && res.value) {
-                const detailId = res.value.id || res.value.ticketId;
-                if (detailId) detailMap.set(detailId, normalizeManagerTicket(res.value));
-              }
-            });
-            if (detailMap.size > 0) {
-              setTickets((prev) =>
-                prev.map((item) => {
-                  const id = item.id || item.ticketId || '';
-                  const detail = detailMap.get(id);
-                  return detail ? normalizeManagerTicket({ ...item, ...detail }) : item;
-                })
-              );
-              setSelectedTicket((prev) => {
-                if (!prev) return prev;
-                const id = prev.id || prev.ticketId || '';
-                const detail = detailMap.get(id);
-                return detail ? normalizeManagerTicket({ ...prev, ...detail }) : prev;
+          getManagerTickets({ page: 0, size: 100 })
+            .then((pageRes) => {
+              const allItems = Array.isArray(pageRes?.content) ? pageRes.content : [];
+              const detailMap = new Map<string, ManagerTicketItem>();
+              allItems.forEach((item) => {
+                const detailId = item?.id || item?.ticketId;
+                if (detailId) detailMap.set(detailId, normalizeManagerTicket(item));
               });
-            }
-          });
+              if (detailMap.size > 0) {
+                setTickets((prev) =>
+                  prev.map((item) => {
+                    const id = item.id || item.ticketId || '';
+                    const detail = detailMap.get(id);
+                    return detail ? normalizeManagerTicket({ ...item, ...detail }) : item;
+                  })
+                );
+                setSelectedTicket((prev) => {
+                  if (!prev) return prev;
+                  const id = prev.id || prev.ticketId || '';
+                  const detail = detailMap.get(id);
+                  return detail ? normalizeManagerTicket({ ...prev, ...detail }) : prev;
+                });
+              }
+            })
+            .catch(() => {
+              // Bỏ qua lỗi phụ khi tải ảnh bổ sung
+            });
         }
       } else {
         setTickets([]);
