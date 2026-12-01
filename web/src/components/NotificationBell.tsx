@@ -48,12 +48,17 @@ export default function NotificationBell({ onOpenTicket }: Props) {
   const [markingAll, setMarkingAll] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const lastFetchedAtRef = useRef<number>(0);
 
-  // Refresh unread count every 45 seconds.
+  // Refresh unread count every 45 seconds (tạm dừng khi tab đang ẩn để tránh tốn kết nối mạng)
   useEffect(() => {
     let mounted = true;
 
-    async function fetchCount() {
+    async function fetchCount(force = false) {
+      if (!force && typeof document !== 'undefined' && document.hidden) {
+        return;
+      }
+      lastFetchedAtRef.current = Date.now();
       try {
         const count = await getUnreadNotificationCount();
         if (mounted) setUnreadCount(count);
@@ -62,12 +67,24 @@ export default function NotificationBell({ onOpenTicket }: Props) {
       }
     }
 
-    fetchCount();
-    const interval = setInterval(fetchCount, 45000);
+    function handleVisibilityChange() {
+      if (
+        typeof document !== 'undefined' &&
+        !document.hidden &&
+        Date.now() - lastFetchedAtRef.current >= 30000
+      ) {
+        fetchCount(true);
+      }
+    }
+
+    fetchCount(true);
+    const interval = setInterval(() => fetchCount(false), 45000);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       mounted = false;
       clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, []);
 
