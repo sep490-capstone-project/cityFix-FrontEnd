@@ -347,14 +347,136 @@ export async function getStaffAssignedTickets(params?: {
   });
 
   if (Array.isArray(res)) {
+    const normalized = res.map(normalizeStaffTicket);
     return {
-      content: res,
+      content: normalized,
       totalPages: 1,
-      totalElements: res.length,
-      size: res.length,
+      totalElements: normalized.length,
+      size: normalized.length,
       number: 0,
     };
   }
 
+  if (res && Array.isArray(res.content)) {
+    return {
+      ...res,
+      content: res.content.map(normalizeStaffTicket),
+    } as PageStaffTickets;
+  }
+
   return res as PageStaffTickets;
+}
+
+/**
+ * Chuẩn hóa StaffTicketItem (hỗ trợ cả lifeThreatening / isLifeThreatening, CRITICAL và danh mục)
+ */
+export function normalizeStaffTicket(ticket: any): StaffTicketItem {
+  if (!ticket || typeof ticket !== 'object') return ticket;
+  const rawPrio = String(
+    ticket.priority ||
+      ticket.severity ||
+      ticket.dangerLevel ||
+      ticket.aiSeverity ||
+      ticket.aiDangerLevel ||
+      ticket.subCategories?.[0]?.priority ||
+      ''
+  )
+    .trim()
+    .toUpperCase();
+  const isSos =
+    Boolean(ticket.isLifeThreatening ?? ticket.lifeThreatening ?? ticket.isSos ?? ticket.sos) ||
+    rawPrio === 'CRITICAL';
+
+  const firstCat = Array.isArray(ticket.categories) ? ticket.categories[0] : undefined;
+  const firstSub = Array.isArray(ticket.subCategories) ? ticket.subCategories[0] : undefined;
+
+  return {
+    ...ticket,
+    isLifeThreatening: isSos,
+    categoryName:
+      ticket.categoryName ||
+      firstCat?.categoryName ||
+      firstSub?.name ||
+      firstSub?.subCategoryName ||
+      undefined,
+    subCategoryName:
+      ticket.subCategoryName ||
+      firstSub?.name ||
+      firstSub?.subCategoryName ||
+      undefined,
+  };
+}
+
+/**
+ * Tải đầy đủ 100% hồ sơ được phân công cho Cán bộ kỹ thuật trên mọi trạng thái
+ * (ASSIGNED, IN_PROGRESS, RESOLVED, COMPLETED, CANCELLED/REJECTED) qua phân trang,
+ * khử trùng lặp và tự động ghim hồ sơ SOS đang mở lên đầu danh sách.
+ */
+export async function fetchAllStaffTicketsComplete(): Promise<StaffTicketItem[]> {
+  const fetchStatusPages = async (status?: string) => {
+    const first = await getStaffAssignedTickets({ status, page: 0, size: 100 });
+    const items: StaffTicketItem[] = Array.isArray(first?.content) ? [...first.content] : [];
+    const totalPages = Math.min(Number(first?.totalPages || 1), 15);
+    if (totalPages > 1) {
+      const more = await Promise.allSettled(
+        Array.from({ length: totalPages - 1 }, (_, i) =>
+          getStaffAssignedTickets({ status, page: i + 1, size: 100 })
+        )
+      );
+      more.forEach((r) => {
+        if (r.status === 'fulfilled' && Array.isArray(r.value?.content)) {
+          items.push(...r.value.content);
+        }
+      });
+    }
+    return items.map(normalizeStaffTicket);
+  };
+
+  const [allRes, resolvedRes, completedRes, cancelledRes] = await Promise.allSettled([
+    fetchStatusPages(undefined),
+    fetchStatusPages('RESOLVED'),
+    fetchStatusPages('COMPLETED'),
+    fetchStatusPages('CANCELLED'),
+  ]);
+
+  const map = new Map<string, StaffTicketItem>();
+  const addList = (list: StaffTicketItem[]) => {
+    list.forEach((t) => {
+      const key = String(t.id || t.ticketId || '').trim();
+      if (!key) return;
+      const existing = map.get(key);
+      if (!existing) {
+        map.set(key, t);
+      } else {
+        map.set(
+          key,
+          normalizeStaffTicket({
+            ...existing,
+            ...t,
+            steps: Array.isArray(t.steps) && t.steps.length > 0 ? t.steps : existing.steps,
+            isLifeThreatening: Boolean(existing.isLifeThreatening || t.isLifeThreatening),
+          })
+        );
+      }
+    });
+  };
+
+  if (allRes.status === 'fulfilled') addList(allRes.value);
+  if (resolvedRes.status === 'fulfilled') addList(resolvedRes.value);
+  if (completedRes.status === 'fulfilled') addList(completedRes.value);
+  if (cancelledRes.status === 'fulfilled') addList(cancelledRes.value);
+
+  const list = Array.from(map.values());
+  list.sort((a, b) => {
+    const aClosed = ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(String(a.status || '').toUpperCase());
+    const bClosed = ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(String(b.status || '').toUpperCase());
+    const aSos = a.isLifeThreatening && !aClosed ? 1 : 0;
+    const bSos = b.isLifeThreatening && !bClosed ? 1 : 0;
+    if (aSos !== bSos) return bSos - aSos;
+    const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return bTime - aTime;
+  });
+
+  return list;
 }

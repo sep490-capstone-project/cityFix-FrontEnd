@@ -120,7 +120,7 @@ export default function ResidentChatModal({
         id: `welcome-${Date.now()}`,
         sender: 'assistant',
         text:
-          `Đã làm mới cuộc trò chuyện! Bạn cần tìm hiểu về **quy trình báo cáo**, **theo dõi vé**, hay **cách tự xử lý sự cố nhỏ** trên CityFix?`,
+          `Đã làm mới cuộc trò chuyện! Bạn cần tìm hiểu về **quy trình phản ánh**, **theo dõi phản ánh**, hay **cách tự xử lý sự cố nhỏ** trên CityFix?`,
         timestamp: getNowTime(),
         suggestedAction: null,
       },
@@ -356,7 +356,7 @@ export default function ResidentChatModal({
           <View style={styles.inputBar}>
             <TextInput
               style={styles.textInput}
-              placeholder="Hỏi về cách báo cáo, theo dõi vé hoặc xử lý sự cố nhỏ..."
+              placeholder="Hỏi về cách phản ánh, theo dõi tiến độ hoặc xử lý sự cố nhỏ..."
               placeholderTextColor="#94a3b8"
               value={inputText}
               onChangeText={setInputText}

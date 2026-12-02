@@ -107,6 +107,8 @@ export function getAccessToken(): string | null {
 }
 
 export function setAccessToken(token: string): void {
+  isLoggingOut = false;
+  suppressSessionExpiredUntil = 0;
   try {
     sessionStorage.setItem(ACCESS_TOKEN_KEY, token);
     sessionStorage.setItem('accessToken', token);
@@ -192,9 +194,12 @@ const rawFetch = window.fetch.bind(window);
 const DEFAULT_FETCH_TIMEOUT_MS = 25000;
 let activeRefreshPromise: Promise<LoginData | null> | null = null;
 let lastSessionExpiredAt = 0;
+let isLoggingOut = false;
+let suppressSessionExpiredUntil = 0;
 
 function notifySessionExpired(): void {
   const now = Date.now();
+  if (isLoggingOut || now < suppressSessionExpiredUntil) return;
   if (now - lastSessionExpiredAt < 1500) return;
   lastSessionExpiredAt = now;
   if (typeof window !== 'undefined') {
@@ -345,6 +350,7 @@ if (typeof window !== 'undefined' && !(window as any).__cityfixFetchWrapped) {
     const isApiRequest = Boolean(BASE_URL && urlStr.startsWith(BASE_URL));
     const isAuthEndpoint =
       urlStr.includes('/api/v1/auth/login') ||
+      urlStr.includes('/api/v1/auth/logout') ||
       urlStr.includes('/api/v1/auth/register') ||
       urlStr.includes('/api/v1/auth/refresh') ||
       urlStr.includes('/api/v1/auth/verify-phone-firebase') ||
@@ -354,7 +360,7 @@ if (typeof window !== 'undefined' && !(window as any).__cityfixFetchWrapped) {
     let sentToken = getAuthTokenFromInit(init) || getAccessToken();
 
     // 1. Nếu token hiện tại sắp/đã hết hạn và còn refreshToken, chủ động refresh trước khi gửi request
-    if (isApiRequest && !isAuthEndpoint) {
+    if (isApiRequest && !isAuthEndpoint && !isLoggingOut && Date.now() >= suppressSessionExpiredUntil) {
       const currentToken = getAccessToken();
       if (currentToken && isTokenExpired(currentToken) && getRefreshToken()) {
         const refreshed = await refreshAccessToken(undefined, currentToken);
@@ -370,7 +376,13 @@ if (typeof window !== 'undefined' && !(window as any).__cityfixFetchWrapped) {
       : await rawFetch(input, effectiveInit);
 
     // 2. Nếu nhận 401 từ API được bảo vệ, kiểm tra token mới hoặc refresh đúng 1 lần rồi retry
-    if (response.status === 401 && isApiRequest && !isAuthEndpoint) {
+    if (
+      response.status === 401 &&
+      isApiRequest &&
+      !isAuthEndpoint &&
+      !isLoggingOut &&
+      Date.now() >= suppressSessionExpiredUntil
+    ) {
       const latestToken = getAccessToken();
       if (latestToken && sentToken && latestToken !== sentToken && !isTokenExpired(latestToken)) {
         return fetchWithTimeout(
@@ -474,20 +486,31 @@ export async function login(payload: LoginPayload): Promise<LoginData> {
  * POST /api/v1/auth/logout
  */
 export async function logout(): Promise<void> {
+  isLoggingOut = true;
+  suppressSessionExpiredUntil = Date.now() + 4000;
   const token = getAccessToken();
+  clearTokens();
   try {
     if (token) {
-      await request<void>('/api/v1/auth/logout', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
+      await fetchWithTimeout(
+        `${BASE_URL}/api/v1/auth/logout`,
+        {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
         },
-      });
+        8000
+      );
     }
   } catch (err) {
     console.warn('Logout API warning:', err);
   } finally {
     clearTokens();
+    suppressSessionExpiredUntil = Date.now() + 4000;
+    isLoggingOut = false;
   }
 }
 

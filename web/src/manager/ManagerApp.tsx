@@ -197,10 +197,18 @@ export default function ManagerApp({ userId, onLogout }: Props) {
 
         {/* Content */}
         <main className="flex-1 overflow-y-auto scrollbar-thin workspace-bg">
-          {page === 'dashboard' && <ManagerDashboard currentUser={currentUser} onOpenTicket={openTicket} onViewAll={() => setPage('tickets')} />}
+          {page === 'dashboard' && (
+            <ManagerDashboard
+              currentUser={currentUser}
+              onOpenTicket={openTicket}
+              onViewAll={() => setPage('tickets')}
+              onGoDispatch={() => setPage('dispatch')}
+              onGoStaff={() => setPage('staff')}
+            />
+          )}
           {page === 'tickets' && <ManagerTickets currentUser={currentUser} onOpenTicket={openTicket} />}
           {page === 'dispatch' && <ManagerDispatch onOpenTicket={openTicket} />}
-          {page === 'staff' && <ManagerStaff currentUser={currentUser} />}
+          {page === 'staff' && <ManagerStaff currentUser={currentUser} onOpenTicket={openTicket} />}
           {page === 'ticket-detail' && (
             <ManagerTicketDetail
               ticketId={selectedId || ''}

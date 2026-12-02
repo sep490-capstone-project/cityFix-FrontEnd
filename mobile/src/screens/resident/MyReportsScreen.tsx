@@ -772,7 +772,7 @@ export default function MyReportsScreen({ navigate, authUser, openTicket, filter
                     <View style={styles.quickTagsContainer}>
                       <View style={styles.quickTagsHeader}>
                         <Ionicons name="flash-outline" size={13} color="#ea580c" />
-                        <Text style={styles.quickTagsTitle}>Gợi ý nhận xét nhanh 1-chạm:</Text>
+                        <Text style={styles.quickTagsTitle}>Gợi ý nhận xét nhanh:</Text>
                       </View>
                       <View style={styles.quickTagsWrap}>
                         {(ratingScore >= 4 ? POSITIVE_FEEDBACK_TAGS : CONSTRUCTIVE_FEEDBACK_TAGS).map((tag) => {

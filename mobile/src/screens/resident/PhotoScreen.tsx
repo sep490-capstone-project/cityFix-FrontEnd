@@ -138,8 +138,8 @@ export default function PhotoScreen({
 
       if (!accessToken) {
         Alert.alert(
-          'Phiên làm việc hết hạn',
-          'Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.'
+          'Phiên đăng nhập hết hạn',
+          'Phiên đăng nhập của bạn đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.'
         );
         return;
       }
@@ -264,8 +264,8 @@ console.log('================================');
 
       if (!accessToken) {
         Alert.alert(
-          'Phiên làm việc hết hạn',
-          'Phiên làm việc đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.'
+          'Phiên đăng nhập hết hạn',
+          'Phiên đăng nhập của bạn đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.'
         );
         return;
       }

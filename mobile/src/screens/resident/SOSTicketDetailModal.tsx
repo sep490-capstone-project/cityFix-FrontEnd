@@ -34,10 +34,10 @@ function formatDateTime(isoString?: string | null): string {
 }
 
 function getStatusBadge(status?: string) {
-  const upper = (status || '').toUpperCase();
+  const upper = (status || '').trim().toUpperCase();
   if (upper === 'IN_PROGRESS') {
     return {
-      label: 'ĐANG XỬ LÝ KHẨN CẤP',
+      label: 'ĐANG XỬ LÝ',
       color: '#ea580c',
       bg: '#fff7ed',
       border: '#fed7aa',
@@ -46,24 +46,60 @@ function getStatusBadge(status?: string) {
   }
   if (upper === 'ASSIGNED') {
     return {
-      label: 'ĐÃ ĐIỀU PHỐI NHÂN LỰC',
-      color: '#0284c7',
-      bg: '#f0f9ff',
-      border: '#bae6fd',
+      label: 'ĐÃ PHÂN CÔNG',
+      color: '#ea580c',
+      bg: '#fff7ed',
+      border: '#fed7aa',
       icon: 'people-outline' as const,
     };
   }
-  if (upper === 'RESOLVED' || upper === 'COMPLETED') {
+  if (upper === 'RESOLVED') {
     return {
-      label: 'ĐÃ HOÀN THÀNH XỬ LÝ',
+      label: 'CHỜ NGHIỆM THU',
+      color: '#ea580c',
+      bg: '#fff7ed',
+      border: '#fed7aa',
+      icon: 'checkmark-done-outline' as const,
+    };
+  }
+  if (upper === 'COMPLETED') {
+    return {
+      label: 'HOÀN THÀNH',
       color: '#16a34a',
       bg: '#f0fdf4',
       border: '#bbf7d0',
       icon: 'checkmark-circle-outline' as const,
     };
   }
+  if (upper === 'REJECTED') {
+    return {
+      label: 'TỪ CHỐI',
+      color: '#dc2626',
+      bg: '#fef2f2',
+      border: '#fecaca',
+      icon: 'close-circle-outline' as const,
+    };
+  }
+  if (upper === 'CANCELLED') {
+    return {
+      label: 'ĐÃ HỦY',
+      color: '#64748b',
+      bg: '#f1f5f9',
+      border: '#cbd5e1',
+      icon: 'ban-outline' as const,
+    };
+  }
+  if (upper === 'INITIATED' || upper === 'OPEN') {
+    return {
+      label: 'ĐÃ TIẾP NHẬN',
+      color: '#64748b',
+      bg: '#f8fafc',
+      border: '#e2e8f0',
+      icon: 'alert-circle-outline' as const,
+    };
+  }
   return {
-    label: upper || 'TIẾP NHẬN XỬ LÝ',
+    label: 'CHỜ XỬ LÝ',
     color: '#dc2626',
     bg: '#fef2f2',
     border: '#fecaca',
@@ -394,7 +430,7 @@ export default function SOSTicketDetailModal({
               {/* Sub Categories */}
               {Array.isArray(ticket.subCategories) && ticket.subCategories.length > 0 && (
                 <View style={styles.metaRow}>
-                  <Text style={styles.metaLabel}>Hạng mục chi tiết:</Text>
+                  <Text style={styles.metaLabel}>Danh mục con:</Text>
                   <View style={styles.subCatChipsWrap}>
                     {ticket.subCategories.map((sub, idx) => (
                       <View key={idx} style={styles.subCatChip}>
@@ -407,9 +443,9 @@ export default function SOSTicketDetailModal({
 
               {/* Department */}
               <View style={styles.metaRow}>
-                <Text style={styles.metaLabel}>Đơn vị phụ trách:</Text>
+                <Text style={styles.metaLabel}>Cơ quan phụ trách:</Text>
                 <Text style={[styles.metaValue, { color: '#0f172a', fontWeight: '700' }]}>
-                  {ticket.departmentName || 'Đội phản ứng nhanh đô thị'}
+                  {ticket.departmentName || 'Cơ quan phụ trách đô thị'}
                 </Text>
               </View>
 
@@ -422,7 +458,7 @@ export default function SOSTicketDetailModal({
               {/* Deadline */}
               {ticket.deadline && (
                 <View style={styles.metaRow}>
-                  <Text style={styles.metaLabel}>Hạn hoàn thành xử lý:</Text>
+                  <Text style={styles.metaLabel}>Thời hạn xử lý:</Text>
                   <Text style={[styles.metaValue, { color: '#ea580c', fontWeight: '700' }]}>
                     {formatDateTime(ticket.deadline)}
                   </Text>

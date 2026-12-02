@@ -640,7 +640,7 @@ export default function ProfileScreen({
   ).length;
 
   const stats = [
-    { value: String(totalTickets), label: 'Báo cáo đã gửi', filterKey: 'all' as const },
+    { value: String(totalTickets), label: 'Phản ánh đã gửi', filterKey: 'all' as const },
     { value: String(processingCount), label: 'Đang xử lý', filterKey: 'processing' as const },
     { value: String(doneCount), label: 'Hoàn thành', filterKey: 'done' as const },
   ];
@@ -881,7 +881,7 @@ export default function ProfileScreen({
 
               {/* Phone (Editable via Firebase OTP -> PUT /api/v1/profile/phone) */}
               <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>SĐT</Text>
+                <Text style={styles.infoLabel}>Số điện thoại</Text>
                 <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
                   <Text style={[styles.infoValue, { flex: 0 }]}>
                     {authUser?.phone || '—'}
@@ -911,7 +911,7 @@ export default function ProfileScreen({
 
               {/* Province */}
               <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Tỉnh/TP</Text>
+                <Text style={styles.infoLabel}>Tỉnh / Thành phố</Text>
                 {editMode ? (
                   <TouchableOpacity
                     activeOpacity={0.75}
@@ -940,7 +940,7 @@ export default function ProfileScreen({
 
               {/* Ward / Area */}
               <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Phường/Xã</Text>
+                <Text style={styles.infoLabel}>Phường / Xã</Text>
                 {editMode ? (
                   <TouchableOpacity
                     activeOpacity={0.75}
@@ -2167,7 +2167,7 @@ const styles = StyleSheet.create({
   infoLabel: {
     fontSize: 12,
     color: '#64748b',
-    width: 70,
+    width: 108,
   },
   infoValue: {
     fontSize: 13,

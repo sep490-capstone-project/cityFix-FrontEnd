@@ -136,7 +136,7 @@ export default function StaffHomeScreen({
     prevActiveRef.current = isActive;
   }, [isActive, loadData]);
 
-  const initials = (authUser?.fullName?.trim() || 'NV')
+  const initials = (authUser?.fullName?.trim() || 'CB')
     .split(/\s+/)
     .map((w) => w[0])
     .slice(-2)
@@ -144,14 +144,16 @@ export default function StaffHomeScreen({
     .toUpperCase();
 
   const totalCount = totalElements || assignedTickets.length;
-  const processingCount = assignedTickets.filter(
-    (t) => mapBackendStatus(t.status).statusKey === 'processing'
-  ).length;
-  const receivedCount = assignedTickets.filter(
-    (t) => mapBackendStatus(t.status).statusKey === 'received'
-  ).length;
+  const receivedCount = assignedTickets.filter((t) => {
+    const st = (t.status || '').trim().toUpperCase();
+    return st === 'INITIATED' || st === 'OPEN' || st === 'ASSIGNED';
+  }).length;
+  const processingCount = assignedTickets.filter((t) => {
+    const st = (t.status || '').trim().toUpperCase();
+    return st === 'IN_PROGRESS' || st === 'RESOLVED';
+  }).length;
   const doneCount = assignedTickets.filter(
-    (t) => mapBackendStatus(t.status).statusKey === 'done'
+    (t) => (t.status || '').trim().toUpperCase() === 'COMPLETED'
   ).length;
 
   // Tổng hợp danh sách Cảnh báo nguy hiểm (SOS / Khẩn cấp / Ưu tiên cao / Đang cần xử lý) cho Staff
@@ -230,16 +232,16 @@ export default function StaffHomeScreen({
             <Text style={styles.greetingText}>{getGreeting()}</Text>
           </View>
 
-          {/* Tên nhân viên kỹ thuật to rõ ở trên */}
+          {/* Tên cán bộ kỹ thuật to rõ ở trên */}
           <Text style={styles.userName} numberOfLines={1}>
-            {authUser?.fullName ?? 'Đội ngũ Kỹ thuật Đô thị'}
+            {authUser?.fullName ?? 'Cán bộ kỹ thuật'}
           </Text>
 
           {/* Vai trò định danh ở dưới */}
           <View style={styles.locationRow}>
             <Ionicons name="shield-checkmark" size={11} color="#ea580c" />
             <Text style={styles.locationText} numberOfLines={1}>
-              Đội ngũ Kỹ thuật Đô thị
+              Cán bộ kỹ thuật
             </Text>
           </View>
         </View>
@@ -299,7 +301,7 @@ export default function StaffHomeScreen({
               <Ionicons name="construct-outline" size={18} color="#f97316" />
               <Text style={styles.statValue}>{processingCount}</Text>
               <Text style={styles.statLabel}>Đang xử lý</Text>
-              <Text style={styles.statSub}>cần nộp ảnh hiện trường</Text>
+              <Text style={styles.statSub}>cần nộp minh chứng</Text>
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.statCard}
@@ -308,7 +310,7 @@ export default function StaffHomeScreen({
             >
               <Ionicons name="checkmark-circle-outline" size={18} color="#16a34a" />
               <Text style={[styles.statValue, { color: '#16a34a' }]}>{doneCount}</Text>
-              <Text style={styles.statLabel}>Đã hoàn thành</Text>
+              <Text style={styles.statLabel}>Hoàn thành</Text>
               <Text style={[styles.statSub, { color: '#16a34a' }]}>Tỷ lệ {completionPct}%</Text>
             </TouchableOpacity>
           </View>
@@ -442,7 +444,7 @@ export default function StaffHomeScreen({
               <View style={styles.catIconBox}>
                 <Ionicons name="camera-outline" size={22} color="#f97316" />
               </View>
-              <Text style={styles.catLabel}>Nộp ảnh hiện trường</Text>
+              <Text style={styles.catLabel}>Nộp minh chứng</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -644,9 +646,9 @@ export default function StaffHomeScreen({
       <View style={styles.footerContainer}>
         <View style={styles.bottomTabBar}>
           {[
-            { id: 'home', label: 'Trang chủ', icon: 'home-outline' },
+            { id: 'home', label: 'Tổng quan', icon: 'home-outline' },
             { id: 'my-reports', label: 'Hồ sơ tiếp nhận', icon: 'briefcase-outline' },
-            { id: 'profile', label: 'Tài khoản', icon: 'person-outline' },
+            { id: 'profile', label: 'Hồ sơ cá nhân', icon: 'person-outline' },
           ].map((tab) => {
             const active = tab.id === 'home';
             return (

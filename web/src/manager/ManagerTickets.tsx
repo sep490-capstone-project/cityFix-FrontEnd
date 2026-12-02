@@ -1,23 +1,44 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { User, statusInfo, sevInfo, priorityInfo } from '../data';
-import { BuildingIcon, UserIcon, CheckIcon, AlertTriangleIcon, TagIcon } from '../components/Icons';
+import { BuildingIcon, UserIcon, AlertTriangleIcon, TagIcon } from '../components/Icons';
 import {
-  getManagerTickets,
-  getManagerResolvedTickets,
+  fetchAllManagerTicketsComplete,
+  isManagerTicketSosActive,
   ManagerTicketItem,
   ApiError,
   matchesSearch,
 } from '../services';
 import { message } from 'antd';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
-import PageHeader, { PAGE_CONTAINER, SosBadge } from '../components/PageHeader';
+import PageHeader, {
+  PAGE_CONTAINER,
+  KPI_LABEL,
+  KPI_VALUE,
+  STATUS_CARD_BASE,
+  STATUS_CARD_INACTIVE,
+  STATUS_CARD_ACTIVE,
+  SOS_ROW_CLASS,
+  SosBadge,
+  SosLeftAccentBar,
+  TicketIdBadge,
+  hasTicketSosFlag,
+} from '../components/PageHeader';
 
 interface Props {
   currentUser: User;
   onOpenTicket: (ticketOrId: any) => void;
 }
 
-type TabType = 'dept' | 'mine' | 'resolved';
+type TabType = 'dept' | 'mine';
+type ManagerStatusCardKey =
+  | 'all'
+  | 'INITIATED'
+  | 'ASSIGNED'
+  | 'IN_PROGRESS'
+  | 'RESOLVED'
+  | 'COMPLETED'
+  | 'REJECTED'
+  | 'CANCELLED';
 
 export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
   const [tickets, setTickets] = useState<ManagerTicketItem[]>([]);
@@ -27,26 +48,18 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
 
   // Filters
   const [search, setSearch] = useState('');
-  const [statusF, setStatusF] = useState<string>('all');
+  const [statusF, setStatusF] = useState<ManagerStatusCardKey>('all');
   const [sevF] = useState<string>('all');
   const [priorityF, setPriorityF] = useState<string>('all');
+  const [onlySos, setOnlySos] = useState<boolean>(false);
 
-  // Tải dữ liệu vé từ API Backend
+  // Tải dữ liệu đầy đủ từ API Backend (đã gộp initiated + resolved + department đầy đủ)
   async function fetchTickets() {
     setLoading(true);
     setErrorMessage(null);
     try {
-      if (activeTab === 'resolved') {
-        const res = await getManagerResolvedTickets({ page: 0, size: 50 });
-        setTickets(res.content || []);
-      } else {
-        const res = await getManagerTickets({
-          departmentId: currentUser.departmentId || undefined,
-          page: 0,
-          size: 50,
-        });
-        setTickets(res.content || []);
-      }
+      const list = await fetchAllManagerTicketsComplete();
+      setTickets(list);
     } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Không thể tải danh sách hồ sơ từ máy chủ.';
       setErrorMessage(msg);
@@ -57,22 +70,92 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
   }
 
   useEffect(() => {
+    setStatusF('all');
     fetchTickets();
   }, [activeTab, currentUser.departmentId]);
 
-  // Lọc theo Tab và tiêu chí
-  const filtered = tickets.filter((t) => {
-    // Tab: Hồ sơ của tôi (do manager trực tiếp phụ trách)
-    if (activeTab === 'mine') {
-      const isMine =
+  // Tập hồ sơ gốc theo Tab (để tính 8 thẻ trạng thái cộng khớp 100%)
+  const tabBaseTickets = useMemo(() => {
+    if (activeTab !== 'mine') return tickets;
+    return tickets.filter(
+      (t) =>
         t.assigneeId === currentUser.userId ||
         t.createdBy === currentUser.userId ||
-        t.steps?.some((s) => s.assigneeId === currentUser.userId);
-      if (!isMine) return false;
-    }
+        t.steps?.some((s) => s.assigneeId === currentUser.userId)
+    );
+  }, [tickets, activeTab, currentUser.userId]);
 
-    // Bộ lọc Trạng thái
-    if (statusF !== 'all' && t.status !== statusF) return false;
+  const normSt = (s?: string) => (s || '').trim().toUpperCase();
+  const initiatedCount = useMemo(
+    () =>
+      tabBaseTickets.filter(
+        (t) =>
+          ![
+            'ASSIGNED',
+            'OPEN',
+            'IN_PROGRESS',
+            'RESOLVED',
+            'COMPLETED',
+            'REJECTED',
+            'CANCELLED',
+          ].includes(normSt(t.status))
+      ).length,
+    [tabBaseTickets]
+  );
+  const assignedCount = useMemo(
+    () => tabBaseTickets.filter((t) => ['ASSIGNED', 'OPEN'].includes(normSt(t.status))).length,
+    [tabBaseTickets]
+  );
+  const inProgressOnlyCount = useMemo(
+    () => tabBaseTickets.filter((t) => normSt(t.status) === 'IN_PROGRESS').length,
+    [tabBaseTickets]
+  );
+  const resolvedCount = useMemo(
+    () => tabBaseTickets.filter((t) => normSt(t.status) === 'RESOLVED').length,
+    [tabBaseTickets]
+  );
+  const completedCount = useMemo(
+    () => tabBaseTickets.filter((t) => normSt(t.status) === 'COMPLETED').length,
+    [tabBaseTickets]
+  );
+  const rejectedOnlyCount = useMemo(
+    () => tabBaseTickets.filter((t) => normSt(t.status) === 'REJECTED').length,
+    [tabBaseTickets]
+  );
+  const cancelledOnlyCount = useMemo(
+    () => tabBaseTickets.filter((t) => normSt(t.status) === 'CANCELLED').length,
+    [tabBaseTickets]
+  );
+
+  const activeSosCount = tabBaseTickets.filter((t) => isManagerTicketSosActive(t)).length;
+  const totalSosCount = tabBaseTickets.filter((t) => hasTicketSosFlag(t)).length;
+
+  // Lọc theo Tab và card trạng thái
+  const filtered = tabBaseTickets.filter((t) => {
+    if (onlySos && !hasTicketSosFlag(t)) return false;
+
+    const st = normSt(t.status);
+    if (statusF !== 'all') {
+      if (statusF === 'INITIATED') {
+        if (
+          [
+            'ASSIGNED',
+            'OPEN',
+            'IN_PROGRESS',
+            'RESOLVED',
+            'COMPLETED',
+            'REJECTED',
+            'CANCELLED',
+          ].includes(st)
+        ) {
+          return false;
+        }
+      } else if (statusF === 'ASSIGNED') {
+        if (!['ASSIGNED', 'OPEN'].includes(st)) return false;
+      } else if (st !== statusF) {
+        return false;
+      }
+    }
 
     // Bộ lọc Mức nghiêm trọng
     if (sevF !== 'all' && t.severity !== sevF) return false;
@@ -175,20 +258,15 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
     message.success(`Đã xuất ${filtered.length} hồ sơ ra báo cáo Excel (.xls)!`);
   };
 
-  const STATUS_OPTS: { value: string; label: string }[] = [
-    { value: 'all', label: 'Mọi trạng thái' },
-    { value: 'INITIATED', label: 'Chờ điều phối' },
-    { value: 'OPEN', label: 'Mở' },
-    { value: 'ASSIGNED', label: 'Đã phân công' },
-    { value: 'IN_PROGRESS', label: 'Đang xử lý' },
-    { value: 'RESOLVED', label: 'Đã giải quyết' },
-    { value: 'COMPLETED', label: 'Hoàn thành' },
-    { value: 'REJECTED', label: 'Từ chối' },
-  ];
+  const doneTotal = resolvedCount + completedCount;
+  const doneRate =
+    tabBaseTickets.length > 0 ? Math.round((doneTotal / tabBaseTickets.length) * 100) : 0;
+  const hasActiveFilter =
+    Boolean(search.trim()) || statusF !== 'all' || priorityF !== 'all' || onlySos;
 
   return (
     <div className={PAGE_CONTAINER}>
-      {/* 1. Header Card & Tabs */}
+      {/* 1. Header Card & Phạm vi xem (Cơ quan vs Trực tiếp) */}
       <PageHeader
         title="Quản lý hồ sơ"
         badges={
@@ -232,40 +310,36 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
             <button
               type="button"
               onClick={() => setActiveTab('dept')}
-              className={`px-3.5 py-1.5 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer ${
                 activeTab === 'dept'
                   ? 'bg-white text-orange-600 shadow-2xs font-bold'
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <span className="inline-flex items-center gap-1.5">
-                <BuildingIcon className="w-3.5 h-3.5" /> Cơ quan phụ trách ({activeTab === 'dept' ? filtered.length : '...'})
+                <BuildingIcon className="w-3.5 h-3.5" /> Cơ quan phụ trách ({tickets.length})
               </span>
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('mine')}
-              className={`px-3.5 py-1.5 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-lg text-[12px] font-semibold transition-colors cursor-pointer ${
                 activeTab === 'mine'
                   ? 'bg-white text-orange-600 shadow-2xs font-bold'
                   : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <span className="inline-flex items-center gap-1.5">
-                <UserIcon className="w-3.5 h-3.5" /> Hồ sơ trực tiếp ({activeTab === 'mine' ? filtered.length : '...'})
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('resolved')}
-              className={`px-3.5 py-1.5 rounded-lg text-[12px] font-semibold transition-all cursor-pointer ${
-                activeTab === 'resolved'
-                  ? 'bg-white text-emerald-700 shadow-2xs font-bold'
-                  : 'text-slate-500 hover:text-slate-800'
-              }`}
-            >
-              <span className="inline-flex items-center gap-1.5">
-                <CheckIcon className="w-3.5 h-3.5" /> Đã giải quyết
+                <UserIcon className="w-3.5 h-3.5" /> Hồ sơ trực tiếp (
+                {
+                  tickets.filter(
+                    (t) =>
+                      t.assigneeId === currentUser.userId ||
+                      t.createdBy === currentUser.userId ||
+                      t.steps?.some((s) => s.assigneeId === currentUser.userId)
+                  ).length
+                }
+                )
               </span>
             </button>
           </div>
@@ -282,46 +356,169 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
         </div>
       )}
 
-      {/* Bộ Lọc & Tìm Kiếm */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-3.5 flex flex-wrap items-center gap-3 shadow-xs">
-        <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 w-64 shadow-2xs">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2">
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm theo mã, nội dung, địa chỉ..."
-            className="bg-transparent text-[12px] text-gray-800 placeholder-gray-400 outline-none flex-1 font-medium"
-          />
-        </div>
+      {/* 8 Thẻ Đủ Trạng Thái Trên Cùng 1 Hàng Ngang (Scale tinh gọn, hover rõ, không biến dạng) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 xl:gap-2.5">
+        {[
+          {
+            key: 'all' as ManagerStatusCardKey,
+            label: 'Tổng hồ sơ',
+            val: tabBaseTickets.length,
+            sub: `Hoàn tất: ${doneRate}%`,
+          },
+          {
+            key: 'INITIATED' as ManagerStatusCardKey,
+            label: 'Chờ duyệt',
+            val: initiatedCount,
+            sub: 'Chờ điều phối',
+          },
+          {
+            key: 'ASSIGNED' as ManagerStatusCardKey,
+            label: 'Đã phân công',
+            val: assignedCount,
+            sub: 'Đã giao cán bộ',
+          },
+          {
+            key: 'IN_PROGRESS' as ManagerStatusCardKey,
+            label: 'Đang xử lý',
+            val: inProgressOnlyCount,
+            sub: 'Tại hiện trường',
+          },
+          {
+            key: 'RESOLVED' as ManagerStatusCardKey,
+            label: 'Đã giải quyết',
+            val: resolvedCount,
+            sub: 'Chờ nghiệm thu',
+          },
+          {
+            key: 'COMPLETED' as ManagerStatusCardKey,
+            label: 'Hoàn thành',
+            val: completedCount,
+            sub: 'Đã đóng hồ sơ',
+          },
+          {
+            key: 'REJECTED' as ManagerStatusCardKey,
+            label: 'Từ chối',
+            val: rejectedOnlyCount,
+            sub: 'Không hợp lệ',
+          },
+          {
+            key: 'CANCELLED' as ManagerStatusCardKey,
+            label: 'Đã hủy',
+            val: cancelledOnlyCount,
+            sub: 'Hồ sơ đã hủy',
+          },
+        ].map((card) => {
+          const isSelected = statusF === card.key && !onlySos;
+          return (
+            <button
+              key={card.key}
+              type="button"
+              title={`${card.label}: ${card.val} hồ sơ (${card.sub})`}
+              onClick={() => {
+                const next = isSelected && card.key !== 'all' ? 'all' : card.key;
+                setStatusF(next);
+                setOnlySos(false);
+              }}
+              className={`${STATUS_CARD_BASE} ${
+                isSelected ? STATUS_CARD_ACTIVE : STATUS_CARD_INACTIVE
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1 w-full">
+                <span className={`${KPI_LABEL} truncate`}>{card.label}</span>
+                <span
+                  className={`w-2 h-2 rounded-full flex-shrink-0 transition-colors ${
+                    isSelected
+                      ? 'bg-orange-600 ring-2 ring-orange-500/25'
+                      : 'bg-slate-300 group-hover:bg-orange-500'
+                  }`}
+                />
+              </div>
+              <div className="my-1.5 flex items-baseline gap-1">
+                <span
+                  className={`${KPI_VALUE} transition-colors ${
+                    isSelected
+                      ? 'text-orange-600'
+                      : 'text-slate-900 group-hover:text-orange-600'
+                  }`}
+                >
+                  {loading ? '...' : card.val}
+                </span>
+                <span className="text-[10.5px] text-slate-400">hồ sơ</span>
+              </div>
+              <div
+                className={`text-[10px] leading-3.5 pt-1.5 border-t border-slate-100 truncate w-full ${
+                  isSelected ? 'text-orange-700 font-medium' : 'text-slate-400'
+                }`}
+              >
+                {card.sub}
+              </div>
+            </button>
+          );
+        })}
+      </div>
 
-        {activeTab !== 'resolved' && (
+      {/* Bộ Lọc & Tìm Kiếm (đã bỏ dropdown trạng thái trùng lặp bên dưới) */}
+      <div className="bg-white border border-gray-200 rounded-2xl p-3.5 flex flex-wrap items-center justify-between gap-3 shadow-xs">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 w-72 shadow-2xs focus-within:bg-white focus-within:border-orange-500 transition-colors">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#6b7280" strokeWidth="2">
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm theo mã, nội dung, địa chỉ, cán bộ..."
+              className="bg-transparent text-[12px] text-gray-800 placeholder-gray-400 outline-none flex-1 font-medium"
+            />
+          </div>
+
           <select
-            value={statusF}
-            onChange={(e) => setStatusF(e.target.value)}
+            value={priorityF}
+            onChange={(e) => setPriorityF(e.target.value)}
             className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-[12px] text-gray-700 font-semibold outline-none cursor-pointer hover:bg-gray-100 transition-colors shadow-2xs"
           >
-            {STATUS_OPTS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
+            <option value="all">Mọi độ ưu tiên</option>
+            <option value="CRITICAL">Khẩn cấp</option>
+            <option value="HIGH">Cao</option>
+            <option value="MEDIUM">Trung bình</option>
+            <option value="LOW">Thấp</option>
           </select>
-        )}
 
-        <select
-          value={priorityF}
-          onChange={(e) => setPriorityF(e.target.value)}
-          className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-2 text-[12px] text-gray-700 font-semibold outline-none cursor-pointer hover:bg-gray-100 transition-colors shadow-2xs"
-        >
-          <option value="all">Mọi độ ưu tiên</option>
-          <option value="CRITICAL">Khẩn cấp</option>
-          <option value="HIGH">Cao</option>
-          <option value="MEDIUM">Trung bình</option>
-          <option value="LOW">Thấp</option>
-        </select>
+          <button
+            type="button"
+            onClick={() => setOnlySos((v) => !v)}
+            className={`px-3 py-2 rounded-xl text-[12px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+              onlySos
+                ? 'bg-red-600 text-white border-red-700 shadow-xs ring-2 ring-red-500/20'
+                : totalSosCount > 0
+                ? 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100'
+                : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                onlySos ? 'bg-white animate-ping' : activeSosCount > 0 ? 'bg-red-600 animate-pulse' : 'bg-gray-400'
+              }`}
+            />
+            <span>Khẩn cấp · SOS ({totalSosCount})</span>
+          </button>
+        </div>
+
+        {hasActiveFilter && (
+          <button
+            type="button"
+            onClick={() => {
+              setSearch('');
+              setStatusF('all');
+              setPriorityF('all');
+              setOnlySos(false);
+            }}
+            className="px-3 py-1.5 rounded-xl text-[11px] font-semibold text-orange-600 hover:text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 transition-colors cursor-pointer"
+          >
+            ✕ Đặt lại bộ lọc
+          </button>
+        )}
       </div>
 
       {/* Bảng Danh Sách Hồ Sơ */}
@@ -363,34 +560,20 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
                 const si = statusInfo(t.status as any);
                 const stepsCount = t.steps?.length || 0;
                 const resolvedSteps = t.steps?.filter((s) => s.status === 'RESOLVED' || s.status === 'COMPLETED').length || 0;
-                const isClosed = ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(
-                  (t.status || '').toUpperCase()
-                );
-                const isSos =
-                  !isClosed &&
-                  Boolean(t.isLifeThreatening ?? (t as any).lifeThreatening);
+                const isSos = isManagerTicketSosActive(t);
+                const isClosedSos = !isSos && hasTicketSosFlag(t);
 
                 return (
                   <tr
                     key={ticketId}
                     onClick={() => onOpenTicket(t)}
                     className={`transition-colors cursor-pointer group ${
-                      isSos
-                        ? 'bg-red-50/50 hover:bg-red-50 border-l-4 border-l-red-500'
-                        : 'hover:bg-orange-50/40'
+                      isSos ? SOS_ROW_CLASS : 'hover:bg-orange-50/40'
                     }`}
                   >
-                    <td className="px-4 py-3.5 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span
-                          className={`font-mono-cf text-[12px] font-bold transition-colors ${
-                            isSos ? 'text-red-700' : 'text-orange-600 group-hover:text-orange-700'
-                          }`}
-                        >
-                          #{ticketId.slice(0, 8)}
-                        </span>
-                        {isSos && <SosBadge size="sm" />}
-                      </div>
+                    <td className="relative px-4 py-3.5 whitespace-nowrap">
+                      {isSos && <SosLeftAccentBar />}
+                      <TicketIdBadge id={ticketId} isSos={isSos} isClosedSos={isClosedSos} />
                     </td>
 
                     <td className="px-4 py-3.5 max-w-[200px]">
@@ -458,7 +641,7 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
                           </span>
                           {t.isAnonymous && (
                             <span
-                              className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200 text-[9px] font-bold"
+                              className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[9px] font-bold"
                               title="Người dân bật ẩn danh (Chỉ Quản lý điều phối xem được thông tin)"
                             >
                               Ẩn danh
@@ -484,7 +667,7 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
                           <span
                             className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${
                               resolvedSteps === stepsCount
-                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                ? 'bg-slate-100 text-slate-800 border-slate-300'
                                 : 'bg-orange-50 text-orange-700 border-orange-200'
                             }`}
                           >
@@ -497,10 +680,13 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
                     </td>
 
                     <td className="px-4 py-3.5">
-                      <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-lg border inline-flex items-center gap-1 ${si.cls}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${si.dot}`} />
-                        {si.label}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-lg border inline-flex items-center gap-1 ${si.cls}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full ${si.dot}`} />
+                          {si.label}
+                        </span>
+                        {isSos && <SosBadge size="sm" />}
+                      </div>
                     </td>
 
                     <td className="px-4 py-3.5 font-mono-cf text-[10px] text-gray-400 whitespace-nowrap">

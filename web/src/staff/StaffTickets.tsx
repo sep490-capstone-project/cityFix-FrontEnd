@@ -1,14 +1,35 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { message } from 'antd';
 import { User, statusInfo, sevInfo, priorityInfo } from '../data';
-import { getStaffAssignedTickets, StaffTicketItem, ApiError, matchesSearch } from '../services';
+import { fetchAllStaffTicketsComplete, StaffTicketItem, ApiError, matchesSearch } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
-import PageHeader, { PAGE_CONTAINER, SosBadge } from '../components/PageHeader';
+import PageHeader, {
+  PAGE_CONTAINER,
+  KPI_LABEL,
+  KPI_VALUE,
+  STATUS_CARD_BASE,
+  STATUS_CARD_INACTIVE,
+  STATUS_CARD_ACTIVE,
+  SOS_ROW_CLASS,
+  SosBadge,
+  SosLeftAccentBar,
+  TicketIdBadge,
+  hasTicketSosFlag,
+  isTicketActiveSos,
+} from '../components/PageHeader';
 
 interface Props {
   currentUser: User;
   onOpenTicket: (ticketOrId: any) => void;
 }
+
+type StaffStatusCardKey =
+  | 'all'
+  | 'ASSIGNED'
+  | 'IN_PROGRESS'
+  | 'RESOLVED'
+  | 'COMPLETED'
+  | 'CANCELLED';
 
 export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
   const [tickets, setTickets] = useState<StaffTicketItem[]>([]);
@@ -16,53 +37,17 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const [search, setSearch] = useState('');
-  const [statusF, setStatusF] = useState<string>('all');
+  const [statusF, setStatusF] = useState<StaffStatusCardKey>('all');
   const [sevF, setSevF] = useState<string>('all');
   const [priorityF, setPriorityF] = useState<string>('all');
+  const [onlySos, setOnlySos] = useState<boolean>(false);
 
   async function fetchAssignedTickets() {
     setLoading(true);
     setErrorMessage(null);
     try {
-      if (statusF === 'all') {
-        const [activeRes, completedRes] = await Promise.allSettled([
-          getStaffAssignedTickets({ page: 0, size: 100 }),
-          getStaffAssignedTickets({ status: 'COMPLETED', page: 0, size: 100 }),
-        ]);
-
-        const activeList: StaffTicketItem[] =
-          activeRes.status === 'fulfilled'
-            ? Array.isArray(activeRes.value)
-              ? activeRes.value
-              : activeRes.value?.content || (activeRes.value as any)?.data || []
-            : [];
-        const completedList: StaffTicketItem[] =
-          completedRes.status === 'fulfilled'
-            ? Array.isArray(completedRes.value)
-              ? completedRes.value
-              : completedRes.value?.content || (completedRes.value as any)?.data || []
-            : [];
-
-        const map = new Map<string, StaffTicketItem>();
-        activeList.forEach((t) => {
-          const key = t.id || t.ticketId || '';
-          if (key) map.set(key, t);
-        });
-        completedList.forEach((t) => {
-          const key = t.id || t.ticketId || '';
-          if (key) map.set(key, t);
-        });
-
-        setTickets(Array.from(map.values()));
-      } else {
-        const res = await getStaffAssignedTickets({
-          status: statusF,
-          page: 0,
-          size: 100,
-        });
-        const list = Array.isArray(res) ? res : res?.content || (res as any)?.data || [];
-        setTickets(list);
-      }
+      const list = await fetchAllStaffTicketsComplete();
+      setTickets(list);
     } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Không thể tải danh sách hồ sơ được phân công.';
       setErrorMessage(msg);
@@ -74,9 +59,61 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
 
   useEffect(() => {
     fetchAssignedTickets();
-  }, [statusF]);
+  }, []);
+
+  const normSt = (s?: string) => (s || '').trim().toUpperCase();
+
+  const assignedCount = useMemo(
+    () =>
+      tickets.filter(
+        (t) =>
+          !['IN_PROGRESS', 'COMPLETED', 'RESOLVED', 'CANCELLED', 'REJECTED'].includes(
+            normSt(t.status)
+          )
+      ).length,
+    [tickets]
+  );
+  const inProgressOnlyCount = useMemo(
+    () => tickets.filter((t) => normSt(t.status) === 'IN_PROGRESS').length,
+    [tickets]
+  );
+  const completedCount = useMemo(
+    () => tickets.filter((t) => normSt(t.status) === 'COMPLETED').length,
+    [tickets]
+  );
+  const resolvedCount = useMemo(
+    () => tickets.filter((t) => normSt(t.status) === 'RESOLVED').length,
+    [tickets]
+  );
+  const cancelledCount = useMemo(
+    () => tickets.filter((t) => ['CANCELLED', 'REJECTED'].includes(normSt(t.status))).length,
+    [tickets]
+  );
+  const totalSosCount = useMemo(
+    () => tickets.filter((t) => hasTicketSosFlag(t)).length,
+    [tickets]
+  );
+  const activeSosCount = useMemo(
+    () => tickets.filter((t) => isTicketActiveSos(t)).length,
+    [tickets]
+  );
 
   const filtered = tickets.filter((t) => {
+    const st = normSt(t.status);
+    if (onlySos && !hasTicketSosFlag(t)) return false;
+
+    if (statusF !== 'all') {
+      if (statusF === 'ASSIGNED') {
+        if (['IN_PROGRESS', 'COMPLETED', 'RESOLVED', 'CANCELLED', 'REJECTED'].includes(st)) {
+          return false;
+        }
+      } else if (statusF === 'CANCELLED') {
+        if (!['CANCELLED', 'REJECTED'].includes(st)) return false;
+      } else if (st !== statusF) {
+        return false;
+      }
+    }
+
     if (sevF !== 'all' && t.severity !== sevF) return false;
     if (priorityF !== 'all') {
       const p = (t.priority || t.subCategories?.[0]?.priority || '').toUpperCase();
@@ -100,13 +137,19 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
     return true;
   });
 
-  const isFiltered = search.trim() !== '' || statusF !== 'all' || sevF !== 'all' || priorityF !== 'all';
+  const isFiltered =
+    search.trim() !== '' ||
+    statusF !== 'all' ||
+    sevF !== 'all' ||
+    priorityF !== 'all' ||
+    onlySos;
 
   function handleResetFilters() {
     setSearch('');
     setStatusF('all');
     setSevF('all');
     setPriorityF('all');
+    setOnlySos(false);
   }
 
   const handleExportCsv = () => {
@@ -170,15 +213,8 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
     message.success(`Đã xuất ${filtered.length} hồ sơ ra báo cáo Excel (.xls)!`);
   };
 
-  const STATUS_OPTS = [
-    { value: 'all', label: 'Tất cả trạng thái' },
-    { value: 'ASSIGNED', label: 'Đã phân công' },
-    { value: 'IN_PROGRESS', label: 'Đang xử lý' },
-    { value: 'RESOLVED', label: 'Đã giải quyết' },
-    { value: 'COMPLETED', label: 'Hoàn thành' },
-    { value: 'OPEN', label: 'Mở' },
-    { value: 'CANCELLED', label: 'Đã hủy' },
-  ];
+  const completionRate =
+    tickets.length > 0 ? Math.round((completedCount / tickets.length) * 100) : 0;
 
   return (
     <div className={PAGE_CONTAINER}>
@@ -261,7 +297,96 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
         </div>
       )}
 
-      {/* 2. Thanh công cụ tìm kiếm và lọc dữ liệu */}
+      {/* 6 Thẻ Đủ Trạng Thái Được Giao Trên Cùng 1 Hàng Ngang (Scale tinh gọn, hover rõ) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 xl:gap-2.5">
+        {[
+          {
+            key: 'all' as StaffStatusCardKey,
+            label: 'Tổng được giao',
+            val: tickets.length,
+            sub: `Hoàn thành: ${completionRate}%`,
+          },
+          {
+            key: 'ASSIGNED' as StaffStatusCardKey,
+            label: 'Đã phân công',
+            val: assignedCount,
+            sub: 'Chờ bắt đầu bước',
+          },
+          {
+            key: 'IN_PROGRESS' as StaffStatusCardKey,
+            label: 'Đang xử lý',
+            val: inProgressOnlyCount,
+            sub: 'Tại hiện trường',
+          },
+          {
+            key: 'RESOLVED' as StaffStatusCardKey,
+            label: 'Đã giải quyết',
+            val: resolvedCount,
+            sub: 'Chờ nghiệm thu',
+          },
+          {
+            key: 'COMPLETED' as StaffStatusCardKey,
+            label: 'Hoàn thành',
+            val: completedCount,
+            sub: 'Đã đóng hồ sơ',
+          },
+          {
+            key: 'CANCELLED' as StaffStatusCardKey,
+            label: 'Đã hủy / từ chối',
+            val: cancelledCount,
+            sub: 'Hủy hoặc trả lại',
+          },
+        ].map((card) => {
+          const isSelected = statusF === card.key && !onlySos;
+          return (
+            <button
+              key={card.key}
+              type="button"
+              title={`${card.label}: ${card.val} hồ sơ (${card.sub})`}
+              onClick={() => {
+                const next = isSelected && card.key !== 'all' ? 'all' : card.key;
+                setStatusF(next);
+                setOnlySos(false);
+              }}
+              className={`${STATUS_CARD_BASE} ${
+                isSelected ? STATUS_CARD_ACTIVE : STATUS_CARD_INACTIVE
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1 w-full">
+                <span className={`${KPI_LABEL} truncate`}>{card.label}</span>
+                <span
+                  className={`w-2 h-2 rounded-full flex-shrink-0 transition-colors ${
+                    isSelected
+                      ? 'bg-orange-600 ring-2 ring-orange-500/25'
+                      : 'bg-slate-300 group-hover:bg-orange-500'
+                  }`}
+                />
+              </div>
+              <div className="my-1.5 flex items-baseline gap-1">
+                <span
+                  className={`${KPI_VALUE} transition-colors ${
+                    isSelected
+                      ? 'text-orange-600'
+                      : 'text-slate-900 group-hover:text-orange-600'
+                  }`}
+                >
+                  {loading ? '...' : card.val}
+                </span>
+                <span className="text-[10.5px] text-slate-400">hồ sơ</span>
+              </div>
+              <div
+                className={`text-[10px] leading-3.5 pt-1.5 border-t border-slate-100 truncate w-full ${
+                  isSelected ? 'text-orange-700 font-medium' : 'text-slate-400'
+                }`}
+              >
+                {card.sub}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 2. Thanh công cụ tìm kiếm và lọc dữ liệu (đã bỏ dropdown trạng thái trùng lặp) */}
       <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-wrap items-center gap-2.5 shadow-xs">
         <div className="relative flex-1 min-w-[240px] sm:min-w-[280px]">
           <svg
@@ -286,18 +411,6 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
         </div>
 
         <select
-          value={statusF}
-          onChange={(e) => setStatusF(e.target.value)}
-          className="h-9 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-orange-500 rounded-xl px-3 text-[12px] text-slate-700 font-semibold outline-none cursor-pointer transition-all"
-        >
-          {STATUS_OPTS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
-            </option>
-          ))}
-        </select>
-
-        <select
           value={priorityF}
           onChange={(e) => setPriorityF(e.target.value)}
           className="h-9 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-orange-500 rounded-xl px-3 text-[12px] text-slate-700 font-semibold outline-none cursor-pointer transition-all"
@@ -308,6 +421,25 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
           <option value="MEDIUM">Trung bình</option>
           <option value="LOW">Thấp</option>
         </select>
+
+        <button
+          type="button"
+          onClick={() => setOnlySos((v) => !v)}
+          className={`h-9 px-3 rounded-xl text-[12px] font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+            onlySos
+              ? 'bg-red-600 text-white border-red-700 ring-2 ring-red-500/20 shadow-2xs'
+              : totalSosCount > 0
+              ? 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100'
+              : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-red-200 hover:text-red-600'
+          }`}
+        >
+          <span
+            className={`w-2 h-2 rounded-full ${
+              onlySos ? 'bg-white animate-ping' : activeSosCount > 0 ? 'bg-red-600 animate-ping' : 'bg-slate-400'
+            }`}
+          />
+          <span>Khẩn cấp · SOS ({totalSosCount})</span>
+        </button>
 
         {isFiltered && (
           <button
@@ -386,51 +518,49 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
                 const ticketId = t.id || t.ticketId || '';
                 const si = statusInfo(t.status as any);
                 const pi = priorityInfo(t.priority || t.subCategories?.[0]?.priority);
-                const isClosed = ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(
-                  (t.status || '').toUpperCase()
-                );
-                const isSos =
-                  !isClosed &&
-                  Boolean(t.isLifeThreatening ?? (t as any).lifeThreatening);
+                const isSos = isTicketActiveSos(t);
+                const isClosedSos = !isSos && hasTicketSosFlag(t);
 
                 return (
                   <tr
                     key={ticketId}
                     onClick={() => onOpenTicket(t)}
                     className={`transition-colors cursor-pointer group ${
-                      isSos
-                        ? 'bg-red-50/60 hover:bg-red-100/60 border-l-4 border-l-red-600'
-                        : 'hover:bg-orange-50/40'
+                      isSos ? SOS_ROW_CLASS : 'hover:bg-orange-50/40'
                     }`}
                   >
-                    <td className="px-4 py-3.5 whitespace-nowrap">
-                      <div className="flex flex-col gap-1">
-                        <span
-                          className={`font-mono-cf text-xs font-bold transition-colors ${
-                            isSos ? 'text-red-700' : 'text-slate-800 group-hover:text-orange-600'
-                          }`}
-                        >
-                          #{ticketId.slice(0, 8)}
-                        </span>
-                        {isSos && <SosBadge size="sm" />}
-                      </div>
+                    <td className="relative px-4 py-3.5 whitespace-nowrap">
+                      {isSos && <SosLeftAccentBar />}
+                      <TicketIdBadge id={ticketId} isSos={isSos} isClosedSos={isClosedSos} />
                     </td>
 
-                    <td className="px-4 py-3.5 font-bold text-gray-900 max-w-[160px] truncate">
+                    <td
+                      className={`px-4 py-3.5 font-bold max-w-[160px] truncate ${
+                        isSos ? 'text-red-950' : 'text-slate-900'
+                      }`}
+                    >
                       {t.categoryName ||
                         (Array.isArray(t.subCategories) &&
                           (t.subCategories[0]?.name || (t.subCategories[0] as any)?.subCategoryName)) ||
                         '—'}
                     </td>
 
-                    <td className="px-4 py-3.5 text-gray-600 max-w-[200px] truncate" title={t.address || ''}>
+                    <td className="px-4 py-3.5 text-slate-600 max-w-[200px] truncate" title={t.address || ''}>
                       {t.address || '—'}
                     </td>
 
                     <td className="px-4 py-3.5 whitespace-nowrap">
-                      <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-lg border ${pi.cls}`}>
-                        {pi.label}
-                      </span>
+                      {isSos ? (
+                        <SosBadge size="sm" />
+                      ) : isClosedSos ? (
+                        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-lg bg-red-50 text-red-700 border border-red-200">
+                          SOS · Đã đóng
+                        </span>
+                      ) : (
+                        <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-lg border ${pi.cls}`}>
+                          {pi.label}
+                        </span>
+                      )}
                     </td>
 
                     <td className="px-4 py-3.5 whitespace-nowrap">

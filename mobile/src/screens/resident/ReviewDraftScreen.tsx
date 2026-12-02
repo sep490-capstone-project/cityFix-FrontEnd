@@ -141,7 +141,7 @@ export default function ReviewDraftScreen({
       const uniqueSubCatIds = Array.from(new Set(effectiveSubCatIds.filter(Boolean)));
 
       if (uniqueSubCatIds.length === 0) {
-        throw new Error('Chưa có danh mục con (subCategory). Vui lòng thử phân tích lại ảnh.');
+        throw new Error('Chưa xác định được danh mục con của sự cố. Vui lòng thử phân tích lại ảnh.');
       }
 
       const effectiveCatId =
@@ -308,7 +308,7 @@ export default function ReviewDraftScreen({
           <View style={styles.card}>
             <View style={styles.cardHeader}>
               <View style={styles.orangeIndicator} />
-              <Text style={styles.cardTitle}>NGƯỜI BÁO CÁO</Text>
+              <Text style={styles.cardTitle}>NGƯỜI PHẢN ÁNH</Text>
             </View>
             <View style={styles.cardBody}>
               <View style={styles.userRow}>
@@ -367,8 +367,8 @@ export default function ReviewDraftScreen({
                   </View>
                   <Text style={{ fontSize: 11, color: '#64748b', marginTop: 3, lineHeight: 16 }}>
                     {draft.isAnonymous
-                      ? 'Đã bật: Ẩn thông tin của bạn với Nhân viên hiện trường & Cộng đồng (chỉ Quản lý xem được).'
-                      : 'Tắt: Hiển thị tên và số điện thoại người phản ánh cho đơn vị xử lý.'}
+                      ? 'Đã bật: Ẩn thông tin của bạn với Cán bộ kỹ thuật & Cộng đồng (chỉ Quản lý điều phối xem được).'
+                      : 'Tắt: Hiển thị tên và số điện thoại người phản ánh cho cơ quan phụ trách.'}
                   </Text>
                 </View>
                 <Switch

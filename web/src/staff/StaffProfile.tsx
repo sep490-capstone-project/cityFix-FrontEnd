@@ -173,10 +173,10 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
     { label: 'Mã nhân sự', val: profile.userId || currentUser.userId, mono: true },
     { label: 'Họ và tên', val: displayFullName },
     { label: 'Email', val: displayEmail, mono: true },
-    { label: 'Điện thoại', val: profile.phoneNumber || currentUser.phoneNumber, mono: true },
+    { label: 'Số điện thoại', val: profile.phoneNumber || currentUser.phoneNumber, mono: true },
     { label: 'Vai trò', val: displayRoleLabel },
-    { label: 'Cơ quan', val: dept?.name || profile.departmentId || currentUser.departmentId || '—' },
-    { label: 'Trạng thái', val: displayStatus === 'ACTIVE' ? 'Đang hoạt động' : 'Không hoạt động' },
+    { label: 'Cơ quan phụ trách', val: dept?.name || profile.departmentId || currentUser.departmentId || '—' },
+    { label: 'Trạng thái', val: displayStatus === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm khóa' },
     { label: 'Tỉnh / Thành phố', val: profile.province || currentUser.province },
     { label: 'Phường / Xã', val: profile.ward || currentUser.ward },
     { label: 'Địa chỉ', val: profile.address || currentUser.address },
@@ -300,7 +300,7 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
                   value={editForm.province}
                   onChange={(e) => setEditForm({ ...editForm, province: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-[13px] text-gray-800 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
-                  placeholder="Tp Ho Chi Minh"
+                  placeholder="TP. Hồ Chí Minh"
                 />
               </div>
               <div>

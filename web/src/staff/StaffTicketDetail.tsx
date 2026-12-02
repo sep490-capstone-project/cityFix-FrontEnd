@@ -392,7 +392,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
   // API 5: Upload bằng chứng xử lý
   async function handleEvidenceSubmit() {
     if (evidenceFiles.length === 0) {
-      setFeedback({ type: 'error', message: 'Vui lòng chọn ít nhất 1 file hình ảnh hoặc video minh chứng.' });
+      setFeedback({ type: 'error', message: 'Vui lòng chọn ít nhất 1 tệp hình ảnh hoặc video minh chứng.' });
       return;
     }
     setSubmitting(true);
@@ -404,7 +404,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
     if (!targetStepId) {
       setFeedback({
         type: 'error',
-        message: 'Hồ sơ chưa có bước quy trình (stepId) để đính kèm bằng chứng. Vui lòng kiểm tra lại danh sách bước.',
+        message: 'Hồ sơ chưa có bước xử lý để đính kèm minh chứng. Vui lòng kiểm tra lại danh sách bước.',
       });
       return;
     }
@@ -507,9 +507,9 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
           <button
             type="button"
             onClick={() => openEvidenceModal()}
-            className="h-9 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
+            className="h-9 px-3.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
           >
-            <CameraIcon className="w-3.5 h-3.5 text-white" /> Gửi bằng chứng
+            <CameraIcon className="w-3.5 h-3.5 text-white" /> Gửi minh chứng
           </button>
 
           <button
@@ -524,10 +524,10 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
           <button
             type="button"
             onClick={() => openRequestModal()}
-            className="h-9 px-3.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
+            className="h-9 px-3.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700 font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
             title="Cán bộ kỹ thuật tạo yêu cầu gửi tới Quản lý điều phối"
           >
-            <SendIcon className="w-3.5 h-3.5 text-indigo-700" /> Gửi yêu cầu tới Quản lý điều phối
+            <SendIcon className="w-3.5 h-3.5 text-orange-600" /> Gửi yêu cầu tới Quản lý điều phối
           </button>
         </>
         ) : undefined
@@ -722,11 +722,13 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                     <div
                       key={stepInstanceId || i}
                       className={`p-4 rounded-2xl border transition-all space-y-3 ${
-                        isDone
-                          ? 'bg-emerald-50/30 border-emerald-200/80'
+                        st.status === 'COMPLETED'
+                          ? 'bg-slate-50/90 border-slate-200'
+                          : st.status === 'RESOLVED'
+                          ? 'bg-orange-50/60 border-orange-300'
                           : st.status === 'IN_PROGRESS'
-                          ? 'bg-orange-50/20 border-orange-200'
-                          : 'bg-gray-50/70 border-gray-200'
+                          ? 'bg-orange-50/30 border-orange-200'
+                          : 'bg-white border-slate-200'
                       }`}
                     >
                       {/* Tiêu đề bước & Hành động */}
@@ -734,11 +736,13 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                         <div className="flex items-start gap-2.5 min-w-[200px] flex-1">
                           <span
                             className={`w-6 h-6 rounded-lg font-bold text-xs flex items-center justify-center flex-shrink-0 mt-0.5 shadow-2xs ${
-                              isDone
-                                ? 'bg-emerald-600 text-white'
+                              st.status === 'COMPLETED'
+                                ? 'bg-slate-800 text-white'
+                                : st.status === 'RESOLVED'
+                                ? 'bg-orange-500 text-white'
                                 : st.status === 'IN_PROGRESS'
                                 ? 'bg-orange-600 text-white'
-                                : 'bg-gray-200 text-gray-700'
+                                : 'bg-slate-200 text-slate-700'
                             }`}
                           >
                             {st.orderIndex !== undefined ? st.orderIndex + 1 : i + 1}
@@ -765,15 +769,15 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                               {/* Huy hiệu: Có thể làm ngay tức thì hay Phải chờ */}
                               {!isDone && (
                                 readiness.canDoNow ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-300 text-[10px] font-bold shadow-2xs">
-                                    <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-emerald-500" /> Có thể làm ngay tức thì</span>
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-orange-50 text-orange-800 border border-orange-200 text-[10px] font-bold shadow-2xs">
+                                    <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-orange-500" /> Có thể làm ngay tức thì</span>
                                     <span className="font-normal opacity-85">
                                       ({readiness.hasDependencies ? 'Các bước tiền đề đã xong' : 'Bước độc lập'})
                                     </span>
                                   </span>
                                 ) : (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 text-amber-900 border border-amber-300 text-[10px] font-bold shadow-2xs">
-                                    <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-amber-500" /> Phải chờ bước phụ thuộc</span>
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold shadow-2xs">
+                                    <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-slate-400" /> Phải chờ bước phụ thuộc</span>
                                     <span className="font-normal opacity-85">
                                       ({readiness.pendingDependencies.length} bước chưa xong)
                                     </span>
@@ -784,17 +788,17 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
 
                             {/* Chi tiết các bước phụ thuộc cần chờ */}
                             {!isDone && !readiness.canDoNow && readiness.pendingDependencies.length > 0 && (
-                              <div className="mt-1.5 p-2 bg-amber-50/70 border border-amber-200 rounded-xl text-[10px] text-amber-900 flex items-center gap-1.5 flex-wrap">
-                                <span className="font-bold text-amber-950 flex items-center gap-1">
-                                  <span className="inline-flex items-center gap-1"><AlertTriangleIcon className="w-3 h-3 text-amber-700 flex-shrink-0" /> Phải chờ hoàn tất bước:</span>
+                              <div className="mt-1.5 p-2 bg-slate-50 border border-slate-200 rounded-xl text-[10px] text-slate-700 flex items-center gap-1.5 flex-wrap">
+                                <span className="font-bold text-slate-800 flex items-center gap-1">
+                                  <span className="inline-flex items-center gap-1"><AlertTriangleIcon className="w-3 h-3 text-slate-500 flex-shrink-0" /> Phải chờ hoàn tất bước:</span>
                                 </span>
                                 {readiness.pendingDependencies.map((pd, pidx) => (
                                   <span
                                     key={pd.id || pidx}
-                                    className="px-2 py-0.5 rounded-md bg-white border border-amber-300 text-amber-900 text-[9px] font-semibold shadow-2xs inline-flex items-center gap-1"
+                                    className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-800 text-[9px] font-semibold shadow-2xs inline-flex items-center gap-1"
                                   >
                                     <span>{pd.name}</span>
-                                    <span className="text-[8px] px-1 py-0.2 rounded bg-amber-100 text-amber-800 font-normal">
+                                    <span className="text-[8px] px-1 py-0.2 rounded bg-slate-100 text-slate-600 font-normal">
                                       {pd.status === 'IN_PROGRESS' ? 'Đang xử lý' : 'Chưa xử lý'}
                                     </span>
                                   </span>
@@ -833,22 +837,22 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                               <button
                                 type="button"
                                 onClick={() => openEvidenceForStep(stepInstanceId)}
-                                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition-all shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
+                                className="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px] transition-all shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
                                 title="Tải ảnh/video kết quả xử lý cho riêng bước này"
                               >
                                 <CameraIcon className="w-3.5 h-3.5 text-white" />
-                                <span>Tải bằng chứng</span>
+                                <span>Tải minh chứng</span>
                               </button>
 
                               {/* Báo cáo / Yêu cầu riêng cho bước */}
                               <button
                                 type="button"
                                 onClick={() => openRequestModal(stepInstanceId, `Yêu cầu hỗ trợ bước: ${getStepTitle(st, i)}`)}
-                                className="px-2.5 py-1.5 rounded-xl border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold text-[11px] transition-all shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
-                                title="Gửi yêu cầu hoặc báo cáo vấn đề của bước này lên Quản lý điều phối"
+                                className="px-2.5 py-1.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700 font-bold text-[11px] transition-all shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
+                                title="Gửi yêu cầu hoặc báo vướng mắc của bước này lên Quản lý điều phối"
                               >
-                                <MessageSquareIcon className="w-3.5 h-3.5 text-indigo-700" />
-                                <span>Báo cáo bước</span>
+                                <MessageSquareIcon className="w-3.5 h-3.5 text-orange-600" />
+                                <span>Báo vướng mắc</span>
                               </button>
                             </>
                           )}
@@ -889,12 +893,12 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
             )}
           </div>
 
-          {/* 2. TỔNG HỢP TOÀN BỘ BẰNG CHỨNG HIỆN TRƯỜNG */}
+          {/* 2. TỔNG HỢP TOÀN BỘ MINH CHỨNG HIỆN TRƯỜNG */}
           <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4 shadow-xs">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
               <div>
                 <h3 className={SECTION_TITLE}>
-                  Kho bằng chứng & hình ảnh tổng hợp ({evidencesList.length})
+                  Kho minh chứng & hình ảnh tổng hợp ({evidencesList.length})
                 </h3>
                 <p className="text-[12px] text-slate-500 mt-0.5">
                   Toàn bộ hình ảnh, video nghiệm thu đã tải lên của hồ sơ
@@ -906,7 +910,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                   onClick={() => openEvidenceModal()}
                   className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-[11px] transition-all shadow-xs cursor-pointer active:scale-95"
                 >
-                  + Tải thêm bằng chứng
+                  + Tải thêm minh chứng
                 </button>
               )}
             </div>
@@ -915,7 +919,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               <div className="p-8 text-center border border-dashed border-gray-200 rounded-2xl bg-gray-50/50 space-y-2">
                 <p className="text-[13px] font-bold text-gray-500">Chưa có minh chứng xử lý nào được tải lên</p>
                 <p className="text-[11px] text-gray-400">
-                  Tải bằng chứng tại từng bước ở trên hoặc nhấn "Tải thêm bằng chứng" để nộp kết quả nghiệm thu
+                  Tải minh chứng tại từng bước ở trên hoặc nhấn "Tải thêm minh chứng" để nộp kết quả nghiệm thu
                 </p>
               </div>
             ) : (
@@ -929,7 +933,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                     <div className="aspect-video relative overflow-hidden bg-gray-200">
                       <img
                         src={ev.imageUrl}
-                        alt="Bằng chứng"
+                        alt="Minh chứng xử lý"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-bold">
@@ -938,7 +942,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                     </div>
                     <div className="p-2 space-y-0.5">
                       <p className="text-[11px] text-gray-800 font-semibold line-clamp-2">
-                        {ev.resolutionNote || 'Bằng chứng xử lý'}
+                        {ev.resolutionNote || 'Minh chứng xử lý'}
                       </p>
                       <div className="flex items-center justify-between text-[10px] text-gray-400 font-mono-cf pt-1">
                         <span>{ev.staffName || 'Cán bộ kỹ thuật'}</span>
@@ -959,11 +963,11 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
           <div className="bg-white rounded-2xl border border-gray-200 max-w-lg w-full p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <div className="flex items-center gap-2">
-                <span className="w-8 h-8 rounded-xl bg-indigo-50 border border-indigo-200 flex items-center justify-center text-indigo-600 text-sm">
-                  <SendIcon className="w-4 h-4 text-indigo-600" />
+                <span className="w-8 h-8 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center text-orange-600 text-sm">
+                  <SendIcon className="w-4 h-4 text-orange-600" />
                 </span>
                 <div>
-                  <h3 className="text-[15px] font-bold text-gray-900">Gửi yêu cầu tới Quản lý điều phối điều phối</h3>
+                  <h3 className="text-[15px] font-bold text-gray-900">Gửi yêu cầu tới Quản lý điều phối</h3>
                   <p className="text-[11px] text-gray-500">
                     Tạo thông báo thời gian thực gửi Quản lý điều phối để xem xét & điều chỉnh hồ sơ
                   </p>
@@ -984,9 +988,9 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               <div className="flex flex-wrap gap-1.5">
                 {[
                   {
-                    label: 'Chuyển giao phòng ban',
-                    title: 'Đề xuất chuyển giao hồ sơ sang phòng ban khác',
-                    content: 'Kính gửi Quản lý điều phối: Hồ sơ này không thuộc chuyên môn xử lý của phòng ban hiện tại. Đề xuất xem xét chuyển giao sang phòng ban phụ trách phù hợp.',
+                    label: 'Chuyển giao cơ quan phụ trách',
+                    title: 'Đề xuất chuyển giao hồ sơ sang cơ quan phụ trách khác',
+                    content: 'Kính gửi Quản lý điều phối: Hồ sơ này không thuộc chuyên môn xử lý của cơ quan hiện tại. Đề xuất xem xét chuyển giao sang cơ quan phụ trách phù hợp.',
                   },
                   {
                     label: 'Đề xuất từ chối hồ sơ',
@@ -994,9 +998,9 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                     content: 'Kính gửi Quản lý điều phối: Qua khảo sát thực tế, sự cố không tồn tại hoặc phản ánh không đúng sự thật. Đề xuất Quản lý điều phối xem xét từ chối hồ sơ.',
                   },
                   {
-                    label: 'Đề xuất gia hạn deadline',
-                    title: 'Đề xuất gia hạn thời gian xử lý sự cố',
-                    content: 'Kính gửi Quản lý điều phối: Do điều kiện khách quan (thời tiết / vật tư chưa về kịp), bước xử lý cần thêm thời gian để hoàn thành đúng tiêu chuẩn. Đề xuất gia hạn deadline.',
+                    label: 'Đề xuất gia hạn thời hạn xử lý',
+                    title: 'Đề xuất gia hạn thời hạn xử lý sự cố',
+                    content: 'Kính gửi Quản lý điều phối: Do điều kiện khách quan (thời tiết / vật tư chưa về kịp), bước xử lý cần thêm thời gian để hoàn thành đúng tiêu chuẩn. Đề xuất gia hạn thời hạn xử lý.',
                   },
                   {
                     label: 'Xin hỗ trợ nhân lực/vật tư',
@@ -1011,7 +1015,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                       setRequestTitle(preset.title);
                       setRequestContent(preset.content);
                     }}
-                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-gray-50 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 border border-gray-200 text-gray-700 transition-colors cursor-pointer"
+                    className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-gray-50 hover:bg-orange-50 hover:text-orange-700 hover:border-orange-200 border border-gray-200 text-gray-700 transition-colors cursor-pointer"
                   >
                     {preset.label}
                   </button>
@@ -1028,14 +1032,14 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                 <select
                   value={requestStepId}
                   onChange={(e) => setRequestStepId(e.target.value)}
-                  className="w-full bg-gray-50 border border-gray-300 rounded-xl p-2.5 text-xs text-gray-800 font-medium outline-none focus:border-indigo-500"
+                  className="w-full bg-gray-50 border border-gray-300 rounded-xl p-2.5 text-xs text-gray-800 font-medium outline-none focus:border-orange-500"
                 >
                   <option value="">-- Toàn bộ hồ sơ (Không gắn riêng bước cụ thể) --</option>
                   {ticket.steps.map((st, i) => {
                     const stId = st.id || (st as any).ticketStepId || st.stepId || '';
                     return (
                       <option key={stId || i} value={stId}>
-                        Bước {st.orderIndex !== undefined ? st.orderIndex + 1 : i + 1}: {getStepTitle(st, i)} ({st.status || 'PENDING'})
+                        Bước {st.orderIndex !== undefined ? st.orderIndex + 1 : i + 1}: {getStepTitle(st, i)} ({statusInfo(st.status || 'PENDING').label})
                       </option>
                     );
                   })}
@@ -1054,7 +1058,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                 onChange={(e) => setRequestTitle(e.target.value)}
                 maxLength={255}
                 placeholder="Ví dụ: Đề xuất gia hạn thời gian / Chuyển giao phòng ban..."
-                className="w-full bg-gray-50 border border-gray-300 rounded-xl p-2.5 text-xs text-gray-800 outline-none focus:border-indigo-500 font-semibold"
+                className="w-full bg-gray-50 border border-gray-300 rounded-xl p-2.5 text-xs text-gray-800 outline-none focus:border-orange-500 font-semibold"
               />
             </div>
 
@@ -1068,7 +1072,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                 onChange={(e) => setRequestContent(e.target.value)}
                 rows={4}
                 placeholder="Nhập chi tiết lý do, nguyên nhân thực tế tại hiện trường và đề xuất cụ thể..."
-                className="w-full bg-gray-50 border border-gray-300 rounded-xl p-2.5 text-xs text-gray-800 outline-none focus:border-indigo-500 resize-none font-medium"
+                className="w-full bg-gray-50 border border-gray-300 rounded-xl p-2.5 text-xs text-gray-800 outline-none focus:border-orange-500 resize-none font-medium"
               />
             </div>
 
@@ -1084,7 +1088,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                 type="button"
                 onClick={handleRequestSubmit}
                 disabled={submitting || !requestTitle.trim() || !requestContent.trim()}
-                className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-xs cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
+                className="flex-1 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs cursor-pointer disabled:opacity-50 flex items-center justify-center gap-1.5"
               >
                 {submitting ? (
                   <>
@@ -1179,15 +1183,15 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-gray-200 max-w-lg w-full p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="text-base font-bold text-gray-900 flex items-center gap-1.5"><CameraIcon className="w-4 h-4 text-gray-700" /> Tải lên bằng chứng xử lý</h3>
+              <h3 className="text-base font-bold text-gray-900 flex items-center gap-1.5"><CameraIcon className="w-4 h-4 text-gray-700" /> Tải lên minh chứng xử lý</h3>
               <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-gray-700 cursor-pointer">✕</button>
             </div>
 
-            {/* Chọn bước nếu vé có nhiều bước */}
+            {/* Chọn bước nếu hồ sơ có nhiều bước */}
             {ticket.steps && ticket.steps.length > 0 ? (
               <div>
                 <label className="text-[11px] font-bold text-gray-500 block mb-1.5">
-                  Bước quy trình xử lý minh chứng:
+                  Bước xử lý áp dụng:
                 </label>
                 <select
                   value={selectedStepId}
@@ -1205,7 +1209,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[12px] text-amber-800 flex items-start gap-2">
                 <AlertTriangleIcon className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-bold">Hồ sơ chưa có bước quy trình (step)</p>
+                  <p className="font-bold">Hồ sơ chưa có bước xử lý</p>
                   <p className="text-[11px] text-amber-700 mt-0.5">
                     Hệ thống yêu cầu gắn minh chứng với một bước xử lý cụ thể. Vui lòng kiểm tra lại quy trình xử lý.
                   </p>
@@ -1213,10 +1217,10 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               </div>
             )}
 
-            {/* Chọn file */}
+            {/* Chọn tệp */}
             <div>
               <label className="text-[11px] font-bold text-gray-500 block mb-1.5">
-                Chọn file minh chứng (ảnh/video, tối đa 7 files):
+                Chọn tệp minh chứng (ảnh/video, tối đa 7 tệp):
               </label>
               <input
                 type="file"
@@ -1258,11 +1262,11 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
             </div>
 
             {/* Hướng dẫn quy trình xử lý */}
-            <div className="p-3 bg-blue-50/80 border border-blue-200/80 rounded-xl text-[12px] text-blue-900 flex items-start gap-2.5">
-              <InfoIcon className="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" />
+            <div className="p-3 bg-orange-50/70 border border-orange-200 rounded-xl text-[12px] text-slate-800 flex items-start gap-2.5">
+              <InfoIcon className="w-4 h-4 text-orange-600 flex-shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <p className="font-bold text-[12px] text-blue-950">Quy trình nghiệm thu:</p>
-                <p className="text-[11px] text-blue-800 leading-relaxed">
+                <p className="font-bold text-[12px] text-orange-800">Quy trình nghiệm thu:</p>
+                <p className="text-[11px] text-slate-700 leading-relaxed">
                   Gửi minh chứng sẽ chuyển bước này sang trạng thái <strong>"Đã giải quyết"</strong>. Khi <strong>tất cả các bước</strong> của hồ sơ đều được giải quyết, hồ sơ sẽ chuyển sang <strong>"Đã giải quyết"</strong> để Quản lý điều phối thẩm định và phê duyệt hoàn thành.
                 </p>
               </div>
@@ -1280,9 +1284,9 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                 type="button"
                 onClick={handleEvidenceSubmit}
                 disabled={submitting || evidenceFiles.length === 0}
-                className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-xs cursor-pointer disabled:opacity-50"
+                className="flex-1 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs cursor-pointer disabled:opacity-50"
               >
-                {submitting ? 'Đang tải lên...' : `Tải lên (${evidenceFiles.length} file)`}
+                {submitting ? 'Đang tải lên...' : `Tải lên (${evidenceFiles.length} tệp)`}
               </button>
             </div>
           </div>

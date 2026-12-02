@@ -606,7 +606,7 @@ export default function Register({
                     className={inputCls(errors.password)}
                   />
                 </Field>
-                <Field label="Xác nhận MK" error={errors.confirmPassword}>
+                <Field label="Xác nhận mật khẩu" error={errors.confirmPassword}>
                   <input
                     type="password"
                     value={form.confirmPassword}

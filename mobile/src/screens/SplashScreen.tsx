@@ -137,10 +137,10 @@ export default function SplashScreen({ user, onFinish }: Props) {
   const screenFadeOut = useRef(new Animated.Value(1)).current;
 
   const isStaff = (user?.role || '').toUpperCase() === 'STAFF';
-  const roleName = isStaff ? 'Đội ngũ Kỹ thuật' : 'Cư dân';
+  const roleName = isStaff ? 'Cán bộ kỹ thuật' : 'Cư dân';
   const displayName = user?.fullName?.trim()
     ? user.fullName.trim()
-    : (isStaff ? 'Kỹ thuật viên' : 'Cư dân');
+    : (isStaff ? 'Cán bộ kỹ thuật' : 'Cư dân');
 
   useEffect(() => {
     // Vòng lặp xoay & thở liên tục của 3 lớp sóng chất lỏng đồng tâm

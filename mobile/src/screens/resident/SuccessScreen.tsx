@@ -236,7 +236,7 @@ export default function SuccessScreen({
                 style={styles.codeTouchArea}
               >
                 <View style={styles.ticketLabelRow}>
-                  <Text style={styles.ticketLabel}>MÃ HỒ SƠ BÁO CÁO SỰ CỐ</Text>
+                  <Text style={styles.ticketLabel}>MÃ PHẢN ÁNH</Text>
                   <Ionicons name="copy-outline" size={12} color="#94a3b8" />
                 </View>
                 <Text style={styles.ticketIdText}>{displayTicketId}</Text>
@@ -276,7 +276,7 @@ export default function SuccessScreen({
               <View style={styles.infoGridItem}>
                 <View style={styles.gridItemHeader}>
                   <Ionicons name="construct-outline" size={14} color="#64748b" />
-                  <Text style={styles.gridLabel}>Loại sự cố</Text>
+                  <Text style={styles.gridLabel}>Danh mục sự cố</Text>
                 </View>
                 <Text style={styles.gridValue} numberOfLines={1}>
                   {categoryName}
@@ -312,18 +312,18 @@ export default function SuccessScreen({
               <View style={styles.infoGridItem}>
                 <View style={styles.gridItemHeader}>
                   <Ionicons name="business-outline" size={14} color="#64748b" />
-                  <Text style={styles.gridLabel}>Cơ quan tiếp nhận</Text>
+                  <Text style={styles.gridLabel}>Cơ quan phụ trách</Text>
                 </View>
                 <Text style={styles.gridValue} numberOfLines={2}>
                   {agencyName}
                 </Text>
               </View>
 
-              {/* 3. Mức độ ưu tiên / nghiêm trọng */}
+              {/* 3. Độ ưu tiên */}
               <View style={styles.infoGridItem}>
                 <View style={styles.gridItemHeader}>
                   <Ionicons name="alert-circle-outline" size={14} color="#64748b" />
-                  <Text style={styles.gridLabel}>Mức độ</Text>
+                  <Text style={styles.gridLabel}>Độ ưu tiên</Text>
                 </View>
                 <Text style={[styles.gridValue, { color: severityInfo.color }]}>
                   {severityInfo.label}
@@ -334,7 +334,7 @@ export default function SuccessScreen({
               <View style={styles.infoGridItem}>
                 <View style={styles.gridItemHeader}>
                   <Ionicons name="time-outline" size={14} color="#64748b" />
-                  <Text style={styles.gridLabel}>Thời hạn dự kiến</Text>
+                  <Text style={styles.gridLabel}>Thời hạn xử lý</Text>
                 </View>
                 <Text style={styles.gridValue}>{deadlineText}</Text>
               </View>
@@ -350,16 +350,16 @@ export default function SuccessScreen({
                 </Text>
               </View>
 
-              {/* 6. Phương thức vị trí */}
+              {/* 6. Phương thức định vị */}
               <View style={styles.infoGridItem}>
                 <View style={styles.gridItemHeader}>
                   <Ionicons name="navigate-outline" size={14} color="#64748b" />
-                  <Text style={styles.gridLabel}>Phương thức</Text>
+                  <Text style={styles.gridLabel}>Định vị</Text>
                 </View>
                 <Text style={styles.gridValue}>
                   {(ticket?.locationMethod || draft?.locationMethod) === 'MANUAL_ENTRY'
                     ? 'Ghim thủ công'
-                    : 'GPS Tự động'}
+                    : 'GPS tự động'}
                 </Text>
               </View>
             </View>
@@ -368,7 +368,7 @@ export default function SuccessScreen({
             <View style={styles.addressBox}>
               <Ionicons name="location-outline" size={16} color="#64748b" style={{ marginTop: 1 }} />
               <View style={{ flex: 1 }}>
-                <Text style={styles.addressLabel}>Địa điểm phản ánh</Text>
+                <Text style={styles.addressLabel}>Địa chỉ hiện trường</Text>
                 <Text style={styles.addressValue} numberOfLines={2}>
                   {address}
                 </Text>

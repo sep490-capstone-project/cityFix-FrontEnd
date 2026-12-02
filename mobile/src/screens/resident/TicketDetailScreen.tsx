@@ -657,15 +657,15 @@ export default function TicketDetailScreen({
             </View>
             <View style={styles.infoList}>
               {[
-                { label: 'Mã hồ sơ', value: formatShortTicketCode(ticket.id) },
-                { label: 'Loại sự cố', value: ticket.category },
-                { label: 'Địa điểm', value: ticket.address },
+                { label: 'Mã phản ánh', value: formatShortTicketCode(ticket.id) },
+                { label: 'Danh mục sự cố', value: ticket.category },
+                { label: 'Địa chỉ hiện trường', value: ticket.address },
                 { label: 'Thời gian gửi', value: ticket.submittedAt },
                 {
-                  label: 'Vị trí',
-                  value: ticket.locationMethod === 'AUTO_GPS' ? 'GPS Tự động' : 'Ghim thủ công',
+                  label: 'Định vị',
+                  value: ticket.locationMethod === 'AUTO_GPS' ? 'GPS tự động' : 'Ghim thủ công',
                 },
-                { label: 'Cơ quan xử lý', value: ticket.agency },
+                { label: 'Cơ quan phụ trách', value: ticket.agency },
                 { label: 'Thời hạn xử lý', value: ticket.deadline },
               ].map((row, idx) => (
                 <View key={idx} style={styles.infoRow}>
@@ -676,7 +676,7 @@ export default function TicketDetailScreen({
             </View>
           </View>
 
-          {/* Action CTA for Resolved Tickets: Xem bằng chứng (Đưa lên đầu) */}
+          {/* Action CTA for Resolved Tickets: Xem minh chứng (Đưa lên đầu) */}
           {isCompleted ? (
             <TouchableOpacity
               style={styles.resolutionBtn}
@@ -685,7 +685,7 @@ export default function TicketDetailScreen({
             >
               <Ionicons name="images-outline" size={20} color="#ffffff" />
               <Text style={styles.resolutionBtnText}>
-                XEM BẰNG CHỨNG XỬ LÝ ({allEvidences.length})
+                XEM MINH CHỨNG XỬ LÝ ({allEvidences.length})
               </Text>
             </TouchableOpacity>
           ) : null}
@@ -955,12 +955,12 @@ export default function TicketDetailScreen({
                 ) : (
                   <>
                     <Ionicons name="trash-outline" size={18} color="#dc2626" />
-                    <Text style={styles.cancelBtnText}>HỦY HỒ SƠ BÁO CÁO PHẢN ÁNH</Text>
+                    <Text style={styles.cancelBtnText}>HỦY PHẢN ÁNH</Text>
                   </>
                 )}
               </TouchableOpacity>
               <Text style={styles.cancelHintText}>
-                Người dân chỉ có thể hủy khi hồ sơ báo cáo đang ở trạng thái Mới tiếp nhận (chưa phân công xử lý).
+                Người dân chỉ có thể hủy khi phản ánh đang ở trạng thái Đã tiếp nhận (chưa phân công xử lý).
               </Text>
             </View>
           ) : null}
@@ -1094,7 +1094,7 @@ export default function TicketDetailScreen({
                     <View style={styles.quickTagsContainer}>
                       <View style={styles.quickTagsHeader}>
                         <Ionicons name="flash-outline" size={13} color="#ea580c" />
-                        <Text style={styles.quickTagsTitle}>Gợi ý nhận xét nhanh 1-chạm:</Text>
+                        <Text style={styles.quickTagsTitle}>Gợi ý nhận xét nhanh:</Text>
                       </View>
                       <View style={styles.quickTagsWrap}>
                         {(ratingScore >= 4 ? POSITIVE_FEEDBACK_TAGS : CONSTRUCTIVE_FEEDBACK_TAGS).map((tag) => {
@@ -1227,7 +1227,7 @@ export default function TicketDetailScreen({
             <View style={styles.ratingModalHeader}>
               <View style={styles.ratingModalHeaderLeft}>
                 <Ionicons name="checkmark-done-circle" size={22} color="#16a34a" />
-                <Text style={styles.ratingModalTitle}>Bằng chứng hoàn thành</Text>
+                <Text style={styles.ratingModalTitle}>Minh chứng hoàn thành</Text>
               </View>
               <TouchableOpacity
                 onPress={() => setShowEvidencesModal(false)}
@@ -1260,7 +1260,7 @@ export default function TicketDetailScreen({
                     ) : null}
                     <View style={styles.evidenceMetaRow}>
                       <Text style={styles.evidenceMetaStaff}>
-                        Nhân viên: {ev.staffName || 'Đội công ích đô thị'}
+                        Cán bộ phụ trách: {ev.staffName || 'Cán bộ kỹ thuật'}
                       </Text>
                       {ev.createdAt ? (
                         <Text style={styles.evidenceMetaDate}>
@@ -1273,9 +1273,9 @@ export default function TicketDetailScreen({
               ) : (
                 <View style={styles.noEvidenceBox}>
                   <Ionicons name="images-outline" size={40} color="#94a3b8" />
-                  <Text style={styles.noEvidenceTitle}>Chưa có hình ảnh bằng chứng</Text>
+                  <Text style={styles.noEvidenceTitle}>Chưa có hình ảnh minh chứng</Text>
                   <Text style={styles.noEvidenceDesc}>
-                    Cơ quan xử lý đã xác nhận hoàn tất giải quyết sự cố này trên hệ thống.
+                    Cơ quan phụ trách đã xác nhận hoàn thành xử lý sự cố này trên hệ thống.
                   </Text>
                 </View>
               )}

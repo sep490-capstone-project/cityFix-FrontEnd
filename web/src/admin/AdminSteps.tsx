@@ -525,7 +525,7 @@ export default function AdminSteps() {
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-orange-500 animate-pulse" />
                 <h3 className={SECTION_TITLE}>
-                  Sơ đồ tiến trình quy trình xử lý
+                  Sơ đồ quy trình xử lý
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-100/70 text-orange-700 border border-orange-200">
                   {pipelineSubCategoryName}
@@ -541,7 +541,7 @@ export default function AdminSteps() {
                 Số bước: <strong className="text-orange-600">{pipelineSteps.length}</strong> bước
               </span>
               <span className="px-3 py-1 rounded-xl bg-white border border-gray-200 text-gray-700 font-semibold shadow-2xs">
-                Tổng SLA: <strong className="text-emerald-600">{totalSlaHours}h</strong> (~{(totalSlaHours / 24).toFixed(1)} ngày)
+                Tổng SLA: <strong className="text-orange-600">{totalSlaHours}h</strong> (~{(totalSlaHours / 24).toFixed(1)} ngày)
               </span>
             </div>
           </div>
@@ -622,14 +622,14 @@ export default function AdminSteps() {
                 })}
 
                 {/* Final End Node */}
-                <div className="w-28 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3 shadow-2xs flex flex-col items-center text-center flex-shrink-0">
-                  <span className="w-7 h-7 rounded-full bg-emerald-500 text-white text-xs font-bold flex items-center justify-center mb-1.5 shadow-2xs">
+                <div className="w-28 bg-orange-50/80 border border-orange-200 rounded-xl p-3 shadow-2xs flex flex-col items-center text-center flex-shrink-0">
+                  <span className="w-7 h-7 rounded-full bg-orange-600 text-white text-xs font-bold flex items-center justify-center mb-1.5 shadow-2xs">
                     ✓
                   </span>
-                  <span className="text-[11px] font-bold text-emerald-900 leading-tight">
+                  <span className="text-[11px] font-bold text-slate-900 leading-tight">
                     Hoàn tất & Đóng
                   </span>
-                  <span className="text-[9px] text-emerald-600 mt-0.5">Nghiệm thu sự cố</span>
+                  <span className="text-[9px] text-orange-600 font-medium mt-0.5">Nghiệm thu sự cố</span>
                 </div>
               </div>
             </div>

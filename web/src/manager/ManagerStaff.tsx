@@ -1,9 +1,12 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { message } from 'antd';
+import { statusInfo } from '../data';
 import {
   getManagerDepartments,
-  getManagerTickets,
+  getDepartmentUsers,
+  fetchAllManagerTicketsComplete,
+  isManagerTicketSosActive,
   ManagerDepartment,
   DepartmentStaffUser,
   ManagerTicketItem,
@@ -11,7 +14,16 @@ import {
   matchesSearch,
 } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
-import PageHeader, { PAGE_CONTAINER, KPI_LABEL, KPI_VALUE } from '../components/PageHeader';
+import PageHeader, {
+  PAGE_CONTAINER,
+  SECTION_TITLE,
+  KPI_LABEL,
+  KPI_VALUE,
+  STATUS_CARD_BASE,
+  STATUS_CARD_INACTIVE,
+  STATUS_CARD_ACTIVE,
+  SosBadge,
+} from '../components/PageHeader';
 
 interface Props {
   currentUser?: {
@@ -21,43 +33,61 @@ interface Props {
     phoneNumber?: string;
     departmentId?: string;
   };
+  onOpenTicket?: (ticketOrId: any) => void;
 }
 
-function BuildingOfficeIcon({ className = 'w-5 h-5' }: { className?: string }) {
+interface EnrichedStaffMember extends DepartmentStaffUser {
+  departmentIds: string[];
+  departmentNames: string[];
+}
+
+type WorkloadFilter = 'all' | 'available' | 'busy';
+type CardFilterKey = 'departments' | 'managers' | 'all_staff' | 'available' | 'busy';
+
+function BuildingOfficeIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M3.75 21h16.5M4.5 3h15M5.25 3v18m13.5-18v18M9 6.75h1.5m-1.5 3h1.5m-1.5 3h1.5m3-6H15m-1.5 3H15m-1.5 3H15M9 21v-3.375c0-.621.504-1.125 1.125-1.125h3.75c.621 0 1.125.504 1.125 1.125V21" />
     </svg>
   );
 }
 
-function UsersIcon({ className = 'w-5 h-5' }: { className?: string }) {
+function UsersIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z" />
     </svg>
   );
 }
 
-function UserShieldIcon({ className = 'w-5 h-5' }: { className?: string }) {
+function UserShieldIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M9 12.75L11.25 15 15 9.75m-3-7.036A11.959 11.959 0 013.598 6 11.99 11.99 0 003 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285z" />
     </svg>
   );
 }
 
-function UserBadgeIcon({ className = 'w-5 h-5' }: { className?: string }) {
+function UserBadgeIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" />
+    </svg>
+  );
+}
+
+function BriefcaseIcon({ className = 'w-4 h-4' }: { className?: string }) {
+  return (
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
+      <rect x="2" y="7" width="20" height="14" rx="2" ry="2" />
+      <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" />
     </svg>
   );
 }
 
 function ArrowPathIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
     </svg>
   );
@@ -65,15 +95,15 @@ function ArrowPathIcon({ className = 'w-4 h-4' }: { className?: string }) {
 
 function MagnifyingGlassIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
     </svg>
   );
 }
 
-function ClipboardDocumentIcon({ className = 'w-4 h-4' }: { className?: string }) {
+function ClipboardDocumentIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M15.666 3.888A2.25 2.25 0 0013.5 2.25h-3c-1.03 0-1.9.693-2.166 1.638m7.332 0c.055.194.084.4.084.612v0a.75.75 0 01-.75.75H9a.75.75 0 01-.75-.75v0c0-.212.03-.418.084-.612m7.332 0c.646.049 1.288.11 1.927.184 1.1.128 1.907 1.077 1.907 2.185V19.5a2.25 2.25 0 01-2.25 2.25H6.75A2.25 2.25 0 014.5 19.5V6.257c0-1.108.806-2.057 1.907-2.185a48.208 48.208 0 011.927-.184" />
     </svg>
   );
@@ -87,17 +117,17 @@ function CheckIcon({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-function EnvelopeIcon({ className = 'w-4 h-4' }: { className?: string }) {
+function EnvelopeIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M21.75 6.75v10.5a2.25 2.25 0 01-2.25 2.25h-15a2.25 2.25 0 01-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25m19.5 0v.243a2.25 2.25 0 01-1.07 1.916l-7.5 4.615a2.25 2.25 0 01-2.36 0L3.32 8.91a2.25 2.25 0 01-1.07-1.916V6.75" />
     </svg>
   );
 }
 
-function PhoneIcon({ className = 'w-4 h-4' }: { className?: string }) {
+function PhoneIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   return (
-    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.75}>
+    <svg className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.8}>
       <path strokeLinecap="round" strokeLinejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 002.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.173.417l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 01-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.173L6.963 3.102a1.125 1.125 0 00-1.091-.852H4.5A2.25 2.25 0 002.25 4.5v2.25z" />
     </svg>
   );
@@ -111,20 +141,36 @@ function XMarkIcon({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
-type WorkloadFilter = 'all' | 'available' | 'busy';
+function normStatus(s?: string): string {
+  return (s || '').trim().toUpperCase();
+}
 
-export default function ManagerStaff({ currentUser }: Props) {
+function normalizeUserRole(raw?: string): 'MANAGER' | 'STAFF' {
+  const r = (raw || '').trim().toUpperCase();
+  return r.includes('MANAGER') ? 'MANAGER' : 'STAFF';
+}
+
+function getInitials(name?: string): string {
+  const clean = (name || '').trim();
+  if (!clean) return 'CB';
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
   const [departments, setDepartments] = useState<ManagerDepartment[]>([]);
   const [tickets, setTickets] = useState<ManagerTicketItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshingDeptId, setRefreshingDeptId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
   const [search, setSearch] = useState('');
   const [selectedDeptId, setSelectedDeptId] = useState<string>('all');
   const [roleFilter, setRoleFilter] = useState<'all' | 'STAFF' | 'MANAGER'>('all');
   const [workloadFilter, setWorkloadFilter] = useState<WorkloadFilter>('all');
   const [viewMode, setViewMode] = useState<'by-dept' | 'all-staff'>('by-dept');
-  const [selectedUser, setSelectedUser] = useState<DepartmentStaffUser | null>(null);
+  const [selectedUser, setSelectedUser] = useState<EnrichedStaffMember | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const loggedInManager: DepartmentStaffUser | null = useMemo(() => {
@@ -147,15 +193,11 @@ export default function ManagerStaff({ currentUser }: Props) {
     try {
       const [deptData, ticketsData] = await Promise.allSettled([
         getManagerDepartments(),
-        getManagerTickets({
-          departmentId: currentUser?.departmentId || undefined,
-          page: 0,
-          size: 50,
-        }),
+        fetchAllManagerTicketsComplete(),
       ]);
 
-      if (ticketsData.status === 'fulfilled' && ticketsData.value) {
-        setTickets(ticketsData.value.content || []);
+      if (ticketsData.status === 'fulfilled' && Array.isArray(ticketsData.value)) {
+        setTickets(ticketsData.value);
       }
 
       if (deptData.status === 'rejected') {
@@ -164,71 +206,89 @@ export default function ManagerStaff({ currentUser }: Props) {
 
       const data = deptData.value;
       if (data && data.length > 0) {
-        const formatted = data.map((dept: any) => {
-          const deptName = dept.departmentName || dept.name || 'Phòng ban';
-          const rawStaffs: any[] = Array.isArray(dept.staffs)
-            ? dept.staffs
-            : Array.isArray(dept.users)
-            ? dept.users
-            : [];
+        const formatted = await Promise.all(
+          data.map(async (dept: any) => {
+            const deptName = dept.departmentName || dept.name || 'Cơ quan chuyên môn';
+            let rawStaffs: any[] = Array.isArray(dept.staffs)
+              ? dept.staffs
+              : Array.isArray(dept.users)
+              ? dept.users
+              : [];
 
-          const mappedStaffs: DepartmentStaffUser[] = rawStaffs.map((u: any) => ({
-            userId: u.userId || u.id || '',
-            id: u.userId || u.id || '',
-            email: u.email || '—',
-            fullName: u.fullName || u.name || 'Cán bộ kỹ thuật',
-            phoneNumber: u.phoneNumber || u.phone || '—',
-            role: 'STAFF',
-            status: u.status || 'ACTIVE',
-            departmentId: dept.departmentId,
-            departmentName: deptName,
-            province: u.province,
-            ward: u.ward,
-            address: u.address,
-          }));
-
-          const deptUsers: DepartmentStaffUser[] = [];
-          if (loggedInManager) {
-            deptUsers.push({
-              ...loggedInManager,
-              departmentId: dept.departmentId,
-              departmentName: deptName,
-            });
-          }
-
-          mappedStaffs.forEach((st) => {
-            const isSameAsManager =
-              loggedInManager &&
-              ((st.userId && loggedInManager.userId && st.userId === loggedInManager.userId) ||
-                (st.email && loggedInManager.email && st.email.toLowerCase() === loggedInManager.email.toLowerCase()));
-            if (!isSameAsManager) {
-              deptUsers.push(st);
+            // Fallback gọi GET /api/v1/departments/{id}/users nếu payload chưa đính kèm danh sách nhân sự
+            if (rawStaffs.length === 0 && dept.departmentId) {
+              try {
+                const fetchedUsers = await getDepartmentUsers(dept.departmentId);
+                if (Array.isArray(fetchedUsers) && fetchedUsers.length > 0) {
+                  rawStaffs = fetchedUsers;
+                }
+              } catch {
+                // Bỏ qua lỗi phụ
+              }
             }
-          });
 
-          return {
-            ...dept,
-            name: deptName,
-            departmentName: deptName,
-            users: deptUsers,
-          };
-        });
+            const mappedUsers: DepartmentStaffUser[] = rawStaffs
+              .filter((u: any) => !String(u?.roleName || u?.role || '').toUpperCase().includes('ADMIN'))
+              .map((u: any) => ({
+                userId: u.userId || u.id || '',
+                id: u.userId || u.id || '',
+                email: u.email || '',
+                fullName: u.fullName || u.name || 'Cán bộ kỹ thuật',
+                phoneNumber: u.phoneNumber || u.phone || '',
+                role: normalizeUserRole(u.roleName || u.role || 'STAFF'),
+                status: u.status || 'ACTIVE',
+                departmentId: dept.departmentId,
+                departmentName: deptName,
+                province: u.province,
+                ward: u.ward,
+                address: u.address,
+              }));
+
+            const deptUsers: DepartmentStaffUser[] = [];
+            if (loggedInManager) {
+              deptUsers.push({
+                ...loggedInManager,
+                departmentId: dept.departmentId,
+                departmentName: deptName,
+              });
+            }
+
+            mappedUsers.forEach((st) => {
+              const isSameAsLoggedIn =
+                loggedInManager &&
+                ((st.userId && loggedInManager.userId && st.userId === loggedInManager.userId) ||
+                  (st.email &&
+                    loggedInManager.email &&
+                    st.email.toLowerCase() === loggedInManager.email.toLowerCase()));
+              if (!isSameAsLoggedIn) {
+                deptUsers.push(st);
+              }
+            });
+
+            return {
+              ...dept,
+              name: deptName,
+              departmentName: deptName,
+              users: deptUsers,
+            };
+          })
+        );
         setDepartments(formatted);
       } else {
         setDepartments([]);
       }
     } catch (err: any) {
-      console.warn('Lỗi khi tải GET /api/v1/manager/tickets/departments:', err);
+      console.warn('Lỗi khi tải danh sách cơ quan và cán bộ kỹ thuật:', err);
       const msg =
         err instanceof ApiError
           ? err.message
-          : 'Không thể kết nối đến máy chủ để tải danh sách phòng ban.';
+          : 'Không thể kết nối đến máy chủ để tải danh sách cơ quan và nhân sự.';
       setError(msg);
       setDepartments([]);
     } finally {
       setLoading(false);
     }
-  }, [currentUser?.departmentId, loggedInManager]);
+  }, [loggedInManager]);
 
   async function refreshDepartmentUsers(deptId: string) {
     setRefreshingDeptId(deptId);
@@ -243,79 +303,127 @@ export default function ManagerStaff({ currentUser }: Props) {
     loadDepartments();
   }, [loadDepartments]);
 
-  // Tính khối lượng công việc của từng cán bộ từ danh sách hồ sơ của đơn vị
-  const staffWorkloadMap = useMemo(() => {
-    const activeMap: Record<string, number> = {};
-    const doneMap: Record<string, number> = {};
+  // Tính chính xác khối lượng hồ sơ đang xử lý và đã hoàn tất cho từng cán bộ (tránh đếm trùng hoặc đếm nhầm bước COMPLETED là đang làm)
+  const staffWorkload = useMemo(() => {
+    const activeTicketsByUser = new Map<string, Map<string, ManagerTicketItem>>();
+    const doneTicketsByUser = new Map<string, Set<string>>();
+
+    const addActive = (uid: string | undefined, ticket: ManagerTicketItem) => {
+      if (!uid) return;
+      const tid = ticket.id || ticket.ticketId || '';
+      if (!tid) return;
+      if (!activeTicketsByUser.has(uid)) activeTicketsByUser.set(uid, new Map());
+      activeTicketsByUser.get(uid)!.set(tid, ticket);
+    };
+
+    const addDone = (uid: string | undefined, ticket: ManagerTicketItem) => {
+      if (!uid) return;
+      const tid = ticket.id || ticket.ticketId || '';
+      if (!tid) return;
+      if (!doneTicketsByUser.has(uid)) doneTicketsByUser.set(uid, new Set());
+      doneTicketsByUser.get(uid)!.add(tid);
+    };
 
     tickets.forEach((t) => {
-      const uid = t.assigneeId;
-      if (uid) {
-        if (t.status === 'COMPLETED' || t.status === 'RESOLVED') {
-          doneMap[uid] = (doneMap[uid] || 0) + 1;
-        } else if (t.status !== 'REJECTED') {
-          activeMap[uid] = (activeMap[uid] || 0) + 1;
-        }
-      }
-      if (Array.isArray(t.steps)) {
-        t.steps.forEach((s) => {
-          if (s.assigneeId && s.assigneeId !== uid) {
-            if (s.status === 'RESOLVED') {
-              doneMap[s.assigneeId] = (doneMap[s.assigneeId] || 0) + 1;
-            } else {
-              activeMap[s.assigneeId] = (activeMap[s.assigneeId] || 0) + 1;
+      const tStatus = normStatus(t.status);
+      if (tStatus === 'REJECTED' || tStatus === 'CANCELLED') return;
+
+      const hasSteps = Array.isArray(t.steps) && t.steps.length > 0;
+
+      if (tStatus === 'COMPLETED' || tStatus === 'RESOLVED') {
+        if (t.assigneeId) addDone(t.assigneeId, t);
+        if (hasSteps) {
+          t.steps!.forEach((s) => {
+            if (s.assigneeId && normStatus(s.status) !== 'CANCELLED') {
+              addDone(s.assigneeId, t);
             }
+          });
+        }
+        return;
+      }
+
+      // Chỉ tính hồ sơ ĐÃ ĐƯỢC PHÂN CÔNG / ĐANG XỬ LÝ (OPEN / ASSIGNED / IN_PROGRESS), không tính INITIATED chưa điều phối
+      if (!['OPEN', 'ASSIGNED', 'IN_PROGRESS'].includes(tStatus)) return;
+
+      if (hasSteps) {
+        t.steps!.forEach((s) => {
+          if (!s.assigneeId) return;
+          const sStatus = normStatus(s.status);
+          if (sStatus === 'RESOLVED' || sStatus === 'COMPLETED') {
+            addDone(s.assigneeId, t);
+          } else if (sStatus !== 'CANCELLED') {
+            addActive(s.assigneeId, t);
           }
         });
+      } else if (t.assigneeId) {
+        addActive(t.assigneeId, t);
       }
     });
 
-    return { activeMap, doneMap };
+    return { activeTicketsByUser, doneTicketsByUser };
   }, [tickets]);
 
+  const getActiveTicketsForUser = useCallback(
+    (userId?: string): ManagerTicketItem[] => {
+      if (!userId) return [];
+      const map = staffWorkload.activeTicketsByUser.get(userId);
+      return map ? Array.from(map.values()) : [];
+    },
+    [staffWorkload]
+  );
+
   const getActiveTaskCount = useCallback(
-    (userId?: string) => (userId ? staffWorkloadMap.activeMap[userId] || 0 : 0),
-    [staffWorkloadMap]
+    (userId?: string): number => {
+      if (!userId) return 0;
+      return staffWorkload.activeTicketsByUser.get(userId)?.size || 0;
+    },
+    [staffWorkload]
   );
 
   const getCompletedTaskCount = useCallback(
-    (userId?: string) => (userId ? staffWorkloadMap.doneMap[userId] || 0 : 0),
-    [staffWorkloadMap]
+    (userId?: string): number => {
+      if (!userId) return 0;
+      return staffWorkload.doneTicketsByUser.get(userId)?.size || 0;
+    },
+    [staffWorkload]
   );
 
-  // Phân loại danh sách cán bộ (loại bỏ trùng lặp theo ID/Email)
+  // Tổng hợp nhân sự duy nhất (bảo toàn đầy đủ danh sách cơ quan nếu 1 người thuộc nhiều cơ quan)
   const { allManagers, allFieldStaff, allStaff } = useMemo(() => {
-    const managersMap = new Map<string, DepartmentStaffUser>();
-    const staffMap = new Map<string, DepartmentStaffUser>();
-    const fullMap = new Map<string, DepartmentStaffUser>();
+    const fullMap = new Map<string, EnrichedStaffMember>();
 
     departments.forEach((dept) => {
       (dept.users || []).forEach((u) => {
-        const item: DepartmentStaffUser = {
-          ...u,
-          departmentId: dept.departmentId,
-          departmentName: dept.name,
-        };
-        const key = u.userId || u.email;
-        if (key && !fullMap.has(key)) {
-          fullMap.set(key, item);
-        }
-        if (u.role === 'MANAGER') {
-          if (key && !managersMap.has(key)) {
-            managersMap.set(key, item);
-          }
+        const key = (u.userId || u.email || '').trim();
+        if (!key) return;
+        const normalizedRole = normalizeUserRole(u.role);
+        const existing = fullMap.get(key);
+
+        if (!existing) {
+          fullMap.set(key, {
+            ...u,
+            role: normalizedRole,
+            departmentId: dept.departmentId,
+            departmentName: dept.name,
+            departmentIds: dept.departmentId ? [dept.departmentId] : [],
+            departmentNames: dept.name ? [dept.name] : [],
+          });
         } else {
-          if (key && !staffMap.has(key)) {
-            staffMap.set(key, item);
+          if (dept.departmentId && !existing.departmentIds.includes(dept.departmentId)) {
+            existing.departmentIds.push(dept.departmentId);
+          }
+          if (dept.name && !existing.departmentNames.includes(dept.name)) {
+            existing.departmentNames.push(dept.name);
           }
         }
       });
     });
 
+    const list = Array.from(fullMap.values());
     return {
-      allManagers: Array.from(managersMap.values()),
-      allFieldStaff: Array.from(staffMap.values()),
-      allStaff: Array.from(fullMap.values()),
+      allManagers: list.filter((u) => u.role === 'MANAGER'),
+      allFieldStaff: list.filter((u) => u.role === 'STAFF'),
+      allStaff: list,
     };
   }, [departments]);
 
@@ -329,129 +437,304 @@ export default function ManagerStaff({ currentUser }: Props) {
     [allFieldStaff, getActiveTaskCount]
   );
 
-  // Bộ lọc phòng ban
-  const filteredDepartments = useMemo(() => {
-    return departments.filter((d) => {
-      if (selectedDeptId !== 'all' && d.departmentId !== selectedDeptId) {
-        return false;
+  // Tổng số hồ sơ mở duy nhất đang được các cán bộ kỹ thuật trực tiếp đảm nhận (khớp 100% với busyStaffCount)
+  const assignedActiveTicketCount = useMemo(() => {
+    const activeTicketIds = new Set<string>();
+    allFieldStaff.forEach((s) => {
+      getActiveTicketsForUser(s.userId).forEach((t) => {
+        const tid = t.id || t.ticketId || '';
+        if (tid) activeTicketIds.add(tid);
+      });
+    });
+    return activeTicketIds.size;
+  }, [allFieldStaff, getActiveTicketsForUser]);
+
+  // Xác định thẻ KPI nào đang được chọn để đồng bộ 100% với danh sách bên dưới
+  const activeCard: CardFilterKey | null = useMemo(() => {
+    if (roleFilter === 'MANAGER') return 'managers';
+    if (roleFilter === 'STAFF' && workloadFilter === 'available') return 'available';
+    if (roleFilter === 'STAFF' && workloadFilter === 'busy') return 'busy';
+    if (roleFilter === 'STAFF' && workloadFilter === 'all') return 'all_staff';
+    if (roleFilter === 'all' && workloadFilter === 'all' && selectedDeptId === 'all') {
+      return 'departments';
+    }
+    return null;
+  }, [selectedDeptId, roleFilter, workloadFilter]);
+
+  function handleSelectCard(card: CardFilterKey) {
+    if (card === 'departments') {
+      setSelectedDeptId('all');
+      setRoleFilter('all');
+      setWorkloadFilter('all');
+      setViewMode('by-dept');
+      return;
+    }
+
+    if (card === 'managers') {
+      if (activeCard === 'managers') {
+        setRoleFilter('all');
+        setWorkloadFilter('all');
+      } else {
+        setRoleFilter('MANAGER');
+        setWorkloadFilter('all');
       }
-      if (!search.trim()) return true;
-      const q = search.trim();
-      const matchDept =
-        matchesSearch(d.name, q) ||
-        matchesSearch(d.departmentId, q) ||
-        matchesSearch(d.contactEmail, q) ||
-        matchesSearch(d.phoneNumber, q);
-      const matchStaff = (d.users || []).some(
-        (u) =>
+      return;
+    }
+
+    if (card === 'all_staff') {
+      if (activeCard === 'all_staff') {
+        setRoleFilter('all');
+        setWorkloadFilter('all');
+      } else {
+        setRoleFilter('STAFF');
+        setWorkloadFilter('all');
+      }
+      return;
+    }
+
+    if (card === 'available') {
+      if (activeCard === 'available') {
+        setRoleFilter('all');
+        setWorkloadFilter('all');
+      } else {
+        setRoleFilter('STAFF');
+        setWorkloadFilter('available');
+      }
+      return;
+    }
+
+    if (card === 'busy') {
+      if (activeCard === 'busy') {
+        setRoleFilter('all');
+        setWorkloadFilter('all');
+      } else {
+        setRoleFilter('STAFF');
+        setWorkloadFilter('busy');
+      }
+    }
+  }
+
+  function handleResetAllFilters() {
+    setSearch('');
+    setSelectedDeptId('all');
+    setRoleFilter('all');
+    setWorkloadFilter('all');
+  }
+
+  const hasActiveFilter =
+    Boolean(search.trim()) ||
+    selectedDeptId !== 'all' ||
+    roleFilter !== 'all' ||
+    workloadFilter !== 'all';
+
+  // Kiểm tra 1 nhân sự có khớp với bộ lọc hiện tại hay không (dùng chung cho cả chế độ Theo cơ quan & Bảng nhân sự)
+  const matchesUserFilter = useCallback(
+    (u: DepartmentStaffUser, deptContextName?: string, deptContextId?: string): boolean => {
+      const uRole = normalizeUserRole(u.role);
+      if (roleFilter !== 'all' && uRole !== roleFilter) return false;
+
+      if (workloadFilter !== 'all') {
+        // Các thẻ Sẵn sàng / Đang xử lý chỉ tính trên Cán bộ kỹ thuật hiện trường
+        if (uRole !== 'STAFF') return false;
+        const activeCount = getActiveTaskCount(u.userId);
+        if (workloadFilter === 'available' && activeCount > 0) return false;
+        if (workloadFilter === 'busy' && activeCount === 0) return false;
+      }
+
+      if (search.trim()) {
+        const q = search.trim();
+        const enriched = u as EnrichedStaffMember;
+        const deptNameStr = deptContextName || (enriched.departmentNames ? enriched.departmentNames.join(' ') : u.departmentName);
+        const deptIdStr = deptContextId || u.departmentId;
+        return (
           matchesSearch(u.fullName, q) ||
           matchesSearch(u.email, q) ||
           matchesSearch(u.phoneNumber, q) ||
-          matchesSearch(u.userId, q)
-      );
-      return matchDept || matchStaff;
-    });
-  }, [departments, selectedDeptId, search]);
+          matchesSearch(u.userId, q) ||
+          matchesSearch(deptNameStr, q) ||
+          matchesSearch(deptIdStr, q)
+        );
+      }
 
-  // Bộ lọc danh sách bảng cán bộ
+      return true;
+    },
+    [roleFilter, workloadFilter, search, getActiveTaskCount]
+  );
+
+  // Dữ liệu hiển thị cho chế độ "Theo cơ quan" — đảm bảo lọc chính xác theo từng thẻ
+  const visibleDepartmentsWithMembers = useMemo(() => {
+    const isFilteringByPerson =
+      roleFilter !== 'all' || workloadFilter !== 'all' || Boolean(search.trim());
+
+    return departments
+      .filter((d) => selectedDeptId === 'all' || d.departmentId === selectedDeptId)
+      .map((dept) => {
+        const users = dept.users || [];
+        const rawManagers = users
+          .filter((u) => normalizeUserRole(u.role) === 'MANAGER')
+          .map(
+            (u) =>
+              ({
+                ...u,
+                role: 'MANAGER',
+                departmentId: dept.departmentId,
+                departmentName: dept.name,
+                departmentIds: [dept.departmentId],
+                departmentNames: [dept.name],
+              }) as EnrichedStaffMember
+          );
+
+        if (rawManagers.length === 0 && loggedInManager) {
+          rawManagers.push({
+            ...loggedInManager,
+            role: 'MANAGER',
+            departmentId: dept.departmentId,
+            departmentName: dept.name,
+            departmentIds: [dept.departmentId],
+            departmentNames: [dept.name],
+          });
+        }
+
+        const manager = rawManagers[0] || null;
+
+        const rawFieldStaff = users
+          .filter((u) => normalizeUserRole(u.role) === 'STAFF')
+          .map(
+            (u) =>
+              ({
+                ...u,
+                role: 'STAFF',
+                departmentId: dept.departmentId,
+                departmentName: dept.name,
+                departmentIds: [dept.departmentId],
+                departmentNames: [dept.name],
+              }) as EnrichedStaffMember
+          );
+
+        const allDeptPersonnel: EnrichedStaffMember[] = [...rawManagers, ...rawFieldStaff];
+        const matchedMembers: EnrichedStaffMember[] = [];
+
+        if (roleFilter === 'MANAGER') {
+          rawManagers.forEach((m) => {
+            if (matchesUserFilter(m, dept.name, dept.departmentId)) {
+              matchedMembers.push(m);
+            }
+          });
+        } else if (roleFilter === 'STAFF') {
+          rawFieldStaff.forEach((st) => {
+            if (matchesUserFilter(st, dept.name, dept.departmentId)) {
+              matchedMembers.push(st);
+            }
+          });
+        } else {
+          allDeptPersonnel.forEach((person) => {
+            if (matchesUserFilter(person, dept.name, dept.departmentId)) {
+              matchedMembers.push(person);
+            }
+          });
+        }
+
+        const deptMetaMatchesSearch =
+          Boolean(search.trim()) &&
+          roleFilter === 'all' &&
+          workloadFilter === 'all' &&
+          (matchesSearch(dept.name, search.trim()) ||
+            matchesSearch(dept.departmentId, search.trim()) ||
+            matchesSearch(dept.contactEmail, search.trim()) ||
+            matchesSearch(dept.phoneNumber, search.trim()));
+
+        return {
+          dept,
+          manager,
+          totalManagerCount: rawManagers.length,
+          totalFieldStaffCount: rawFieldStaff.length,
+          members: deptMetaMatchesSearch && matchedMembers.length === 0 ? allDeptPersonnel : matchedMembers,
+          shouldRender: !isFilteringByPerson || matchedMembers.length > 0 || deptMetaMatchesSearch,
+        };
+      })
+      .filter((item) => item.shouldRender);
+  }, [departments, selectedDeptId, roleFilter, workloadFilter, search, loggedInManager, matchesUserFilter]);
+
+  // Dữ liệu hiển thị cho chế độ "Danh sách nhân sự" — khớp 100% số lượng trên thẻ KPI
   const filteredStaffList = useMemo(() => {
     return allStaff.filter((u) => {
-      if (selectedDeptId !== 'all' && u.departmentId !== selectedDeptId) {
+      if (selectedDeptId !== 'all' && !u.departmentIds.includes(selectedDeptId)) {
         return false;
       }
-      if (roleFilter !== 'all' && u.role !== roleFilter) {
-        return false;
-      }
-      const activeTasks = getActiveTaskCount(u.userId);
-      if (workloadFilter === 'available' && activeTasks > 0) {
-        return false;
-      }
-      if (workloadFilter === 'busy' && activeTasks === 0) {
-        return false;
-      }
-      if (!search.trim()) return true;
-      const q = search.trim();
-      return (
-        matchesSearch(u.fullName, q) ||
-        matchesSearch(u.email, q) ||
-        matchesSearch(u.phoneNumber, q) ||
-        matchesSearch(u.departmentName, q) ||
-        matchesSearch(u.departmentId, q) ||
-        matchesSearch(u.userId, q)
-      );
+      return matchesUserFilter(u);
     });
-  }, [allStaff, selectedDeptId, roleFilter, workloadFilter, search, getActiveTaskCount]);
+  }, [allStaff, selectedDeptId, matchesUserFilter]);
 
   function copyToClipboard(text: string, key: string) {
     if (!text) return;
     navigator.clipboard.writeText(text);
     setCopiedKey(key);
-    message.success('Đã sao chép Mã nhân sự (User ID)!');
+    message.success('Đã sao chép mã nhân sự!');
     setTimeout(() => setCopiedKey(null), 1800);
   }
 
   const handleExportCsv = () => {
     downloadCsvFile(
-      'CityFix_Danh_Sach_Can_Bo_Don_Vi',
+      'CityFix_Danh_Sach_Can_Bo_Co_Quan',
       [
         'Họ và tên',
         'Vai trò',
-        'Phòng ban / Đơn vị',
+        'Cơ quan phụ trách',
         'Email công vụ',
         'Số điện thoại',
-        'Việc đang xử lý',
-        'Việc đã hoàn thành',
+        'Hồ sơ đang xử lý',
+        'Hồ sơ đã hoàn thành',
         'Trạng thái',
-        'Mã nhân sự (User ID)',
+        'Mã nhân sự',
       ],
       filteredStaffList.map((u) => [
         u.fullName || 'Cán bộ kỹ thuật',
-        u.role === 'MANAGER' ? 'MANAGER (Quản lý điều phối)' : 'STAFF (Cán bộ kỹ thuật)',
-        u.departmentName || '—',
+        u.role === 'MANAGER' ? 'Quản lý điều phối' : 'Cán bộ kỹ thuật',
+        u.departmentNames.join('; ') || u.departmentName || '—',
         u.email || '—',
         u.phoneNumber || '—',
         getActiveTaskCount(u.userId),
         getCompletedTaskCount(u.userId),
-        u.status || 'ACTIVE',
+        u.status === 'ACTIVE' ? 'Đang hoạt động' : u.status || 'Đang hoạt động',
         u.userId || '—',
       ])
     );
-    message.success(`Đã xuất ${filteredStaffList.length} nhân sự ra file CSV!`);
+    message.success(`Đã xuất ${filteredStaffList.length} nhân sự ra tệp CSV!`);
   };
 
   const handleExportExcel = () => {
     downloadExcelReport(
-      'CityFix_Bao_Cao_Nhan_Su_Don_Vi',
-      'BÁO CÁO ĐỘI NGŨ CÁN BỘ & PHÒNG BAN TRỰC THUỘC',
-      `Quản lý điều phối: ${currentUser?.fullName || 'Quản lý điều phối'} • Tổng số: ${allStaff.length} nhân sự (${departments.length} đơn vị)`,
+      'CityFix_Bao_Cao_Can_Bo_Co_Quan',
+      'Báo cáo đội ngũ cán bộ kỹ thuật & cơ quan phụ trách',
+      `Quản lý điều phối: ${currentUser?.fullName || 'Quản lý điều phối'} • Tổng số: ${allFieldStaff.length} cán bộ kỹ thuật (${departments.length} cơ quan)`,
       [
         {
           heading: '1. Tổng quan cơ cấu nhân sự đơn vị',
           headers: ['Chỉ tiêu', 'Số lượng', 'Ghi chú'],
           rows: [
-            ['Tổng số cơ quan phụ trách', departments.length, 'Đơn vị chuyên môn được phân quyền'],
+            ['Tổng số cơ quan phụ trách', departments.length, 'Đơn vị chuyên môn thuộc phạm vi quản lý'],
             ['Quản lý điều phối', allManagers.length, 'Phụ trách xét duyệt, phân công & nghiệm thu'],
-            ['Cán bộ kỹ thuật', allFieldStaff.length, 'Trực tiếp xử lý các bước sự cố'],
-            ['Cán bộ kỹ thuật sẵn sàng nhận việc', availableStaffCount, 'Không có việc tồn đọng'],
-            ['Cán bộ kỹ thuật đang thực hiện nhiệm vụ', busyStaffCount, 'Đang xử lý hồ sơ hiện trường'],
+            ['Tổng cán bộ kỹ thuật', allFieldStaff.length, 'Trực tiếp khảo sát & khắc phục sự cố'],
+            ['Cán bộ kỹ thuật sẵn sàng nhận việc', availableStaffCount, 'Hiện không có hồ sơ đang mở'],
+            ['Cán bộ kỹ thuật đang xử lý hiện trường', busyStaffCount, 'Đang thực hiện bước xử lý sự cố'],
           ],
         },
         {
-          heading: '2. Danh sách chi tiết cán bộ kỹ thuật theo bộ lọc',
+          heading: '2. Danh sách chi tiết nhân sự theo bộ lọc hiện tại',
           headers: [
             'Họ và tên',
             'Vai trò',
-            'Phòng ban / Đơn vị',
+            'Cơ quan phụ trách',
             'Email công vụ',
             'Số điện thoại',
-            'Việc đang làm',
-            'Việc hoàn thành',
-            'Mã nhân sự (User ID)',
+            'Đang xử lý',
+            'Đã hoàn thành',
+            'Mã nhân sự',
           ],
           rows: filteredStaffList.map((u) => [
             u.fullName || 'Cán bộ kỹ thuật',
-            u.role === 'MANAGER' ? 'MANAGER' : 'STAFF',
-            u.departmentName || '—',
+            u.role === 'MANAGER' ? 'Quản lý điều phối' : 'Cán bộ kỹ thuật',
+            u.departmentNames.join('; ') || u.departmentName || '—',
             u.email || '—',
             u.phoneNumber || '—',
             getActiveTaskCount(u.userId),
@@ -467,17 +750,17 @@ export default function ManagerStaff({ currentUser }: Props) {
   return (
     <div className={PAGE_CONTAINER}>
       {/* =========================================================================
-          1. HEADER ĐỒNG BỘ MÀU CHỦ ĐẠO HỆ THỐNG (BRAND ORANGE)
+          1. PAGE HEADER (ĐỒNG BỘ TÔNG CAM CHỦ ĐẠO)
          ========================================================================= */}
       <PageHeader
         title="Cán bộ kỹ thuật & cơ quan"
         badges={
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200 inline-flex items-center gap-1.5">
             <BuildingOfficeIcon className="w-3.5 h-3.5 text-orange-600" />
-            {departments.length} đơn vị phụ trách
+            {departments.length} cơ quan · {allFieldStaff.length} cán bộ kỹ thuật
           </span>
         }
-        subtitle="Quản lý danh bạ cán bộ kỹ thuật, theo dõi khối lượng công việc thực tế và điều phối nhân sự theo phòng ban"
+        subtitle="Quản lý danh bạ cán bộ kỹ thuật, theo dõi khối lượng hồ sơ thực tế và điều phối nhân sự theo cơ quan"
         actions={
           <>
             {/* Chuyển chế độ hiển thị */}
@@ -492,7 +775,7 @@ export default function ManagerStaff({ currentUser }: Props) {
                 }`}
               >
                 <BuildingOfficeIcon className="w-3.5 h-3.5" />
-                <span>Theo phòng ban</span>
+                <span>Theo cơ quan</span>
               </button>
               <button
                 type="button"
@@ -504,7 +787,7 @@ export default function ManagerStaff({ currentUser }: Props) {
                 }`}
               >
                 <UsersIcon className="w-3.5 h-3.5" />
-                <span>Bảng nhân sự ({allStaff.length})</span>
+                <span>Danh sách nhân sự ({filteredStaffList.length})</span>
               </button>
             </div>
 
@@ -537,9 +820,7 @@ export default function ManagerStaff({ currentUser }: Props) {
         }
       />
 
-      {/* =========================================================================
-          ERROR ALERT (Khi API có lỗi)
-         ========================================================================= */}
+      {/* Thông báo lỗi nếu có */}
       {error && (
         <div className="p-4 rounded-2xl bg-red-50/80 border border-red-200 text-red-900 text-xs flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -559,172 +840,198 @@ export default function ManagerStaff({ currentUser }: Props) {
       )}
 
       {/* =========================================================================
-          2. 4 THẺ KPI THEO NGỮ CẢNH NGHIỆP VỤ (CONTEXTUAL SEMANTIC COLORS)
+          2. 5 THẺ LỌC TRÊN CÙNG 1 HÀNG NGANG — LIÊN KẾT TOÁN HỌC 100%, SCALE TINH GỌN
          ========================================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* KPI 1: Đơn vị phụ trách */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className={KPI_LABEL}>
-              Phòng ban phụ trách
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-orange-50 text-orange-600 flex items-center justify-center">
-              <BuildingOfficeIcon className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="my-2 flex items-baseline gap-1.5">
-            <span className={`${KPI_VALUE} text-slate-900`}>{departments.length}</span>
-            <span className="text-[12px] text-slate-400">đơn vị</span>
-          </div>
-          <div className="text-[12px] text-orange-600 font-semibold pt-2 border-t border-slate-100 truncate">
-            {allManagers.length} quản lý điều phối trực tiếp
-          </div>
-        </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+        {(
+          [
+            {
+              key: 'departments' as CardFilterKey,
+              label: 'Cơ quan phụ trách',
+              val: departments.length,
+              unit: 'cơ quan',
+              sub: `${allStaff.length} nhân sự (${allManagers.length} quản lý • ${allFieldStaff.length} cán bộ)`,
+            },
+            {
+              key: 'managers' as CardFilterKey,
+              label: 'Quản lý điều phối',
+              val: allManagers.length,
+              unit: 'quản lý',
+              sub: 'Xét duyệt & nghiệm thu',
+            },
+            {
+              key: 'all_staff' as CardFilterKey,
+              label: 'Tổng cán bộ kỹ thuật',
+              val: allFieldStaff.length,
+              unit: 'cán bộ',
+              sub: `${availableStaffCount} sẵn sàng • ${busyStaffCount} đang làm`,
+            },
+            {
+              key: 'available' as CardFilterKey,
+              label: 'Sẵn sàng nhận việc',
+              val: availableStaffCount,
+              unit: 'cán bộ',
+              sub: 'Chưa có hồ sơ mở',
+            },
+            {
+              key: 'busy' as CardFilterKey,
+              label: 'Đang xử lý hiện trường',
+              val: busyStaffCount,
+              unit: 'cán bộ',
+              sub:
+                busyStaffCount > 0
+                  ? `Phụ trách ${assignedActiveTicketCount} hồ sơ mở`
+                  : 'Chưa có cán bộ bận việc',
+            },
+          ] as const
+        ).map((card) => {
+          const isSelected = activeCard === card.key;
+          return (
+            <button
+              key={card.key}
+              type="button"
+              title={`${card.label}: ${card.val} ${card.unit} (${card.sub})`}
+              onClick={() => handleSelectCard(card.key)}
+              className={`${STATUS_CARD_BASE} ${
+                isSelected ? STATUS_CARD_ACTIVE : STATUS_CARD_INACTIVE
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1.5 w-full">
+                <span className={`${KPI_LABEL} truncate`}>{card.label}</span>
+                <span
+                  className={`w-2 h-2 rounded-full flex-shrink-0 transition-colors ${
+                    isSelected
+                      ? 'bg-orange-600 ring-2 ring-orange-500/25'
+                      : 'bg-slate-300 group-hover:bg-orange-500'
+                  }`}
+                />
+              </div>
 
-        {/* KPI 2: Cán bộ kỹ thuật */}
-        <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs flex flex-col justify-between">
-          <div className="flex items-center justify-between">
-            <span className={KPI_LABEL}>
-              Cán bộ kỹ thuật
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
-              <UserBadgeIcon className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="my-2 flex items-baseline gap-1.5">
-            <span className={`${KPI_VALUE} text-blue-600`}>{allFieldStaff.length}</span>
-            <span className="text-[12px] text-slate-400">kỹ thuật viên</span>
-          </div>
-          <div className="text-[12px] text-slate-500 pt-2 border-t border-slate-100 truncate">
-            Trực tiếp khảo sát & xử lý hiện trường
-          </div>
-        </div>
+              <div className="my-1.5 flex items-baseline gap-1">
+                <span
+                  className={`${KPI_VALUE} transition-colors ${
+                    isSelected
+                      ? 'text-orange-600'
+                      : 'text-slate-900 group-hover:text-orange-600'
+                  }`}
+                >
+                  {loading ? '...' : card.val}
+                </span>
+                <span className="text-[10.5px] text-slate-400">{card.unit}</span>
+              </div>
 
-        {/* KPI 3: Sẵn sàng nhận việc */}
-        <div
-          onClick={() => {
-            setWorkloadFilter(workloadFilter === 'available' ? 'all' : 'available');
-          }}
-          className={`bg-white border rounded-2xl p-5 shadow-xs flex flex-col justify-between cursor-pointer transition-all ${
-            workloadFilter === 'available'
-              ? 'border-emerald-400 ring-2 ring-emerald-500/15'
-              : 'border-slate-200 hover:border-emerald-200'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={KPI_LABEL}>
-              Sẵn sàng nhận việc
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <CheckIcon className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="my-2 flex items-baseline gap-1.5">
-            <span className={`${KPI_VALUE} text-emerald-600`}>{availableStaffCount}</span>
-            <span className="text-[12px] text-slate-400">cán bộ</span>
-          </div>
-          <div className="text-[12px] text-emerald-700 font-semibold pt-2 border-t border-slate-100 truncate">
-            Có thể phân công xử lý sự cố ngay
-          </div>
-        </div>
-
-        {/* KPI 4: Đang thực hiện nhiệm vụ */}
-        <div
-          onClick={() => {
-            setWorkloadFilter(workloadFilter === 'busy' ? 'all' : 'busy');
-          }}
-          className={`bg-white border rounded-2xl p-5 shadow-xs flex flex-col justify-between cursor-pointer transition-all ${
-            workloadFilter === 'busy'
-              ? 'border-amber-400 ring-2 ring-amber-500/15'
-              : 'border-slate-200 hover:border-amber-200'
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className={KPI_LABEL}>
-              Đang xử lý hiện trường
-            </span>
-            <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <UsersIcon className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="my-2 flex items-baseline gap-1.5">
-            <span className={`${KPI_VALUE} text-amber-600`}>{busyStaffCount}</span>
-            <span className="text-[12px] text-slate-400">cán bộ</span>
-          </div>
-          <div className="text-[12px] text-slate-500 pt-2 border-t border-slate-100 truncate">
-            Tổng nhân sự đơn vị: <strong className="text-slate-800">{allStaff.length} tài khoản</strong>
-          </div>
-        </div>
+              <div
+                className={`text-[10px] leading-3.5 pt-1.5 border-t border-slate-100 truncate w-full ${
+                  isSelected ? 'text-orange-700 font-medium' : 'text-slate-400'
+                }`}
+              >
+                {card.sub}
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {/* =========================================================================
-          3. THANH TÌM KIẾM & BỘ LỌC NHÂN SỰ
+          3. THANH TÌM KIẾM & LỌC CƠ QUAN (ĐÃ XÓA DROPDOWN VAI TRÒ & TRẠNG THÁI TRÙNG LẶP)
          ========================================================================= */}
-      <div className="bg-white border border-gray-200 rounded-2xl p-4 flex flex-col md:flex-row items-center gap-3 shadow-xs">
-        {/* Tìm kiếm */}
-        <div className="relative flex-1 w-full">
-          <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-gray-400">
-            <MagnifyingGlassIcon className="w-4 h-4" />
+      <div className="bg-white border border-slate-200 rounded-2xl p-4 space-y-3 shadow-xs">
+        <div className="flex flex-col lg:flex-row items-center gap-3">
+          {/* Ô tìm kiếm */}
+          <div className="relative flex-1 w-full">
+            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
+              <MagnifyingGlassIcon className="w-4 h-4" />
+            </div>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm theo họ tên nhân sự, email, số điện thoại, cơ quan hoặc mã ID..."
+              className="w-full h-9 pl-9 pr-9 bg-slate-50 border border-slate-200 rounded-xl text-[13px] font-medium text-slate-900 placeholder:text-slate-400 outline-none focus:border-orange-500 focus:bg-white transition-colors"
+            />
+            {search && (
+              <button
+                type="button"
+                onClick={() => setSearch('')}
+                className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 cursor-pointer"
+                title="Xóa tìm kiếm"
+              >
+                <XMarkIcon className="w-4 h-4" />
+              </button>
+            )}
           </div>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm theo họ tên cán bộ, email, số điện thoại, phòng ban hoặc mã ID..."
-            className="w-full h-10 pl-9 pr-9 bg-gray-50 border border-gray-200 rounded-xl text-xs font-medium text-gray-900 placeholder:text-gray-400 outline-none focus:border-orange-500 focus:bg-white transition-colors"
-          />
-          {search && (
+
+          {/* Lọc theo Cơ quan */}
+          <div className="w-full lg:w-64 flex-shrink-0">
+            <select
+              value={selectedDeptId}
+              onChange={(e) => setSelectedDeptId(e.target.value)}
+              className="w-full h-9 px-3 bg-slate-50 border border-slate-200 rounded-xl text-[12px] font-semibold text-slate-700 outline-none focus:border-orange-500 focus:bg-white transition-colors cursor-pointer"
+            >
+              <option value="all">Tất cả cơ quan ({departments.length})</option>
+              {departments.map((d) => (
+                <option key={d.departmentId} value={d.departmentId}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {hasActiveFilter && (
             <button
               type="button"
-              onClick={() => setSearch('')}
-              className="absolute inset-y-0 right-0 pr-3 flex items-center text-gray-400 hover:text-gray-600 cursor-pointer"
-              title="Xóa tìm kiếm"
+              onClick={handleResetAllFilters}
+              className="h-9 px-3 rounded-xl text-[12px] font-semibold text-orange-600 hover:bg-orange-50 border border-orange-200 transition-colors cursor-pointer flex-shrink-0 whitespace-nowrap"
             >
-              <XMarkIcon className="w-4 h-4" />
+              ✕ Đặt lại
             </button>
           )}
         </div>
 
-        {/* Lọc theo Phòng ban */}
-        <div className="w-full md:w-60 flex-shrink-0">
-          <select
-            value={selectedDeptId}
-            onChange={(e) => setSelectedDeptId(e.target.value)}
-            className="w-full h-10 px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 outline-none focus:border-orange-500 focus:bg-white transition-colors cursor-pointer"
-          >
-            <option value="all">Tất cả phòng ban ({departments.length})</option>
-            {departments.map((d) => (
-              <option key={d.departmentId} value={d.departmentId}>
-                {d.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* Hàng nút chọn nhanh cơ quan (nếu Manager phụ trách từ 2 cơ quan trở lên) + Tóm tắt kết quả */}
+        <div className="pt-2.5 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[12px]">
+          {departments.length > 1 ? (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setSelectedDeptId('all')}
+                className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  selectedDeptId === 'all'
+                    ? 'bg-orange-600 text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                }`}
+              >
+                Tất cả ({departments.length})
+              </button>
+              {departments.map((d) => (
+                <button
+                  key={d.departmentId}
+                  type="button"
+                  onClick={() =>
+                    setSelectedDeptId(selectedDeptId === d.departmentId ? 'all' : d.departmentId)
+                  }
+                  className={`px-3 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer truncate max-w-[220px] ${
+                    selectedDeptId === d.departmentId
+                      ? 'bg-orange-600 text-white shadow-2xs'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                  }`}
+                >
+                  {d.name}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="text-slate-500">
+              Cơ quan trực thuộc:{' '}
+              <strong className="text-slate-800">{departments[0]?.name || '—'}</strong>
+            </span>
+          )}
 
-        {/* Lọc theo Vai trò */}
-        <div className="w-full md:w-48 flex-shrink-0">
-          <select
-            value={roleFilter}
-            onChange={(e) => setRoleFilter(e.target.value as any)}
-            className="w-full h-10 px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 outline-none focus:border-orange-500 focus:bg-white transition-colors cursor-pointer"
-          >
-            <option value="all">Mọi vai trò ({allStaff.length})</option>
-            <option value="STAFF">Cán bộ kỹ thuật ({allFieldStaff.length})</option>
-            <option value="MANAGER">Quản lý điều phối ({allManagers.length})</option>
-          </select>
-        </div>
-
-        {/* Lọc theo Tải công việc */}
-        <div className="w-full md:w-48 flex-shrink-0">
-          <select
-            value={workloadFilter}
-            onChange={(e) => setWorkloadFilter(e.target.value as WorkloadFilter)}
-            className="w-full h-10 px-3 bg-gray-50 border border-gray-200 rounded-xl text-xs font-semibold text-gray-700 outline-none focus:border-orange-500 focus:bg-white transition-colors cursor-pointer"
-          >
-            <option value="all">Mọi trạng thái việc</option>
-            <option value="available">Sẵn sàng ({availableStaffCount})</option>
-            <option value="busy">Đang có việc ({busyStaffCount})</option>
-          </select>
+          <span className="text-slate-500 flex-shrink-0">
+            Kết quả lọc:{' '}
+            <strong className="text-orange-600">{filteredStaffList.length}</strong> nhân sự ·{' '}
+            <strong className="text-slate-800">{visibleDepartmentsWithMembers.length}</strong> cơ quan
+          </span>
         </div>
       </div>
 
@@ -732,294 +1039,309 @@ export default function ManagerStaff({ currentUser }: Props) {
           4. NỘI DUNG CHÍNH
          ========================================================================= */}
       {loading ? (
-        <div className="py-20 text-center bg-white border border-gray-200 rounded-2xl shadow-xs">
+        <div className="py-20 text-center bg-white border border-slate-200 rounded-2xl shadow-xs">
           <div className="w-8 h-8 border-2 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-xs font-bold text-gray-700">Đang đồng bộ danh sách phòng ban và cán bộ...</p>
-          <p className="text-[11px] text-gray-400 mt-0.5">Vui lòng đợi trong giây lát</p>
+          <p className="text-[13px] font-bold text-slate-700">Đang đồng bộ danh sách cơ quan và cán bộ kỹ thuật...</p>
+          <p className="text-[12px] text-slate-400 mt-0.5">Vui lòng đợi trong giây lát</p>
         </div>
       ) : departments.length === 0 ? (
-        <div className="py-16 text-center bg-white border border-gray-200 rounded-2xl shadow-xs space-y-3">
-          <div className="w-12 h-12 bg-orange-50 text-orange-500 rounded-2xl flex items-center justify-center mx-auto">
+        <div className="py-16 text-center bg-white border border-slate-200 rounded-2xl shadow-xs space-y-3">
+          <div className="w-12 h-12 bg-orange-50 text-orange-600 rounded-2xl flex items-center justify-center mx-auto">
             <BuildingOfficeIcon className="w-6 h-6" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-gray-800">Không tìm thấy dữ liệu phòng ban</h3>
-            <p className="text-xs text-gray-400 mt-0.5 max-w-sm mx-auto">
-              Chưa có phòng ban nào được gán cho tài khoản của bạn trên hệ thống.
+            <h3 className="text-[15px] font-bold text-slate-800">Chưa có cơ quan phụ trách</h3>
+            <p className="text-[12px] text-slate-400 mt-0.5 max-w-sm mx-auto">
+              Tài khoản của bạn hiện chưa được phân quyền phụ trách cơ quan chuyên môn nào trên hệ thống.
             </p>
           </div>
           <button
             type="button"
             onClick={loadDepartments}
-            className="px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+            className="h-9 px-4 bg-orange-600 hover:bg-orange-700 text-white rounded-xl text-[12px] font-semibold transition-colors cursor-pointer"
           >
             Tải lại dữ liệu
           </button>
         </div>
       ) : viewMode === 'by-dept' ? (
         /* -----------------------------------------------------------------------
-           CHẾ ĐỘ 1: HIỂN THỊ THEO TỪNG PHÒNG BAN
+           CHẾ ĐỘ 1: HIỂN THỊ THEO CƠ QUAN (TÔNG CAM - SLATE TINH GỌN)
            ----------------------------------------------------------------------- */
         <div className="space-y-5">
-          {filteredDepartments.length === 0 ? (
-            <div className="py-12 text-center bg-white border border-dashed border-gray-200 rounded-2xl">
-              <p className="text-xs font-semibold text-gray-600">Không tìm thấy phòng ban hoặc nhân sự phù hợp</p>
-              <p className="text-[11px] text-gray-400 mt-0.5">Thử đổi từ khóa tìm kiếm hoặc chọn phòng ban khác</p>
+          {visibleDepartmentsWithMembers.length === 0 ? (
+            <div className="py-14 text-center bg-white border border-dashed border-slate-200 rounded-2xl space-y-2">
+              <p className="text-[14px] font-bold text-slate-700">
+                Không có cán bộ hoặc cơ quan nào khớp với bộ lọc hiện tại
+              </p>
+              <p className="text-[12px] text-slate-400">
+                Thử bỏ chọn thẻ lọc hoặc nhấn đặt lại để xem toàn bộ danh sách
+              </p>
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={handleResetAllFilters}
+                  className="mt-1 h-8 px-3.5 rounded-xl bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-[12px] font-semibold transition-colors cursor-pointer"
+                >
+                  Xem toàn bộ cơ quan & nhân sự
+                </button>
+              )}
             </div>
           ) : (
-            filteredDepartments.map((dept) => {
-              const users = dept.users || [];
-              const manager = users.find((u) => u.role === 'MANAGER') || loggedInManager;
-              const rawStaffMembers = users.filter((u) => u.role !== 'MANAGER');
-
-              // Áp dụng bộ lọc vai trò và trạng thái việc bên trong phòng ban
-              const staffMembers = rawStaffMembers.filter((st) => {
-                if (roleFilter === 'MANAGER') return false;
-                const activeCount = getActiveTaskCount(st.userId);
-                if (workloadFilter === 'available' && activeCount > 0) return false;
-                if (workloadFilter === 'busy' && activeCount === 0) return false;
-                if (search.trim()) {
-                  const q = search.trim();
-                  const matchSelf =
-                    matchesSearch(st.fullName, q) ||
-                    matchesSearch(st.email, q) ||
-                    matchesSearch(st.phoneNumber, q) ||
-                    matchesSearch(st.userId, q);
-                  const matchDeptName = matchesSearch(dept.name, q) || matchesSearch(dept.departmentId, q);
-                  return matchSelf || matchDeptName;
-                }
-                return true;
-              });
-
+            visibleDepartmentsWithMembers.map(({ dept, manager, totalManagerCount, totalFieldStaffCount, members }) => {
               const isRefreshing = refreshingDeptId === dept.departmentId;
-              const isWardLevel = dept.level === 'WARD' || dept.name?.toLowerCase().includes('phường') || dept.name?.toLowerCase().includes('xã');
+              const isWardLevel =
+                dept.level === 'WARD' ||
+                dept.name?.toLowerCase().includes('phường') ||
+                dept.name?.toLowerCase().includes('xã');
+
+              const busyInDeptCount = members.filter(
+                (m) => m.role === 'STAFF' && getActiveTaskCount(m.userId) > 0
+              ).length;
 
               return (
                 <div
                   key={dept.departmentId}
-                  className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs"
+                  className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs"
                 >
-                  {/* Header Phòng ban + Thanh thông tin Quản lý điều phối gọn gàng */}
-                  <div className="px-5 py-4 bg-gray-50/70 border-b border-gray-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center gap-2.5 flex-wrap">
-                        <span className="w-2.5 h-2.5 rounded-full bg-orange-500 flex-shrink-0" />
-                        <h3 className="text-[15px] font-bold text-gray-900">
-                          {dept.name}
-                        </h3>
-                        <span
-                          className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
-                            isWardLevel
-                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                              : 'bg-blue-50 text-blue-700 border-blue-200'
-                          }`}
-                        >
-                          {isWardLevel ? 'Cấp Xã/Phường' : 'Cấp Thành phố/Tỉnh'}
+                  {/* Header Cơ quan — Tông Trắng / Slate điểm nhấn Cam chủ đạo */}
+                  <div className="relative px-5 py-4 bg-slate-50/60 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div className="absolute left-0 top-0 bottom-0 w-1 bg-orange-500" />
+                    <div className="space-y-1.5 pl-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className={SECTION_TITLE}>{dept.name}</h3>
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                          {isWardLevel ? 'Cấp phường / xã' : 'Cấp thành phố'}
                         </span>
-                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
-                          {rawStaffMembers.length} Cán bộ kỹ thuật
+                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
+                          {roleFilter === 'MANAGER'
+                            ? `${members.length} quản lý điều phối`
+                            : roleFilter === 'STAFF'
+                            ? workloadFilter !== 'all' || Boolean(search.trim())
+                              ? `${members.length} / ${totalFieldStaffCount} cán bộ kỹ thuật`
+                              : `${totalFieldStaffCount} cán bộ kỹ thuật`
+                            : `${totalManagerCount} quản lý • ${totalFieldStaffCount} cán bộ kỹ thuật`}
                         </span>
+                        {busyInDeptCount > 0 && (
+                          <span className="text-[11px] font-semibold text-slate-500">
+                            • {busyInDeptCount} đang xử lý việc
+                          </span>
+                        )}
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">
+                      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-slate-500">
                         {dept.contactEmail && (
                           <span className="inline-flex items-center gap-1.5">
-                            <EnvelopeIcon className="w-3.5 h-3.5 text-gray-400" />
+                            <EnvelopeIcon className="w-3.5 h-3.5 text-slate-400" />
                             <span>{dept.contactEmail}</span>
                           </span>
                         )}
                         {dept.phoneNumber && (
-                          <span className="inline-flex items-center gap-1.5">
-                            <PhoneIcon className="w-3.5 h-3.5 text-gray-400" />
+                          <span className="inline-flex items-center gap-1.5 font-mono-cf">
+                            <PhoneIcon className="w-3.5 h-3.5 text-slate-400" />
                             <span>{dept.phoneNumber}</span>
                           </span>
                         )}
-                        <span className="font-mono text-[11px] text-gray-400">
-                          Mã đơn vị: {dept.departmentId}
+                        <span className="font-mono-cf text-[11px] text-slate-400">
+                          Mã cơ quan: {dept.departmentId}
                         </span>
                       </div>
                     </div>
 
-                    {/* Khối Quản lý điều phối & Nút Đồng bộ */}
-                    <div className="flex flex-wrap items-center gap-3">
+                    {/* Quản lý điều phối & nút đồng bộ */}
+                    <div className="flex flex-wrap items-center gap-2.5 pl-1 lg:pl-0">
                       {manager && (
-                        <div
+                        <button
+                          type="button"
                           onClick={() => setSelectedUser(manager)}
-                          className="px-3 py-1.5 rounded-xl bg-white border border-gray-200 hover:border-orange-300 transition-colors cursor-pointer flex items-center gap-2.5 shadow-2xs"
-                          title="Bấm để xem thông tin Quản lý điều phối"
+                          className="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:border-orange-300 transition-colors cursor-pointer flex items-center gap-2.5 shadow-2xs text-left"
+                          title="Xem thông tin Quản lý điều phối"
                         >
-                          <div className="w-7 h-7 rounded-lg bg-orange-100 text-orange-700 font-bold text-xs flex items-center justify-center">
+                          <div className="w-7 h-7 rounded-lg bg-orange-600 text-white font-bold text-xs flex items-center justify-center flex-shrink-0">
                             <UserShieldIcon className="w-4 h-4" />
                           </div>
                           <div className="text-[11px]">
-                            <p className="text-gray-400 font-medium leading-none">Quản lý điều phối</p>
-                            <p className="font-bold text-gray-900 mt-0.5">{manager.fullName}</p>
+                            <p className="text-slate-400 font-medium leading-none">Quản lý điều phối</p>
+                            <p className="font-bold text-slate-900 mt-0.5">{manager.fullName}</p>
                           </div>
-                        </div>
+                        </button>
                       )}
 
                       <button
                         type="button"
                         onClick={() => refreshDepartmentUsers(dept.departmentId)}
                         disabled={isRefreshing}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 text-[11px] font-semibold text-gray-700 cursor-pointer disabled:opacity-50 transition-colors"
+                        className="h-9 inline-flex items-center gap-1.5 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-[12px] font-semibold text-slate-700 cursor-pointer disabled:opacity-50 transition-colors"
                       >
-                        <ArrowPathIcon className={`w-3.5 h-3.5 text-gray-500 ${isRefreshing ? 'animate-spin text-orange-600' : ''}`} />
+                        <ArrowPathIcon
+                          className={`w-3.5 h-3.5 text-slate-500 ${
+                            isRefreshing ? 'animate-spin text-orange-600' : ''
+                          }`}
+                        />
                         <span>Đồng bộ</span>
                       </button>
                     </div>
                   </div>
 
-                  {/* Danh sách Cán bộ kỹ thuật trong phòng ban */}
+                  {/* Lưới danh sách cán bộ trong cơ quan */}
                   <div className="p-5">
-                    {roleFilter === 'MANAGER' && manager ? (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        <div className="bg-orange-50/40 border border-orange-200 rounded-xl p-4 flex flex-col justify-between">
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="flex items-center gap-3">
-                              <div className="w-10 h-10 rounded-xl bg-orange-600 text-white font-bold text-sm flex items-center justify-center">
-                                {manager.fullName ? manager.fullName.charAt(0).toUpperCase() : 'M'}
-                              </div>
-                              <div>
-                                <p className="text-sm font-bold text-gray-900">{manager.fullName}</p>
-                                <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded bg-orange-100 text-orange-800 mt-0.5">
-                                  Quản lý điều phối
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-                          <div className="mt-3 pt-3 border-t border-orange-200/60 space-y-1 text-xs text-gray-600">
-                            <p>Email: <strong className="text-gray-800">{manager.email || '—'}</strong></p>
-                            <p>Điện thoại: <strong className="text-gray-800">{manager.phoneNumber || '—'}</strong></p>
-                          </div>
-                        </div>
-                      </div>
-                    ) : staffMembers.length === 0 ? (
-                      <div className="py-10 text-center bg-gray-50/60 border border-dashed border-gray-200 rounded-xl">
-                        <UserBadgeIcon className="w-6 h-6 text-gray-300 mx-auto mb-1.5" />
-                        <p className="text-xs font-semibold text-gray-600">
-                          Không có cán bộ kỹ thuật nào khớp với bộ lọc hiện tại
-                        </p>
-                        <p className="text-[11px] text-gray-400 mt-0.5">
-                          Phòng ban này hiện có {rawStaffMembers.length} cán bộ kỹ thuật
+                    {members.length === 0 ? (
+                      <div className="py-10 text-center bg-slate-50/50 border border-dashed border-slate-200 rounded-xl">
+                        <UserBadgeIcon className="w-6 h-6 text-slate-300 mx-auto mb-1.5" />
+                        <p className="text-[13px] font-semibold text-slate-600">
+                          Cơ quan này hiện chưa có cán bộ kỹ thuật nào được phân công
                         </p>
                       </div>
                     ) : (
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {staffMembers.map((staff) => {
-                          const isCopied = staff.userId ? copiedKey === staff.userId : false;
+                      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                        {members.map((staff) => {
+                          const isManager = staff.role === 'MANAGER';
+                          const copyId = `${dept.departmentId}-${staff.userId}`;
+                          const isCopied = staff.userId ? copiedKey === copyId : false;
                           const activeTasks = getActiveTaskCount(staff.userId);
                           const completedTasks = getCompletedTaskCount(staff.userId);
+                          const totalTasks = activeTasks + completedTasks;
+                          const doneRatio = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
 
                           return (
                             <div
-                              key={staff.userId || staff.email}
+                              key={copyId || staff.email}
                               onClick={() => setSelectedUser(staff)}
-                              className="bg-white border border-gray-200 hover:border-orange-300 rounded-xl p-4 flex flex-col justify-between transition-all cursor-pointer group shadow-2xs"
+                              className={`bg-white border rounded-2xl p-4 flex flex-col justify-between transition-all cursor-pointer group ${
+                                activeTasks > 0
+                                  ? 'border-orange-200/90 hover:border-orange-400 shadow-2xs'
+                                  : 'border-slate-200 hover:border-orange-300 shadow-2xs'
+                              }`}
                             >
                               <div>
-                                {/* Top row: Avatar, Name, Role & Workload Status */}
-                                <div className="flex items-start justify-between gap-2">
+                                {/* Hàng đầu: Avatar + Họ tên + Huy hiệu trạng thái */}
+                                <div className="flex items-start justify-between gap-2.5">
                                   <div className="flex items-center gap-3 min-w-0">
-                                    <div className="relative flex-shrink-0">
-                                      <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 border border-blue-200 font-bold text-xs flex items-center justify-center">
-                                        {(staff.fullName || 'CB').slice(0, 2).toUpperCase()}
-                                      </div>
-                                      <span
-                                        className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-white ${
-                                          activeTasks === 0 ? 'bg-emerald-500' : 'bg-blue-500'
-                                        }`}
-                                      />
+                                    <div
+                                      className={`w-10 h-10 rounded-xl font-bold text-xs flex items-center justify-center flex-shrink-0 border transition-colors ${
+                                        isManager
+                                          ? 'bg-orange-600 text-white border-orange-600'
+                                          : activeTasks > 0
+                                          ? 'bg-orange-50 text-orange-700 border-orange-200 group-hover:bg-orange-600 group-hover:text-white group-hover:border-orange-600'
+                                          : 'bg-slate-100 text-slate-700 border-slate-200 group-hover:bg-orange-50 group-hover:text-orange-700 group-hover:border-orange-200'
+                                      }`}
+                                    >
+                                      {getInitials(staff.fullName)}
                                     </div>
                                     <div className="min-w-0">
-                                      <p className="text-[13px] font-bold text-gray-900 group-hover:text-orange-600 transition-colors truncate">
+                                      <p className="text-[13px] font-bold text-slate-900 group-hover:text-orange-600 transition-colors truncate">
                                         {staff.fullName}
                                       </p>
-                                      <span className="inline-block text-[10px] font-bold px-2 py-0.2 rounded bg-blue-50 text-blue-700 border border-blue-200 mt-0.5">
-                                        Cán bộ kỹ thuật
-                                      </span>
+                                      <p className="text-[11px] font-medium text-slate-500 mt-0.5">
+                                        {isManager ? 'Quản lý điều phối' : 'Cán bộ kỹ thuật'}
+                                      </p>
                                     </div>
                                   </div>
 
-                                  <span
-                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex-shrink-0 ${
-                                      activeTasks > 0
-                                        ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                        : 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    }`}
-                                  >
-                                    {activeTasks > 0 ? `${activeTasks} việc đang làm` : 'Sẵn sàng'}
-                                  </span>
+                                  {!isManager && (
+                                    <span
+                                      className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 flex-shrink-0 ${
+                                        activeTasks > 0
+                                          ? 'bg-orange-50 text-orange-700 border-orange-200'
+                                          : 'bg-slate-50 text-slate-600 border-slate-200'
+                                      }`}
+                                    >
+                                      <span
+                                        className={`w-1.5 h-1.5 rounded-full ${
+                                          activeTasks > 0 ? 'bg-orange-500' : 'bg-emerald-500'
+                                        }`}
+                                      />
+                                      {activeTasks > 0 ? `${activeTasks} đang xử lý` : 'Sẵn sàng'}
+                                    </span>
+                                  )}
                                 </div>
 
-                                {/* Contact Details */}
-                                <div className="mt-3.5 pt-3 border-t border-gray-100 space-y-1.5 text-[12px]">
+                                {/* Thông tin liên hệ gọn gàng */}
+                                <div className="mt-3.5 pt-3 border-t border-slate-100 space-y-1.5 text-[12px]">
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="text-gray-400 text-[11px] flex items-center gap-1">
-                                      <EnvelopeIcon className="w-3.5 h-3.5" />
-                                      Email:
-                                    </span>
-                                    <span className="font-medium text-gray-700 truncate max-w-[180px]">
-                                      {staff.email || '—'}
-                                    </span>
-                                  </div>
-
-                                  <div className="flex items-center justify-between gap-2">
-                                    <span className="text-gray-400 text-[11px] flex items-center gap-1">
+                                    <span className="text-slate-400 inline-flex items-center gap-1.5">
                                       <PhoneIcon className="w-3.5 h-3.5" />
-                                      Điện thoại:
+                                      Điện thoại
                                     </span>
-                                    <span className="font-mono font-semibold text-gray-800 text-[11px]">
+                                    <span className="font-mono-cf font-semibold text-slate-800">
                                       {staff.phoneNumber || '—'}
                                     </span>
                                   </div>
-
                                   <div className="flex items-center justify-between gap-2">
-                                    <span className="text-gray-400 text-[11px]">Đã hoàn thành:</span>
-                                    <span className="font-semibold text-emerald-700 text-[11px]">
-                                      {completedTasks} nhiệm vụ
+                                    <span className="text-slate-400 inline-flex items-center gap-1.5">
+                                      <EnvelopeIcon className="w-3.5 h-3.5" />
+                                      Email
+                                    </span>
+                                    <span className="font-medium text-slate-700 truncate max-w-[185px]">
+                                      {staff.email || '—'}
                                     </span>
                                   </div>
                                 </div>
+
+                                {/* Thanh tải công việc trực quan (chỉ dùng tông Cam & Slate) */}
+                                {!isManager && (
+                                  <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5">
+                                    <div className="flex items-center justify-between text-[11px]">
+                                      <span className="text-slate-500">
+                                        Đang làm: <strong className="text-orange-600">{activeTasks}</strong>
+                                      </span>
+                                      <span className="text-slate-500">
+                                        Hoàn thành: <strong className="text-slate-800">{completedTasks}</strong>
+                                      </span>
+                                    </div>
+                                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                      <div
+                                        className="h-full bg-orange-500 rounded-full transition-all duration-300"
+                                        style={{
+                                          width:
+                                            totalTasks === 0
+                                              ? '0%'
+                                              : `${Math.max(activeTasks > 0 ? 18 : 0, doneRatio)}%`,
+                                        }}
+                                      />
+                                    </div>
+                                  </div>
+                                )}
                               </div>
 
-                              {/* Bottom Action Bar */}
+                              {/* Hàng thao tác dưới cùng */}
                               <div
-                                className="mt-3.5 pt-2.5 border-t border-gray-100 flex items-center justify-between"
+                                className="mt-3.5 pt-2.5 border-t border-slate-100 flex items-center justify-between"
                                 onClick={(e) => e.stopPropagation()}
                               >
-                                <button
-                                  type="button"
-                                  onClick={() => setSelectedUser(staff)}
-                                  className="text-[11px] font-bold text-orange-600 hover:text-orange-700 cursor-pointer"
-                                >
-                                  Xem hồ sơ →
-                                </button>
-
-                                {staff.userId && (
+                                {staff.userId ? (
                                   <button
                                     type="button"
-                                    onClick={() => copyToClipboard(staff.userId!, staff.userId!)}
-                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[10px] font-semibold border transition-colors cursor-pointer ${
+                                    onClick={() => copyToClipboard(staff.userId!, copyId)}
+                                    className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer ${
                                       isCopied
-                                        ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                                        : 'bg-gray-50 border-gray-200 text-gray-600 hover:bg-orange-50 hover:text-orange-700 hover:border-orange-200'
+                                        ? 'bg-orange-50 border-orange-300 text-orange-700'
+                                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-orange-50 hover:text-orange-700 hover:border-orange-200'
                                     }`}
-                                    title={`Mã cán bộ: ${staff.userId}`}
+                                    title={`Sao chép mã nhân sự: ${staff.userId}`}
                                   >
                                     {isCopied ? (
                                       <>
-                                        <CheckIcon className="w-3 h-3 text-emerald-600" />
+                                        <CheckIcon className="w-3 h-3 text-orange-600" />
                                         <span>Đã chép mã</span>
                                       </>
                                     ) : (
                                       <>
                                         <ClipboardDocumentIcon className="w-3 h-3" />
-                                        <span>Chép mã ID</span>
+                                        <span className="font-mono-cf">#{staff.userId.slice(0, 8)}</span>
                                       </>
                                     )}
                                   </button>
+                                ) : (
+                                  <span />
                                 )}
+
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedUser(staff)}
+                                  className="text-[12px] font-semibold text-orange-600 hover:text-orange-700 cursor-pointer"
+                                >
+                                  Xem chi tiết →
+                                </button>
                               </div>
                             </div>
                           );
@@ -1034,59 +1356,60 @@ export default function ManagerStaff({ currentUser }: Props) {
         </div>
       ) : (
         /* -----------------------------------------------------------------------
-           CHẾ ĐỘ 2: BẢNG DANH BẠ TOÀN BỘ NHÂN SỰ
+           CHẾ ĐỘ 2: BẢNG DANH SÁCH NHÂN SỰ (100% KHỚP SỐ LƯỢNG TRÊN THẺ LỌC)
            ----------------------------------------------------------------------- */
-        <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-xs">
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse min-w-[860px]">
               <thead>
-                <tr className="bg-gray-50/80 border-b border-gray-100 text-[11px] font-semibold text-slate-500">
+                <tr className="bg-slate-50/90 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
                   <th className="py-3.5 px-4">Họ và tên</th>
                   <th className="py-3.5 px-4">Vai trò</th>
-                  <th className="py-3.5 px-4">Đơn vị / Phòng ban</th>
+                  <th className="py-3.5 px-4">Cơ quan phụ trách</th>
                   <th className="py-3.5 px-4">Thông tin liên hệ</th>
                   <th className="py-3.5 px-4">Khối lượng công việc</th>
                   <th className="py-3.5 px-4">Mã nhân sự</th>
                   <th className="py-3.5 px-4 text-right">Thao tác</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100 text-[12px]">
+              <tbody className="divide-y divide-slate-100 text-[13px]">
                 {filteredStaffList.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-12 text-center text-gray-400">
-                      Không tìm thấy nhân sự nào phù hợp với bộ lọc
+                    <td colSpan={7} className="py-14 text-center text-slate-400">
+                      Không có nhân sự nào khớp với bộ lọc hiện tại
                     </td>
                   </tr>
                 ) : (
                   filteredStaffList.map((st, idx) => {
-                    const isCopied = st.userId ? copiedKey === st.userId : false;
+                    const isCopied = st.userId ? copiedKey === `tbl-${st.userId}` : false;
                     const isManager = st.role === 'MANAGER';
                     const activeTasks = getActiveTaskCount(st.userId);
                     const completedTasks = getCompletedTaskCount(st.userId);
 
                     return (
                       <tr
-                        key={`${st.userId || st.email}-${st.departmentId || idx}`}
+                        key={`${st.userId || st.email}-${idx}`}
                         onClick={() => setSelectedUser(st)}
                         className="hover:bg-orange-50/40 transition-colors cursor-pointer group"
                       >
                         <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-2.5">
+                          <div className="flex items-center gap-3">
                             <div
-                              className={`w-8 h-8 rounded-xl font-bold text-xs flex items-center justify-center flex-shrink-0 border ${
+                              className={`w-9 h-9 rounded-xl font-bold text-xs flex items-center justify-center flex-shrink-0 border ${
                                 isManager
+                                  ? 'bg-orange-600 text-white border-orange-600'
+                                  : activeTasks > 0
                                   ? 'bg-orange-50 text-orange-700 border-orange-200'
-                                  : 'bg-blue-50 text-blue-700 border-blue-200'
+                                  : 'bg-slate-100 text-slate-700 border-slate-200'
                               }`}
                             >
-                              {(st.fullName || 'CB').slice(0, 2).toUpperCase()}
+                              {getInitials(st.fullName)}
                             </div>
                             <div>
-                              <p className="font-bold text-gray-900 group-hover:text-orange-600 transition-colors">
+                              <p className="font-bold text-slate-900 group-hover:text-orange-600 transition-colors">
                                 {st.fullName}
                               </p>
-                              <p className="text-[10px] text-emerald-600 font-semibold flex items-center gap-1">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                              <p className="text-[11px] text-slate-400 font-medium">
                                 Đang hoạt động
                               </p>
                             </div>
@@ -1095,63 +1418,82 @@ export default function ManagerStaff({ currentUser }: Props) {
 
                         <td className="py-3.5 px-4">
                           <span
-                            className={`inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-lg border ${
+                            className={`inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
                               isManager
                                 ? 'bg-orange-50 text-orange-700 border-orange-200'
-                                : 'bg-blue-50 text-blue-700 border-blue-200'
+                                : 'bg-slate-100 text-slate-700 border-slate-200'
                             }`}
                           >
                             {isManager ? 'Quản lý điều phối' : 'Cán bộ kỹ thuật'}
                           </span>
                         </td>
 
-                        <td className="py-3.5 px-4 text-gray-700 font-semibold">
-                          {st.departmentName || '—'}
+                        <td className="py-3.5 px-4 text-slate-700 font-medium max-w-[240px]">
+                          <div className="truncate" title={st.departmentNames.join(', ')}>
+                            {st.departmentNames[0] || st.departmentName || '—'}
+                          </div>
+                          {st.departmentNames.length > 1 && (
+                            <span className="text-[11px] text-orange-600 font-semibold">
+                              +{st.departmentNames.length - 1} cơ quan khác
+                            </span>
+                          )}
                         </td>
 
                         <td className="py-3.5 px-4">
-                          <p className="text-gray-800 font-medium">{st.email || '—'}</p>
-                          <p className="text-[11px] text-gray-400 font-mono">{st.phoneNumber || '—'}</p>
+                          <p className="text-slate-800 font-medium text-[12px]">{st.email || '—'}</p>
+                          <p className="text-[11px] text-slate-500 font-mono-cf">{st.phoneNumber || '—'}</p>
                         </td>
 
                         <td className="py-3.5 px-4">
                           {isManager ? (
-                            <span className="text-[11px] text-gray-500">Quản lý & duyệt hồ sơ</span>
+                            <span className="text-[12px] text-slate-500">Điều phối & duyệt hồ sơ</span>
                           ) : (
                             <div className="flex items-center gap-2">
                               <span
-                                className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full border ${
+                                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${
                                   activeTasks > 0
-                                    ? 'bg-amber-50 text-amber-700 border-amber-200'
-                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    ? 'bg-orange-50 text-orange-700 border-orange-200'
+                                    : 'bg-slate-50 text-slate-600 border-slate-200'
                                 }`}
                               >
-                                {activeTasks > 0 ? `${activeTasks} đang làm` : 'Sẵn sàng'}
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    activeTasks > 0 ? 'bg-orange-500' : 'bg-emerald-500'
+                                  }`}
+                                />
+                                {activeTasks > 0 ? `${activeTasks} đang xử lý` : 'Sẵn sàng'}
                               </span>
-                              <span className="text-[11px] text-gray-400">
+                              <span className="text-[11px] text-slate-400">
                                 ({completedTasks} xong)
                               </span>
                             </div>
                           )}
                         </td>
 
-                        <td className="py-3.5 px-4 font-mono text-[11px] text-gray-600" onClick={(e) => e.stopPropagation()}>
+                        <td
+                          className="py-3.5 px-4 font-mono-cf text-[11px] text-slate-600"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           {st.userId ? (
                             <div className="flex items-center gap-1.5">
-                              <span className="bg-gray-100 px-2 py-0.5 rounded text-gray-700 font-semibold">
+                              <span className="bg-slate-100 px-2 py-0.5 rounded text-slate-700 font-semibold">
                                 #{st.userId.slice(0, 8)}
                               </span>
                               <button
                                 type="button"
-                                onClick={() => copyToClipboard(st.userId!, st.userId!)}
+                                onClick={() => copyToClipboard(st.userId!, `tbl-${st.userId}`)}
                                 className={`p-1 rounded-lg cursor-pointer transition-colors ${
                                   isCopied
-                                    ? 'text-emerald-600 bg-emerald-50'
-                                    : 'text-gray-400 hover:text-orange-600 hover:bg-orange-50'
+                                    ? 'text-orange-600 bg-orange-50'
+                                    : 'text-slate-400 hover:text-orange-600 hover:bg-orange-50'
                                 }`}
-                                title={`Sao chép đầy đủ ID: ${st.userId}`}
+                                title={`Sao chép mã đầy đủ: ${st.userId}`}
                               >
-                                {isCopied ? <CheckIcon className="w-3.5 h-3.5" /> : <ClipboardDocumentIcon className="w-3.5 h-3.5" />}
+                                {isCopied ? (
+                                  <CheckIcon className="w-3.5 h-3.5" />
+                                ) : (
+                                  <ClipboardDocumentIcon className="w-3.5 h-3.5" />
+                                )}
                               </button>
                             </div>
                           ) : (
@@ -1163,7 +1505,7 @@ export default function ManagerStaff({ currentUser }: Props) {
                           <button
                             type="button"
                             onClick={() => setSelectedUser(st)}
-                            className="text-xs font-bold text-orange-600 hover:text-orange-700 cursor-pointer"
+                            className="text-[12px] font-semibold text-orange-600 hover:text-orange-700 cursor-pointer"
                           >
                             Chi tiết →
                           </button>
@@ -1179,44 +1521,38 @@ export default function ManagerStaff({ currentUser }: Props) {
       )}
 
       {/* =========================================================================
-          5. MODAL HỒ SƠ CHI TIẾT CÁN BỘ (RENDER VIA PORTAL TRÊN VIEWPORT MÀN HÌNH)
+          5. MODAL HỒ SƠ CHI TIẾT NHÂN SỰ & CÁC HỒ SƠ ĐANG PHỤ TRÁCH
          ========================================================================= */}
       {selectedUser &&
         createPortal(
           <div
             onClick={() => setSelectedUser(null)}
-            className="fixed inset-0 z-[100] bg-gray-900/45 backdrop-blur-xs flex items-center justify-center p-4"
+            className="fixed inset-0 z-[100] bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="bg-white border border-gray-200 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl max-h-[88vh] overflow-y-auto screen-enter"
+              className="relative bg-white border border-slate-200 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl max-h-[88vh] flex flex-col screen-enter"
             >
+              <div className="h-1 bg-orange-500 w-full flex-shrink-0" />
+
               {/* Modal Header */}
-              <div className="flex items-center justify-between pb-3.5 border-b border-gray-100">
+              <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between flex-shrink-0">
                 <div className="flex items-center gap-3">
                   <div
                     className={`w-11 h-11 rounded-xl font-bold text-sm flex items-center justify-center border ${
                       selectedUser.role === 'MANAGER'
-                        ? 'bg-orange-50 text-orange-700 border-orange-200'
-                        : 'bg-blue-50 text-blue-700 border-blue-200'
+                        ? 'bg-orange-600 text-white border-orange-600'
+                        : 'bg-orange-50 text-orange-700 border-orange-200'
                     }`}
                   >
-                    {(selectedUser.fullName || 'CB').slice(0, 2).toUpperCase()}
+                    {getInitials(selectedUser.fullName)}
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-gray-900">
+                    <h3 className="text-[16px] font-bold text-slate-900">
                       {selectedUser.fullName}
                     </h3>
-                    <span
-                      className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded border mt-0.5 ${
-                        selectedUser.role === 'MANAGER'
-                          ? 'bg-orange-50 text-orange-700 border-orange-200'
-                          : 'bg-blue-50 text-blue-700 border-blue-200'
-                      }`}
-                    >
-                      {selectedUser.role === 'MANAGER'
-                        ? 'Quản lý điều phối'
-                        : 'Cán bộ kỹ thuật'}
+                    <span className="inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 mt-0.5">
+                      {selectedUser.role === 'MANAGER' ? 'Quản lý điều phối' : 'Cán bộ kỹ thuật'}
                     </span>
                   </div>
                 </div>
@@ -1224,7 +1560,7 @@ export default function ManagerStaff({ currentUser }: Props) {
                 <button
                   type="button"
                   onClick={() => setSelectedUser(null)}
-                  className="w-8 h-8 rounded-lg flex items-center justify-center text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                   title="Đóng"
                 >
                   <XMarkIcon className="w-5 h-5" />
@@ -1232,91 +1568,143 @@ export default function ManagerStaff({ currentUser }: Props) {
               </div>
 
               {/* Modal Body */}
-              <div className="space-y-3 text-xs">
-                {/* Khối thống kê công việc của cán bộ */}
+              <div className="p-6 space-y-4 overflow-y-auto text-[13px]">
+                {/* Thống kê công việc đồng bộ tông Cam - Slate */}
                 {selectedUser.role !== 'MANAGER' && (
                   <div className="grid grid-cols-2 gap-3">
-                    <div className="p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 text-center">
-                      <p className="font-display text-xl font-black text-amber-600">
+                    <div className="p-3.5 rounded-xl bg-orange-50/70 border border-orange-200 text-center">
+                      <p className="font-display text-2xl font-extrabold text-orange-600 tabular-nums">
                         {getActiveTaskCount(selectedUser.userId)}
                       </p>
-                      <p className="text-[11px] font-semibold text-amber-800 mt-0.5">
-                        Nhiệm vụ đang xử lý
+                      <p className="text-[12px] font-semibold text-orange-900 mt-0.5">
+                        Hồ sơ đang xử lý
                       </p>
                     </div>
-                    <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-center">
-                      <p className="font-display text-xl font-black text-emerald-600">
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-center">
+                      <p className="font-display text-2xl font-extrabold text-slate-900 tabular-nums">
                         {getCompletedTaskCount(selectedUser.userId)}
                       </p>
-                      <p className="text-[11px] font-semibold text-emerald-800 mt-0.5">
-                        Nhiệm vụ đã hoàn thành
+                      <p className="text-[12px] font-semibold text-slate-600 mt-0.5">
+                        Hồ sơ đã hoàn thành
                       </p>
                     </div>
                   </div>
                 )}
 
-                <div className="p-4 bg-gray-50 rounded-xl space-y-2.5 border border-gray-200/80">
-                  <div className="flex items-center justify-between">
-                    <span className="text-gray-500">Đơn vị công tác:</span>
-                    <span className="font-bold text-gray-900">{selectedUser.departmentName || '—'}</span>
+                {/* Thông tin liên hệ & cơ quan */}
+                <div className="p-4 bg-slate-50/80 rounded-xl space-y-2.5 border border-slate-200/80 text-[12px]">
+                  <div className="flex items-start justify-between gap-4">
+                    <span className="text-slate-500 flex-shrink-0">Cơ quan phụ trách:</span>
+                    <span className="font-bold text-slate-900 text-right">
+                      {selectedUser.departmentNames?.join(', ') || selectedUser.departmentName || '—'}
+                    </span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-gray-500">Email công vụ:</span>
-                    <span className="font-semibold text-gray-900">{selectedUser.email || '—'}</span>
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-slate-500">Email công vụ:</span>
+                    <span className="font-semibold text-slate-900">{selectedUser.email || '—'}</span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-gray-500">Số điện thoại:</span>
-                    <span className="font-mono font-semibold text-gray-900">{selectedUser.phoneNumber || '—'}</span>
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-slate-500">Số điện thoại:</span>
+                    <span className="font-mono-cf font-semibold text-slate-900">
+                      {selectedUser.phoneNumber || '—'}
+                    </span>
                   </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-gray-500">Trạng thái tài khoản:</span>
-                    <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-slate-500">Trạng thái tài khoản:</span>
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
                       <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      <span>Đang hoạt động (ACTIVE)</span>
+                      <span>Đang hoạt động</span>
                     </span>
                   </div>
                 </div>
 
+                {/* Danh sách hồ sơ đang phụ trách thực tế (bấm để mở ngay Chi tiết hồ sơ) */}
+                {selectedUser.role !== 'MANAGER' && (() => {
+                  const activeUserTickets = getActiveTicketsForUser(selectedUser.userId);
+                  if (activeUserTickets.length === 0) return null;
+                  return (
+                    <div className="space-y-2">
+                      <p className="text-[12px] font-bold text-slate-800">
+                        Danh sách hồ sơ đang phụ trách ({activeUserTickets.length})
+                      </p>
+                      <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden max-h-48 overflow-y-auto">
+                        {activeUserTickets.map((t) => {
+                          const tid = t.id || t.ticketId || '';
+                          const si = statusInfo(t.status as any);
+                          const isSos = isManagerTicketSosActive(t);
+                          return (
+                            <div
+                              key={tid}
+                              onClick={() => {
+                                if (onOpenTicket) {
+                                  setSelectedUser(null);
+                                  onOpenTicket(t);
+                                }
+                              }}
+                              className={`px-3.5 py-2.5 flex items-center justify-between gap-2 text-[12px] transition-colors ${
+                                onOpenTicket ? 'cursor-pointer' : ''
+                              } ${isSos ? 'bg-red-50/80 hover:bg-red-100/70' : 'bg-white hover:bg-orange-50/40'}`}
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="font-mono-cf text-[11px] font-bold text-orange-600">
+                                    #{tid.slice(0, 8)}
+                                  </span>
+                                  {isSos && <SosBadge size="sm" />}
+                                </div>
+                                <p className="text-slate-800 font-medium truncate mt-0.5">
+                                  {t.description || t.categoryName || 'Sự cố hạ tầng'}
+                                </p>
+                              </div>
+                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border flex-shrink-0 ${si.cls}`}>
+                                {si.label}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Mã định danh cán bộ */}
                 {selectedUser.userId && (
                   <div className="p-3.5 bg-orange-50/50 rounded-xl border border-orange-200/80 space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[11px] font-bold text-orange-900">
-                        Mã định danh cán bộ (User ID):
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12px] font-semibold text-orange-950">
+                        Mã nhân sự:
                       </span>
                       <button
                         type="button"
                         onClick={() => copyToClipboard(selectedUser.userId!, 'modal')}
-                        className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
-                          copiedKey === 'modal'
-                            ? 'bg-emerald-50 border-emerald-300 text-emerald-700'
-                            : 'bg-white border-orange-300 text-orange-700 hover:bg-orange-50'
-                        }`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-white border border-orange-300 text-orange-700 hover:bg-orange-50 transition-colors cursor-pointer"
                       >
                         {copiedKey === 'modal' ? (
                           <>
-                            <CheckIcon className="w-3.5 h-3.5 text-emerald-600" />
+                            <CheckIcon className="w-3.5 h-3.5 text-orange-600" />
                             <span>Đã sao chép</span>
                           </>
                         ) : (
                           <>
-                            <ClipboardDocumentIcon className="w-3.5 h-3.5 text-orange-600" />
-                            <span>Sao chép ID</span>
+                            <ClipboardDocumentIcon className="w-3.5 h-3.5" />
+                            <span>Sao chép mã</span>
                           </>
                         )}
                       </button>
                     </div>
-                    <p className="font-mono text-xs text-orange-950 font-medium break-all bg-white px-2.5 py-1.5 rounded-lg border border-orange-200/60">
+                    <p className="font-mono-cf text-[11px] text-slate-700 bg-white px-3 py-1.5 rounded-lg border border-orange-200/60 break-all">
                       {selectedUser.userId}
                     </p>
                   </div>
                 )}
               </div>
 
-              <div className="pt-2 flex justify-end">
+              {/* Modal Footer */}
+              <div className="px-6 py-3.5 border-t border-slate-100 bg-slate-50/60 flex justify-end flex-shrink-0">
                 <button
                   type="button"
                   onClick={() => setSelectedUser(null)}
-                  className="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded-xl font-bold text-xs transition-colors cursor-pointer"
+                  className="h-9 px-5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[12px] font-semibold transition-colors cursor-pointer"
                 >
                   Đóng
                 </button>

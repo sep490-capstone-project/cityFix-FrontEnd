@@ -68,41 +68,36 @@ export default function Settings({ initialTab = 'categories', onTabChange }: Set
     handleTabClick('subcategories');
   }
 
+  const activeTabMeta: Record<SettingsTab, { label: string; desc: string }> = {
+    categories: {
+      label: 'Danh mục sự cố',
+      desc: 'Thiết lập và quản lý các nhóm danh mục sự cố hạ tầng đô thị trên hệ thống',
+    },
+    subcategories: {
+      label: 'Danh mục con',
+      desc: 'Quản lý danh mục con chi tiết, thời hạn xử lý (SLA) và độ ưu tiên mặc định',
+    },
+    departments: {
+      label: 'Cơ quan phụ trách',
+      desc: 'Quản lý thông tin các cơ quan phụ trách cấp Thành phố và cấp Phường / Xã tiếp nhận sự cố',
+    },
+    routing: {
+      label: 'Quy tắc định tuyến',
+      desc: 'Cấu hình ánh xạ tự động danh mục sự cố và địa bàn hành chính về đúng cơ quan phụ trách',
+    },
+  };
+
   return (
     <div className={PAGE_CONTAINER}>
       <PageHeader
         title="Cài đặt hệ thống"
         badges={
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
-            Quản trị viên
+            {activeTabMeta[tab].label}
           </span>
         }
-        subtitle="Thiết lập danh mục sự cố, danh mục con (SLA), cơ quan phụ trách và quy tắc định tuyến tự động"
+        subtitle={activeTabMeta[tab].desc}
       />
-
-      {/* Tabs */}
-      <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 w-fit mb-5 shadow-xs">
-        {(
-          [
-            { key: 'categories', label: 'Danh mục sự cố' },
-            { key: 'subcategories', label: 'Danh mục con' },
-            { key: 'departments', label: 'Cơ quan phụ trách' },
-            { key: 'routing', label: 'Quy tắc định tuyến' },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.key}
-            onClick={() => handleTabClick(t.key)}
-            className={`px-4 py-2 rounded-lg text-[12px] font-semibold transition-all active:scale-[0.97] cursor-pointer ${
-              tab === t.key
-                ? 'bg-orange-600 text-white font-bold shadow-2xs'
-                : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
 
       {tab === 'categories' && <CategoryMgmt onGoToSubCategories={handleNavigateToSubCategories} />}
       {tab === 'subcategories' && (
@@ -269,7 +264,7 @@ function CategoryMgmt({ onGoToSubCategories }: { onGoToSubCategories?: (category
         </div>
       </div>
 
-      <Table headers={['ID', 'Tên danh mục', 'Mô tả', 'Danh mục con', 'Hành động']}>
+      <Table headers={['Mã', 'Tên danh mục', 'Mô tả', 'Danh mục con', 'Thao tác']}>
         {filteredCats.length === 0 ? (
           <tr>
             <td colSpan={5} className="px-4 py-8 text-center text-gray-400 text-[13px]">
@@ -597,7 +592,7 @@ function SubCategoryMgmt({
             onChange={(e) => setPriorityFilter(e.target.value)}
             className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-[12px] text-gray-700 outline-none focus:border-orange-500 cursor-pointer"
           >
-            <option value="ALL">Mọi mức độ ưu tiên</option>
+            <option value="ALL">Mọi độ ưu tiên</option>
             <option value="LOW">Thấp</option>
             <option value="MEDIUM">Trung bình</option>
             <option value="HIGH">Cao</option>
@@ -611,7 +606,7 @@ function SubCategoryMgmt({
           >
             <option value="ALL">Mọi trạng thái</option>
             <option value="ACTIVE">Đang hoạt động</option>
-            <option value="INACTIVE">Tạm dừng</option>
+            <option value="INACTIVE">Tạm ngưng</option>
           </select>
 
           {(selectedCatId || priorityFilter !== 'ALL' || statusFilter !== 'ALL' || searchQuery) && (
@@ -648,13 +643,13 @@ function SubCategoryMgmt({
       {/* SubCategory Table */}
       <Table
         headers={[
-          'ID',
+          'Mã',
           'Tên danh mục con',
-          'Danh mục chính',
-          'SLA (Giờ)',
-          'Mức ưu tiên',
+          'Danh mục sự cố',
+          'Thời hạn SLA (giờ)',
+          'Độ ưu tiên',
           'Trạng thái',
-          'Hành động',
+          'Thao tác',
         ]}
       >
         {filteredSubs.length === 0 ? (
@@ -699,27 +694,28 @@ function SubCategoryMgmt({
                 </td>
                 <td className="px-4 py-3">
                   {prio === 'HIGH' ? (
-                    <span className="px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-300 text-[10px] font-bold">
                       Cao
                     </span>
                   ) : prio === 'MEDIUM' ? (
-                    <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-bold">
                       Trung bình
                     </span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold">
                       Thấp
                     </span>
                   )}
                 </td>
                 <td className="px-4 py-3">
                   {isActive ? (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-medium">
-                      Hoạt động
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 text-[10px] font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                      Đang hoạt động
                     </span>
                   ) : (
                     <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 border border-gray-200 text-[10px] font-medium">
-                      Tạm dừng
+                      Tạm ngưng
                     </span>
                   )}
                 </td>
@@ -749,14 +745,14 @@ function SubCategoryMgmt({
         >
           <div className="space-y-1.5 col-span-2">
             <label className="text-[12px] font-semibold text-slate-600 ">
-              Thuộc danh mục chính <span className="text-red-500">*</span>
+              Thuộc danh mục sự cố <span className="text-red-500">*</span>
             </label>
             <select
               value={form.categoryId}
               onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
               className={inpModal}
             >
-              <option value="">-- Chọn danh mục chính --</option>
+              <option value="">-- Chọn danh mục sự cố --</option>
               {cats.map((c) => {
                 const cid = c.id || c.categoryId || '';
                 return (
@@ -783,7 +779,7 @@ function SubCategoryMgmt({
           {modal === 'edit' && (
             <div className="space-y-1.5">
               <label className="text-[12px] font-semibold text-slate-600  flex items-center justify-between">
-                <span>Thời gian SLA (giờ)</span>
+                <span>Thời hạn SLA (giờ)</span>
                 <span className="text-[10px] font-normal text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded">
                   Tự động tính từ các bước
                 </span>
@@ -796,7 +792,7 @@ function SubCategoryMgmt({
 
           <div className="space-y-1.5">
             <label className="text-[12px] font-semibold text-slate-600 ">
-              Mức độ ưu tiên
+              Độ ưu tiên
             </label>
             <select
               value={form.priority}
@@ -931,9 +927,10 @@ function DepartmentMgmt() {
     const targetId = d.departmentId || '';
     setActionError('');
     setSel(d);
+    const resolvedLevel = (d.level || 'WARD').toUpperCase() === 'CITY' ? 'CITY' : 'WARD';
     setForm({
       name: d.name || '',
-      level: 'WARD',
+      level: resolvedLevel,
       contactEmail: d.contactEmail || '',
       phoneNumber: d.phoneNumber || '',
       isActive: d.isActive !== false,
@@ -944,9 +941,10 @@ function DepartmentMgmt() {
       try {
         const detail = await getDepartmentById(targetId);
         if (detail) {
+          const detailLevel = (detail.level || d.level || 'WARD').toUpperCase() === 'CITY' ? 'CITY' : 'WARD';
           setForm({
             name: detail.name || d.name || '',
-            level: 'WARD',
+            level: detailLevel,
             contactEmail: detail.contactEmail || d.contactEmail || '',
             phoneNumber: detail.phoneNumber || d.phoneNumber || '',
             isActive: detail.isActive !== false,
@@ -977,26 +975,27 @@ function DepartmentMgmt() {
     setActionError('');
 
     try {
+      const targetLevel = form.level === 'CITY' ? 'CITY' : 'WARD';
       if (modal === 'create') {
         const created = await createDepartment({
           name: form.name.trim(),
-          level: 'WARD',
+          level: targetLevel,
           contactEmail: form.contactEmail.trim(),
           phoneNumber: cleanPhone,
         });
-        setDepts((prev) => [created || { ...form, name: form.name.trim(), contactEmail: form.contactEmail.trim(), phoneNumber: cleanPhone, level: 'WARD', departmentId: `D${Date.now()}` }, ...prev]);
+        setDepts((prev) => [created || { ...form, name: form.name.trim(), contactEmail: form.contactEmail.trim(), phoneNumber: cleanPhone, level: targetLevel, departmentId: `D${Date.now()}` }, ...prev]);
       } else if (sel) {
         const targetId = sel.departmentId;
         const updated = await updateDepartment(targetId, {
           name: form.name.trim(),
-          level: 'WARD',
+          level: targetLevel,
           contactEmail: form.contactEmail.trim(),
           phoneNumber: cleanPhone,
           isActive: form.isActive,
         });
         setDepts((prev) =>
           prev.map((x) =>
-            x.departmentId === targetId ? { ...x, ...updated, ...form, level: 'WARD' } : x,
+            x.departmentId === targetId ? { ...x, ...updated, ...form, level: targetLevel } : x,
           ),
         );
       }
@@ -1038,7 +1037,7 @@ function DepartmentMgmt() {
             type="text"
             value={searchDept}
             onChange={(e) => setSearchDept(e.target.value)}
-            placeholder="Tìm theo mã, tên cơ quan, email, SĐT..."
+            placeholder="Tìm theo mã, tên cơ quan, email, số điện thoại..."
             className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-[12px] text-gray-700 outline-none focus:border-orange-500 focus:bg-white w-64"
           />
 
@@ -1049,7 +1048,7 @@ function DepartmentMgmt() {
           >
             <option value="all">Tất cả trạng thái</option>
             <option value="active">Đang hoạt động</option>
-            <option value="inactive">Đã vô hiệu hóa</option>
+            <option value="inactive">Tạm ngưng</option>
           </select>
 
           {(searchDept || filterActive !== 'all') && (
@@ -1082,14 +1081,14 @@ function DepartmentMgmt() {
 
       <Table
         headers={[
-          'ID',
-          'Tên cơ quan',
-          'Cấp',
+          'Mã',
+          'Tên cơ quan phụ trách',
+          'Cấp quản lý',
           'Email liên hệ',
           'Số điện thoại',
           'Cán bộ kỹ thuật',
           'Trạng thái',
-          'Hành động',
+          'Thao tác',
         ]}
       >
         {filteredDepts.length === 0 ? (
@@ -1108,8 +1107,14 @@ function DepartmentMgmt() {
                 {d.name}
               </td>
               <td className="px-4 py-3 whitespace-nowrap">
-                <span className="inline-flex items-center text-[10px] font-bold px-2.5 py-1 rounded-lg border text-blue-600 bg-blue-50 border-blue-200 whitespace-nowrap">
-                  Cấp Xã/Phường
+                <span
+                  className={`inline-flex items-center text-[10px] font-bold px-2.5 py-1 rounded-lg border whitespace-nowrap ${
+                    (d.level || '').toUpperCase() === 'CITY'
+                      ? 'text-orange-700 bg-orange-50 border-orange-200'
+                      : 'text-slate-700 bg-slate-100 border-slate-200'
+                  }`}
+                >
+                  {formatDepartmentLevel(d.level)}
                 </span>
               </td>
               <td className="px-4 py-3 font-mono-cf text-[11px] text-gray-500 whitespace-nowrap">
@@ -1123,20 +1128,21 @@ function DepartmentMgmt() {
               </td>
               <td className="px-4 py-3 whitespace-nowrap">
                 <span
-                  className={`inline-flex items-center text-[10px] font-bold px-2.5 py-1 rounded-lg border whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-lg border whitespace-nowrap ${
                     d.isActive !== false
-                      ? 'text-green-600 bg-green-50 border-green-200'
+                      ? 'text-slate-800 bg-slate-100 border-slate-200'
                       : 'text-red-500 bg-red-50 border-red-200'
                   }`}
                 >
-                  {d.isActive !== false ? 'Hoạt động' : 'Vô hiệu hóa'}
+                  {d.isActive !== false && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />}
+                  {d.isActive !== false ? 'Đang hoạt động' : 'Tạm ngưng'}
                 </span>
               </td>
               <td className="px-4 py-3 whitespace-nowrap">
                 <div className="flex items-center gap-1.5">
                   <SmBtn onClick={() => openEdit(d)}>Sửa</SmBtn>
                   <SmBtn onClick={() => del(d)} danger>
-                    Vô hiệu hóa
+                    Tạm ngưng
                   </SmBtn>
                 </div>
               </td>
@@ -1171,11 +1177,12 @@ function DepartmentMgmt() {
               Cấp quản lý <span className="text-red-500">*</span>
             </label>
             <select
-              value="WARD"
+              value={form.level}
               onChange={(e) => setForm((f) => ({ ...f, level: e.target.value }))}
               className={inpModal}
             >
-              <option value="WARD">Cấp Xã/Phường</option>
+              <option value="CITY">Cấp Thành phố</option>
+              <option value="WARD">Cấp Phường / Xã</option>
             </select>
           </div>
 
@@ -1188,8 +1195,8 @@ function DepartmentMgmt() {
               onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.value === 'ACTIVE' }))}
               className={inpModal}
             >
-              <option value="ACTIVE">Hoạt động</option>
-              <option value="INACTIVE">Vô hiệu hóa</option>
+              <option value="ACTIVE">Đang hoạt động</option>
+              <option value="INACTIVE">Tạm ngưng</option>
             </select>
           </div>
 
@@ -1208,7 +1215,7 @@ function DepartmentMgmt() {
 
           <div className="space-y-1.5">
             <label className="text-[12px] font-semibold text-slate-600 ">
-              Số điện thoại liên hệ <span className="text-red-500">*</span>
+              Số điện thoại <span className="text-red-500">*</span>
             </label>
             <input
               value={form.phoneNumber}
@@ -1535,8 +1542,8 @@ function RoutingMgmt() {
           <path d="M12 8v4M12 16h.01" />
         </svg>
         <p className="text-[12px] text-gray-700">
-          Logic định tuyến: <strong>Danh mục + Tỉnh/TP + Phường/Xã</strong> → Phân công tự động →{' '}
-          <strong>Cơ quan xử lý</strong>
+          Quy tắc phân tuyến: <strong>Danh mục sự cố + Tỉnh / Thành phố + Phường / Xã</strong> → Phân công tự động →{' '}
+          <strong>Cơ quan phụ trách</strong>
         </p>
       </div>
 
@@ -1589,7 +1596,7 @@ function RoutingMgmt() {
             }}
             className="bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5 text-[12px] text-gray-700 outline-none focus:border-orange-500 cursor-pointer"
           >
-            <option value="ALL">Tất cả Tỉnh/TP ({provinceOptions.length})</option>
+            <option value="ALL">Tất cả Tỉnh / Thành phố ({provinceOptions.length})</option>
             {provinceOptions.map((p) => (
               <option key={p} value={p}>
                 {p}
@@ -1605,8 +1612,8 @@ function RoutingMgmt() {
           >
             <option value="ALL">
               {filterProvince === 'ALL'
-                ? `Tất cả Phường/Xã (${wardOptions.length})`
-                : `Phường/Xã (${filterProvince}) (${wardOptions.length})`}
+                ? `Tất cả Phường / Xã (${wardOptions.length})`
+                : `Phường / Xã (${filterProvince}) (${wardOptions.length})`}
             </option>
             {wardOptions.map((w) => (
               <option key={w} value={w}>
@@ -1648,12 +1655,12 @@ function RoutingMgmt() {
 
       <Table
         headers={[
-          'ID',
+          'Mã',
           'Danh mục sự cố',
           'Tỉnh / Thành phố',
           'Phường / Xã',
-          'Cơ quan chịu trách nhiệm',
-          'Hành động',
+          'Cơ quan phụ trách',
+          'Thao tác',
         ]}
       >
         {rules.length === 0 ? (
@@ -1723,7 +1730,7 @@ function RoutingMgmt() {
               onChange={(e) => setForm((f) => ({ ...f, categoryId: e.target.value }))}
               className={inpModal}
             >
-              <option value="">-- Chọn loại sự cố --</option>
+              <option value="">-- Chọn danh mục sự cố --</option>
               {categories.map((c) => {
                 const id = c.id || c.categoryId || '';
                 return (
@@ -1737,14 +1744,14 @@ function RoutingMgmt() {
 
           <div className="space-y-1.5 col-span-2">
             <label className="text-[12px] font-semibold text-slate-600 ">
-              Cơ quan xử lý <span className="text-red-500">*</span>
+              Cơ quan phụ trách <span className="text-red-500">*</span>
             </label>
             <select
               value={form.departmentId}
               onChange={(e) => setForm((f) => ({ ...f, departmentId: e.target.value }))}
               className={inpModal}
             >
-              <option value="">-- Chọn cơ quan chịu trách nhiệm --</option>
+              <option value="">-- Chọn cơ quan phụ trách --</option>
               {departments.map((d) => (
                 <option key={d.departmentId} value={d.departmentId}>
                   {d.name} {d.level ? `(${formatDepartmentLevel(d.level)})` : ''}

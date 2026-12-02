@@ -185,7 +185,7 @@ function mapFirebaseError(code?: string, rawMessage?: string): string {
     return 'Xác minh bảo mật reCAPTCHA không thành công. Vui lòng thử lại.';
   }
   if (c.includes('billing-not-enabled')) {
-    return 'Dự án Firebase cần kích hoạt gói gửi SMS hoặc dùng số điện thoại thử nghiệm.';
+    return 'Dịch vụ gửi mã SMS tạm thời gián đoạn. Vui lòng thử lại sau.';
   }
   return rawMessage || 'Xác thực không thành công. Vui lòng thử lại.';
 }

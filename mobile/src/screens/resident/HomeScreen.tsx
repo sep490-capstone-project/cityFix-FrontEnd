@@ -761,7 +761,7 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
             >
               <Ionicons name="briefcase-outline" size={18} color="#f97316" />
               <Text style={styles.statValue}>{totalCount}</Text>
-              <Text style={styles.statLabel}>Hồ sơ tiếp nhận</Text>
+              <Text style={styles.statLabel}>Phản ánh đã gửi</Text>
               <Text style={styles.statSub}>
                 {receivedCount > 0 ? `${receivedCount} chờ xử lý` : 'Đã tiếp nhận'}
               </Text>
@@ -785,7 +785,7 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
             >
               <Ionicons name="checkmark-circle-outline" size={18} color="#16a34a" />
               <Text style={[styles.statValue, { color: '#16a34a' }]}>{doneCount}</Text>
-              <Text style={styles.statLabel}>Đã hoàn thành</Text>
+              <Text style={styles.statLabel}>Hoàn thành</Text>
               <Text style={[styles.statSub, { color: '#16a34a' }]}>Tỷ lệ {completionPct}%</Text>
             </TouchableOpacity>
           </View>

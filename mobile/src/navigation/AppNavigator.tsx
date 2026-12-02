@@ -34,6 +34,7 @@ import {
   isTokenExpired,
   refreshAccessToken,
   setOnUnauthorizedHandler,
+  setSuppressUnauthorized,
 } from '../api';
 
 const INITIAL_DRAFT: ReportDraft = {
@@ -75,15 +76,40 @@ export default function AppNavigator() {
     timestamp: Date.now(),
   });
   const lastLoginTimestampRef = React.useRef<number>(0);
+  const isLoggingOutRef = React.useRef<boolean>(false);
+  const userRef = React.useRef<AuthUser | null>(user);
+
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   const handleLogout = useCallback(async (showExpiredAlert = false) => {
+    const shouldShowAlert = showExpiredAlert === true;
+
+    // Tránh hiện thông báo hết hạn khi người dùng đang tự đăng xuất hoặc đã đăng xuất rồi
+    if (shouldShowAlert && (isLoggingOutRef.current || !userRef.current)) {
+      return;
+    }
+
     // Nếu vừa mới đăng nhập trong vòng 5 giây, kiểm tra xem token hiện tại có thực sự hết hạn không
-    if (showExpiredAlert && Date.now() - lastLoginTimestampRef.current < 5000) {
+    if (shouldShowAlert && Date.now() - lastLoginTimestampRef.current < 5000) {
       const currentToken = await AsyncStorage.getItem('accessToken').catch(() => null);
       if (currentToken && !isTokenExpired(currentToken)) {
         return;
       }
     }
+
+    isLoggingOutRef.current = true;
+    setSuppressUnauthorized(4000);
+    setOnUnauthorizedHandler(null);
+    userRef.current = null;
+
+    setUser(null);
+    setDraft(INITIAL_DRAFT);
+    setDuplicateTickets([]);
+    setCreatedTicket(null);
+    setVisitedTabs({ home: true });
+    setCurrentScreen('login');
 
     try {
       await Promise.all([
@@ -94,19 +120,17 @@ export default function AppNavigator() {
     } catch (e) {
       console.warn('Lỗi khi xóa token:', e);
     }
-    setUser(null);
-    setDraft(INITIAL_DRAFT);
-    setDuplicateTickets([]);
-    setCreatedTicket(null);
-    setVisitedTabs({ home: true });
-    setCurrentScreen('login');
 
-    if (showExpiredAlert) {
+    if (shouldShowAlert) {
       Alert.alert(
         'Phiên đăng nhập hết hạn',
         'Phiên đăng nhập của bạn đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.'
       );
     }
+
+    setTimeout(() => {
+      isLoggingOutRef.current = false;
+    }, 3000);
   }, []);
 
   // Tự động khôi phục phiên đăng nhập khi khởi động ứng dụng & làm mới token nếu hết hạn
@@ -162,17 +186,18 @@ export default function AppNavigator() {
   // Lắng nghe sự kiện hết hạn token từ mọi API và khi mở lại app từ nền
   useEffect(() => {
     setOnUnauthorizedHandler(() => {
-      if (user) {
+      if (userRef.current && !isLoggingOutRef.current) {
         handleLogout(true);
       }
     });
 
     const sub = AppState.addEventListener('change', async (nextState) => {
-      if (nextState === 'active' && user) {
+      if (nextState === 'active' && userRef.current && !isLoggingOutRef.current) {
         const token = await AsyncStorage.getItem('accessToken');
+        if (!userRef.current || isLoggingOutRef.current) return;
         if (!token || isTokenExpired(token)) {
           const refreshed = await refreshAccessToken();
-          if (!refreshed?.accessToken) {
+          if (!refreshed?.accessToken && userRef.current && !isLoggingOutRef.current) {
             handleLogout(true);
           }
         }
@@ -186,7 +211,10 @@ export default function AppNavigator() {
   }, [user, handleLogout]);
 
   const handleLoginSuccess = async (authUser: AuthUser, token: string) => {
+    isLoggingOutRef.current = false;
+    setSuppressUnauthorized(0);
     lastLoginTimestampRef.current = Date.now();
+    userRef.current = authUser;
     setUser(authUser);
     try {
       await Promise.all([
@@ -377,7 +405,7 @@ export default function AppNavigator() {
               <StaffProfileScreen
                 navigate={handleNavigate}
                 authUser={user}
-                onLogout={handleLogout}
+                onLogout={() => handleLogout(false)}
                 onUpdateUser={handleUpdateUser}
                 openTicket={handleOpenTicket}
               />
@@ -537,7 +565,7 @@ export default function AppNavigator() {
             <ProfileScreen
               navigate={handleNavigate}
               authUser={user}
-              onLogout={handleLogout}
+              onLogout={() => handleLogout(false)}
               onUpdateUser={handleUpdateUser}
               openTicket={handleOpenTicket}
             />

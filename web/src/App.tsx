@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ConfigProvider, App as AntdApp, message } from 'antd';
 import { cityFixTheme } from './theme/antdTheme';
 import Login from './pages/Login';
@@ -63,10 +63,16 @@ function MainApp() {
   });
   const [verifyEmailTarget, setVerifyEmailTarget] = useState('');
   const [collapsed, setCollapsed] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(() => reduxState.currentPage === 'settings');
   const [previousAdminPage, setPreviousAdminPage] = useState<Page>('dashboard');
   const [selectedTicketObj, setSelectedTicketObj] = useState<Ticket | null>(null);
   const { message: messageApi, modal } = AntdApp.useApp();
+  const authPageRef = useRef<AuthPage>(authPage);
+  const isManualLogoutRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    authPageRef.current = authPage;
+  }, [authPage]);
 
   const userEmail = reduxState.userEmail;
   const userRole = reduxState.userRole;
@@ -181,6 +187,9 @@ function MainApp() {
   // Lắng nghe sự kiện phiên đăng nhập của tab hiện tại hết hạn (refresh token không còn hợp lệ)
   useEffect(() => {
     function handleSessionExpired() {
+      if (isManualLogoutRef.current || authPageRef.current !== 'app') {
+        return;
+      }
       dispatch(resetUser());
       setAuthPage('login');
       messageApi.warning('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
@@ -201,6 +210,7 @@ function MainApp() {
   }
 
   function handleLogin(email: string, role: 'STAFF' | 'MANAGER' | 'ADMIN', uid: string) {
+    isManualLogoutRef.current = false;
     dispatch(setUserInfo({ email, role, userId: uid }));
     setAuthPage('app');
     messageApi.success('Đăng nhập thành công');
@@ -214,6 +224,7 @@ function MainApp() {
       cancelText: 'Hủy',
       okButtonProps: { danger: true },
       onOk: async () => {
+        isManualLogoutRef.current = true;
         try {
           await logout();
         } catch (e) {
@@ -222,6 +233,9 @@ function MainApp() {
         dispatch(resetUser());
         setAuthPage('login');
         messageApi.info('Đã đăng xuất');
+        window.setTimeout(() => {
+          isManualLogoutRef.current = false;
+        }, 3000);
       }
     });
   }
@@ -262,6 +276,10 @@ function MainApp() {
       setDocumentTitle(adminTopTitle);
     }
   }, [authPage, userRole, adminTopTitle]);
+
+  useEffect(() => {
+    setSettingsOpen(page === 'settings');
+  }, [page]);
 
   if (authPage === 'login') {
     return (
@@ -371,9 +389,14 @@ function MainApp() {
                 <button
                   onClick={() => {
                     if (isSettings) {
-                      setSettingsOpen(!settingsOpen);
-                      navigate('settings');
+                      if (page !== 'settings') {
+                        setSettingsOpen(true);
+                        navigate('settings');
+                      } else {
+                        setSettingsOpen((prev) => !prev);
+                      }
                     } else {
+                      setSettingsOpen(false);
                       navigate(item.key as Page);
                     }
                   }}
@@ -390,9 +413,19 @@ function MainApp() {
                     <>
                       <span className="text-[13px] flex-1">{item.label}</span>
                       {item.hasSubmenu && (
-                        <span className="text-gray-400 text-xs">
-                          {settingsOpen ? '▲' : '▼'}
-                        </span>
+                        <svg
+                          className={`w-3.5 h-3.5 transition-transform duration-200 flex-shrink-0 ${
+                            active ? 'text-orange-600' : 'text-gray-400'
+                          } ${settingsOpen ? 'rotate-180' : ''}`}
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
                       )}
                     </>
                   )}
@@ -400,7 +433,7 @@ function MainApp() {
 
                 {/* Submenu for Settings */}
                 {isSettings && settingsOpen && !collapsed && (
-                  <div className="ml-7 mt-1 space-y-1 border-l-2 border-gray-100 pl-2">
+                  <div className="ml-7 mt-1 space-y-1 border-l-2 border-orange-100 pl-2">
                     {[
                       { sub: 'categories' as SettingsTab,    label: 'Danh mục sự cố' },
                       { sub: 'subcategories' as SettingsTab, label: 'Danh mục con' },
@@ -412,6 +445,7 @@ function MainApp() {
                         <button key={s.sub}
                           onClick={() => {
                             dispatch(setSettingsTab(s.sub));
+                            setSettingsOpen(true);
                             navigate('settings');
                           }}
                           className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-all cursor-pointer ${

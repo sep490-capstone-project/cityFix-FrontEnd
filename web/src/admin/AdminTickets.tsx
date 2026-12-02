@@ -3,7 +3,6 @@ import { message } from 'antd';
 import {
   Ticket,
   Department,
-  STATUS_META,
   SEVERITY_META,
   StatusKey,
   Severity,
@@ -20,9 +19,8 @@ import {
   normalizeLocationKey,
   getAdminCategories,
   AdminCategory,
-  getAdminTickets,
+  fetchAllAdminTicketsComplete,
   getAdminDashboardSummary,
-  mapAdminTicketToUiTicket,
   AdminDashboardSummaryResponse,
 } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
@@ -30,23 +28,20 @@ import PageHeader, {
   PAGE_CONTAINER,
   KPI_LABEL,
   KPI_VALUE,
-  SOS_SECTION_LABEL,
+  STATUS_CARD_BASE,
+  STATUS_CARD_INACTIVE,
+  STATUS_CARD_ACTIVE,
+  SOS_ROW_CLASS,
   SosBadge,
+  SosLeftAccentBar,
+  TicketIdBadge,
+  hasTicketSosFlag,
+  isTicketActiveSos,
 } from '../components/PageHeader';
 
 interface Props {
   onOpenTicket: (id: string, ticketObj?: Ticket) => void;
 }
-
-const BACKEND_STATUS_KEYS: StatusKey[] = [
-  'INITIATED',
-  'ASSIGNED',
-  'IN_PROGRESS',
-  'RESOLVED',
-  'COMPLETED',
-  'REJECTED',
-  'CANCELLED',
-];
 
 export default function AdminTickets({ onOpenTicket }: Props) {
   const [rawTickets, setRawTickets] = useState<Ticket[]>([]);
@@ -72,33 +67,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 10;
 
-  // Tải danh sách Cơ quan, Danh mục, Tổng quan KPI & Địa bàn thực tế từ API (100% không dùng mock)
-  const loadMetadata = useCallback(async () => {
-    const token = getAccessToken();
-    if (!token) return;
-    try {
-      const [deptsRes, catsRes, summaryRes, locsRes] = await Promise.all([
-        fetchAllDepartmentsForAdmin(),
-        getAdminCategories().catch(() => []),
-        getAdminDashboardSummary().catch(() => null),
-        fetchSystemLocationsForAdmin(),
-      ]);
-      setDepartments(deptsRes || []);
-      setCategories(Array.isArray(catsRes) ? catsRes : []);
-      if (summaryRes) {
-        setSummary(summaryRes);
-      }
-      setDbLocations(locsRes || []);
-    } catch {
-      // ignore metadata error
-    }
-  }, []);
-
-  useEffect(() => {
-    loadMetadata();
-  }, [loadMetadata]);
-
-  // Gọi API GET /api/v1/admin/tickets
+  // Tải đồng bộ toàn bộ Cơ quan, Danh mục, Địa bàn và 100% Hồ sơ toàn hệ thống (không bị mất nhóm trạng thái khi lọc card)
   const loadTickets = useCallback(async () => {
     const token = getAccessToken();
     if (!token) {
@@ -109,36 +78,23 @@ export default function AdminTickets({ onOpenTicket }: Props) {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await getAdminTickets({
-        departmentId:
-          deptFilter !== 'ALL' && deptFilter !== 'UNASSIGNED' ? deptFilter : undefined,
-        unassigned: deptFilter === 'UNASSIGNED' ? true : undefined,
-        categoryId: catFilter !== 'ALL' ? catFilter : undefined,
-        status:
-          statusFilter !== 'ALL' && BACKEND_STATUS_KEYS.includes(statusFilter)
-            ? statusFilter
-            : undefined,
-        priority: severityFilter !== 'ALL' ? severityFilter : undefined,
-        isLifeThreatening: onlySOS ? true : undefined,
-        page: 0,
-        size: 200,
-        sort: 'createdAt,desc',
-      });
+      const [deptsRes, catsRes, summaryRes, locsRes] = await Promise.all([
+        fetchAllDepartmentsForAdmin(),
+        getAdminCategories().catch(() => []),
+        getAdminDashboardSummary().catch(() => null),
+        fetchSystemLocationsForAdmin(),
+      ]);
 
-      const deptNameMap = new Map(departments.map((d) => [d.departmentId, d.name]));
-      const mapped = (res.content || []).map((item) => {
-        const uiTicket = mapAdminTicketToUiTicket(item);
-        if (
-          (!uiTicket.departmentName || uiTicket.departmentName === uiTicket.departmentId) &&
-          uiTicket.departmentId &&
-          deptNameMap.has(uiTicket.departmentId)
-        ) {
-          uiTicket.departmentName = deptNameMap.get(uiTicket.departmentId);
-        }
-        return uiTicket;
-      });
+      const mappedDepts = deptsRes || [];
+      setDepartments(mappedDepts);
+      setCategories(Array.isArray(catsRes) ? catsRes : []);
+      if (summaryRes) {
+        setSummary(summaryRes);
+      }
+      setDbLocations(locsRes || []);
 
-      setRawTickets(mapped);
+      const allTickets = await fetchAllAdminTicketsComplete(mappedDepts);
+      setRawTickets(allTickets);
       setLastRefreshed(
         new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       );
@@ -148,14 +104,9 @@ export default function AdminTickets({ onOpenTicket }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [
-    deptFilter,
-    catFilter,
-    statusFilter,
-    severityFilter,
-    onlySOS,
-    departments,
-  ]);
+  }, []);
+
+  const loadMetadata = loadTickets;
 
   useEffect(() => {
     loadTickets();
@@ -235,9 +186,26 @@ export default function AdminTickets({ onOpenTicket }: Props) {
           : t.departmentId === deptFilter;
 
       const matchCat = catFilter === 'ALL' || t.categoryId === catFilter;
-      const matchStatus = statusFilter === 'ALL' || t.status === statusFilter;
+
+      const matchStatus =
+        statusFilter === 'ALL'
+          ? true
+          : statusFilter === 'INITIATED'
+          ? ![
+              'ASSIGNED',
+              'OPEN',
+              'IN_PROGRESS',
+              'RESOLVED',
+              'COMPLETED',
+              'REJECTED',
+              'CANCELLED',
+            ].includes(t.status)
+          : statusFilter === 'ASSIGNED'
+          ? t.status === 'ASSIGNED' || t.status === 'OPEN'
+          : t.status === statusFilter;
+
       const matchSev = severityFilter === 'ALL' || t.severity === severityFilter;
-      const matchSos = !onlySOS || t.isLifeThreatening;
+      const matchSos = !onlySOS || hasTicketSosFlag(t);
 
       return (
         matchKeyword &&
@@ -271,28 +239,90 @@ export default function AdminTickets({ onOpenTicket }: Props) {
     [filteredTickets, currentPage],
   );
 
-  // Số liệu 4 thẻ KPI đầu trang từ API summary
-  const kpiTotal = summary?.ticketSummary?.totalTickets ?? rawTickets.length;
-  const kpiPending =
-    summary?.ticketSummary?.initiatedTickets ??
-    rawTickets.filter((t) => t.status === 'INITIATED').length;
-  const kpiInProgress =
-    summary?.ticketSummary != null
-      ? (summary.ticketSummary.assignedTickets ?? 0) + (summary.ticketSummary.inProgressTickets ?? 0)
-      : rawTickets.filter((t) => t.status === 'IN_PROGRESS' || t.status === 'ASSIGNED').length;
-  const kpiDone =
-    summary?.ticketSummary != null
-      ? (summary.ticketSummary.resolvedTickets ?? 0) + (summary.ticketSummary.completedTickets ?? 0)
-      : rawTickets.filter((t) => t.status === 'RESOLVED' || t.status === 'COMPLETED').length;
-  const kpiSos =
-    summary?.ticketSummary?.lifeThreateningTickets ??
-    rawTickets.filter((t) => t.isLifeThreatening).length;
-  const kpiRate =
-    summary?.ticketSummary?.overallResolutionRate != null
-      ? Math.round(summary.ticketSummary.overallResolutionRate)
-      : kpiTotal > 0
-      ? Math.round((kpiDone / kpiTotal) * 100)
-      : 0;
+  // Phân tách đủ 7 trạng thái không giao nhau từ rawTickets (Tổng = tổng 7 trạng thái 100%)
+  const hasLoadedRaw = rawTickets.length > 0 || !summary?.ticketSummary;
+  const initiatedBucket = useMemo(
+    () =>
+      rawTickets.filter(
+        (t) =>
+          ![
+            'ASSIGNED',
+            'OPEN',
+            'IN_PROGRESS',
+            'RESOLVED',
+            'COMPLETED',
+            'REJECTED',
+            'CANCELLED',
+          ].includes(t.status),
+      ),
+    [rawTickets],
+  );
+  const assignedBucket = useMemo(
+    () => rawTickets.filter((t) => t.status === 'ASSIGNED' || t.status === 'OPEN'),
+    [rawTickets],
+  );
+  const inProgressOnlyBucket = useMemo(
+    () => rawTickets.filter((t) => t.status === 'IN_PROGRESS'),
+    [rawTickets],
+  );
+  const resolvedOnlyBucket = useMemo(
+    () => rawTickets.filter((t) => t.status === 'RESOLVED'),
+    [rawTickets],
+  );
+  const completedOnlyBucket = useMemo(
+    () => rawTickets.filter((t) => t.status === 'COMPLETED'),
+    [rawTickets],
+  );
+  const rejectedOnlyBucket = useMemo(
+    () => rawTickets.filter((t) => t.status === 'REJECTED'),
+    [rawTickets],
+  );
+  const cancelledOnlyBucket = useMemo(
+    () => rawTickets.filter((t) => t.status === 'CANCELLED'),
+    [rawTickets],
+  );
+  const allSosBucket = useMemo(
+    () => rawTickets.filter((t) => hasTicketSosFlag(t)),
+    [rawTickets],
+  );
+  const activeSosBucket = useMemo(
+    () => rawTickets.filter((t) => isTicketActiveSos(t)),
+    [rawTickets],
+  );
+
+  const countInitiated = hasLoadedRaw
+    ? initiatedBucket.length
+    : summary?.ticketSummary?.initiatedTickets ?? 0;
+  const countAssigned = hasLoadedRaw
+    ? assignedBucket.length
+    : summary?.ticketSummary?.assignedTickets ?? 0;
+  const countInProgress = hasLoadedRaw
+    ? inProgressOnlyBucket.length
+    : summary?.ticketSummary?.inProgressTickets ?? 0;
+  const countResolved = hasLoadedRaw
+    ? resolvedOnlyBucket.length
+    : summary?.ticketSummary?.resolvedTickets ?? 0;
+  const countCompleted = hasLoadedRaw
+    ? completedOnlyBucket.length
+    : summary?.ticketSummary?.completedTickets ?? 0;
+  const countRejected = hasLoadedRaw
+    ? rejectedOnlyBucket.length
+    : summary?.ticketSummary?.rejectedTickets ?? 0;
+  const countCancelled = hasLoadedRaw
+    ? cancelledOnlyBucket.length
+    : summary?.ticketSummary?.cancelledTickets ?? 0;
+
+  const kpiDone = countResolved + countCompleted;
+  const kpiTotal =
+    countInitiated +
+    countAssigned +
+    countInProgress +
+    countResolved +
+    countCompleted +
+    countRejected +
+    countCancelled;
+  const kpiSos = allSosBucket.length;
+  const kpiRate = kpiTotal > 0 ? Math.round((kpiDone / kpiTotal) * 100) : 0;
 
   function resetAllFilters() {
     setSearch('');
@@ -328,16 +358,16 @@ export default function AdminTickets({ onOpenTicket }: Props) {
         'CityFix_Tra_Cuu_Ho_So',
         [
           'Mã hồ sơ',
-          'Danh mục',
+          'Danh mục sự cố',
           'Nội dung sự cố',
           'Cơ quan phụ trách',
-          'Địa chỉ',
-          'Phường/Xã',
-          'Tỉnh/Thành phố',
+          'Địa chỉ hiện trường',
+          'Phường / Xã',
+          'Tỉnh / Thành phố',
           'Độ ưu tiên',
-          'Khẩn cấp SOS',
+          'Khẩn cấp · SOS',
           'Trạng thái',
-          'Người gửi',
+          'Người phản ánh',
           'Số điện thoại',
           'Thời gian tạo',
         ],
@@ -350,14 +380,14 @@ export default function AdminTickets({ onOpenTicket }: Props) {
           t.ward,
           t.province,
           priorityInfo(t.severity).label,
-          t.isLifeThreatening ? 'SOS Khẩn cấp' : 'Bình thường',
+          t.isLifeThreatening ? 'Khẩn cấp · SOS' : 'Bình thường',
           statusInfo(t.status).label,
           t.reporterName || 'Người dân',
           t.reporterPhone || '—',
           t.createdAt,
         ]),
       );
-      message.success(`Đã xuất ${rowsToExport.length} hồ sơ ra file CSV!`);
+      message.success(`Đã xuất ${rowsToExport.length} hồ sơ ra tệp CSV!`);
     } finally {
       setExporting(false);
     }
@@ -453,97 +483,143 @@ export default function AdminTickets({ onOpenTicket }: Props) {
         }
       />
 
+      {/* Thanh cảnh báo nhanh nếu có hồ sơ SOS đang mở */}
+      {activeSosBucket.length > 0 && (
+        <div className="relative overflow-hidden rounded-2xl border-2 border-red-400 bg-gradient-to-r from-red-50 via-red-50/95 to-white p-4 sm:px-5 shadow-xs">
+          <SosLeftAccentBar />
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pl-1">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <SosBadge size="md" />
+              <span className="text-[13px] font-bold text-red-950">
+                Hiện có {activeSosBucket.length} hồ sơ đang khẩn cấp (SOS) cần theo dõi ưu tiên!
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setOnlySOS((v) => !v);
+                setPage(1);
+              }}
+              className={`h-8 px-3.5 rounded-xl text-[11px] font-bold transition-colors cursor-pointer self-start sm:self-center ${
+                onlySOS
+                  ? 'bg-red-800 text-white ring-2 ring-red-400'
+                  : 'bg-red-600 hover:bg-red-700 text-white shadow-2xs'
+              }`}
+            >
+              {onlySOS ? 'Hiện lại tất cả hồ sơ' : `Lọc hồ sơ SOS (${kpiSos}) →`}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* =========================================================================
-          2. 4 THẺ KPI TƯƠNG TÁC (ĐỒNG BỘ STYLE TOÀN HỆ THỐNG)
+          2. 8 THẺ ĐỦ TRẠNG THÁI TRÊN CÙNG 1 HÀNG NGANG (SCALE TINH GỌN, HOVER RÕ, KHÔNG BIẾN DẠNG)
          ========================================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 xl:gap-2.5">
         {[
           {
-            label: 'Tổng hồ sơ hệ thống',
+            key: 'ALL' as StatusKey | 'ALL',
+            label: 'Tổng hồ sơ',
             val: kpiTotal,
-            sub: `Tỷ lệ hoàn thành: ${kpiRate}%`,
-            valCls: 'text-slate-900',
-            subCls: 'text-orange-600 font-semibold',
-            active: statusFilter === 'ALL' && !onlySOS,
-            onClick: () => {
-              setStatusFilter('ALL');
-              setOnlySOS(false);
-              setPage(1);
-            },
+            sub: `Hoàn tất: ${kpiRate}%`,
           },
           {
-            label: 'Chờ duyệt / mới tạo',
-            val: kpiPending,
-            sub: 'Hồ sơ mới tiếp nhận chờ điều phối',
-            valCls: 'text-amber-600',
-            subCls: 'text-slate-500',
-            active: statusFilter === 'INITIATED' && !onlySOS,
-            onClick: () => {
-              setStatusFilter('INITIATED');
-              setOnlySOS(false);
-              setPage(1);
-            },
+            key: 'INITIATED' as StatusKey | 'ALL',
+            label: 'Chờ duyệt',
+            val: countInitiated,
+            sub: 'Chờ xét duyệt',
           },
           {
-            label: 'Đang giải quyết',
-            val: kpiInProgress,
-            sub: 'Đã phân công & đang thực hiện',
-            valCls: 'text-orange-600',
-            subCls: 'text-slate-500',
-            active: statusFilter === 'IN_PROGRESS' && !onlySOS,
-            onClick: () => {
-              setStatusFilter('IN_PROGRESS');
-              setOnlySOS(false);
-              setPage(1);
-            },
+            key: 'ASSIGNED' as StatusKey | 'ALL',
+            label: 'Đã phân công',
+            val: countAssigned,
+            sub: 'Đã giao đơn vị',
           },
           {
-            label: SOS_SECTION_LABEL,
-            val: kpiSos,
-            sub: `${kpiDone} hồ sơ đã hoàn thành trên hệ thống`,
-            valCls: 'text-red-600',
-            subCls: onlySOS ? 'text-red-600 font-bold' : 'text-emerald-600 font-semibold',
-            active: onlySOS,
-            onClick: () => {
-              setOnlySOS((v) => !v);
-              setPage(1);
-            },
+            key: 'IN_PROGRESS' as StatusKey | 'ALL',
+            label: 'Đang xử lý',
+            val: countInProgress,
+            sub: 'Tại hiện trường',
           },
-        ].map((kpi) => (
-          <div
-            key={kpi.label}
-            onClick={kpi.onClick}
-            className={`bg-white border rounded-2xl p-5 shadow-xs cursor-pointer transition-all flex flex-col justify-between ${
-              kpi.active
-                ? 'border-orange-400 ring-2 ring-orange-500/15'
-                : 'border-slate-200 hover:border-orange-200'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className={KPI_LABEL}>
-                {kpi.label}
-              </span>
-              <span className="px-2 py-0.5 rounded-lg bg-orange-50 text-orange-600 text-[10px] font-semibold">
-                Lọc nhanh
-              </span>
-            </div>
+          {
+            key: 'RESOLVED' as StatusKey | 'ALL',
+            label: 'Đã giải quyết',
+            val: countResolved,
+            sub: 'Chờ nghiệm thu',
+          },
+          {
+            key: 'COMPLETED' as StatusKey | 'ALL',
+            label: 'Hoàn thành',
+            val: countCompleted,
+            sub: 'Đã đóng hồ sơ',
+          },
+          {
+            key: 'REJECTED' as StatusKey | 'ALL',
+            label: 'Từ chối',
+            val: countRejected,
+            sub: 'Không hợp lệ',
+          },
+          {
+            key: 'CANCELLED' as StatusKey | 'ALL',
+            label: 'Đã hủy',
+            val: countCancelled,
+            sub: 'Hồ sơ đã hủy',
+          },
+        ].map((kpi) => {
+          const isSelected = statusFilter === kpi.key && !onlySOS;
+          return (
+            <button
+              key={kpi.key}
+              type="button"
+              title={`${kpi.label}: ${kpi.val} hồ sơ (${kpi.sub})`}
+              onClick={() => {
+                const nextStatus = isSelected && kpi.key !== 'ALL' ? 'ALL' : kpi.key;
+                setStatusFilter(nextStatus);
+                setOnlySOS(false);
+                setPage(1);
+              }}
+              className={`${STATUS_CARD_BASE} ${
+                isSelected ? STATUS_CARD_ACTIVE : STATUS_CARD_INACTIVE
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1 w-full">
+                <span className={`${KPI_LABEL} truncate`}>{kpi.label}</span>
+                <span
+                  className={`w-2 h-2 rounded-full flex-shrink-0 transition-colors ${
+                    isSelected
+                      ? 'bg-orange-600 ring-2 ring-orange-500/25'
+                      : 'bg-slate-300 group-hover:bg-orange-500'
+                  }`}
+                />
+              </div>
 
-            <div className="my-2 flex items-baseline gap-1.5">
-              <span className={`${KPI_VALUE} ${kpi.valCls}`}>
-                {kpi.val}
-              </span>
-              <span className="text-[12px] text-slate-400">hồ sơ</span>
-            </div>
+              <div className="my-1.5 flex items-baseline gap-1">
+                <span
+                  className={`${KPI_VALUE} transition-colors ${
+                    isSelected
+                      ? 'text-orange-600'
+                      : 'text-slate-900 group-hover:text-orange-600'
+                  }`}
+                >
+                  {loading ? '...' : kpi.val}
+                </span>
+                <span className="text-[10.5px] text-slate-400">hồ sơ</span>
+              </div>
 
-            <div className={`text-[11px] pt-2 border-t border-gray-100 truncate ${kpi.subCls}`}>
-              {kpi.sub}
-            </div>
-          </div>
-        ))}
+              <div
+                className={`text-[10px] leading-3.5 pt-1.5 border-t border-slate-100 truncate w-full ${
+                  isSelected ? 'text-orange-700 font-medium' : 'text-slate-400'
+                }`}
+              >
+                {kpi.sub}
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       {/* =========================================================================
-          3. BỘ LỌC CHUYÊN SÂU ĐA CHIỀU (100% DỮ LIỆU THẬT TỪ API)
+          3. BỘ LỌC CHUYÊN SÂU ĐA CHIỀU (ĐÃ XÓA THANH LỌC TRẠNG THÁI TRÙNG LẶP BÊN DƯỚI)
          ========================================================================= */}
       <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs space-y-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
@@ -641,47 +717,41 @@ export default function AdminTickets({ onOpenTicket }: Props) {
           </select>
         </div>
 
-        {/* Các nút chọn nhanh Trạng thái & Mức độ ưu tiên (Đồng bộ style với Manager) */}
+        {/* Mức độ ưu tiên & Khẩn cấp SOS */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100">
-          <div className="flex flex-wrap items-center gap-1 text-[11px] font-semibold">
+          <span className="text-[11px] text-slate-500">
+            Hiển thị <strong className="text-slate-800">{totalElements}</strong> /{' '}
+            <strong className="text-slate-800">{kpiTotal}</strong> hồ sơ hệ thống
+          </span>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Nút lọc nổi bật Sự cố khẩn cấp SOS */}
             <button
+              type="button"
               onClick={() => {
-                setStatusFilter('ALL');
+                setOnlySOS((v) => !v);
                 setPage(1);
               }}
-              className={`px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                statusFilter === 'ALL'
-                  ? 'bg-orange-600 text-white font-bold shadow-2xs'
-                  : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'
+              className={`px-3 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                onlySOS
+                  ? 'bg-red-600 text-white border-red-700 ring-2 ring-red-500/20 shadow-2xs'
+                  : kpiSos > 0
+                  ? 'bg-red-50 text-red-700 border-red-300 hover:bg-red-100'
+                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:border-red-200 hover:text-red-600'
               }`}
             >
-              Tất cả trạng thái ({kpiTotal})
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  onlySOS
+                    ? 'bg-white animate-ping'
+                    : activeSosBucket.length > 0
+                    ? 'bg-red-600 animate-ping'
+                    : 'bg-slate-400'
+                }`}
+              />
+              <span>Khẩn cấp · SOS ({kpiSos})</span>
             </button>
-            {BACKEND_STATUS_KEYS.map((key) => {
-              const val = STATUS_META[key];
-              if (!val) return null;
-              const active = statusFilter === key;
-              return (
-                <button
-                  key={key}
-                  onClick={() => {
-                    setStatusFilter(key);
-                    setPage(1);
-                  }}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-orange-600 text-white font-bold shadow-2xs'
-                      : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'
-                  }`}
-                >
-                  <span className={`w-1.5 h-1.5 rounded-full ${active ? 'bg-white' : val.dot}`} />
-                  {val.label}
-                </button>
-              );
-            })}
-          </div>
 
-          <div className="flex items-center gap-2">
             <select
               value={severityFilter}
               onChange={(e) => {
@@ -693,7 +763,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
               <option value="ALL">Mọi độ ưu tiên</option>
               {Object.entries(SEVERITY_META).map(([k, v]) => (
                 <option key={k} value={k}>
-                  Mức độ: {v.label}
+                  Độ ưu tiên: {v.label}
                 </option>
               ))}
             </select>
@@ -701,9 +771,9 @@ export default function AdminTickets({ onOpenTicket }: Props) {
             {hasActiveFilter && (
               <button
                 onClick={resetAllFilters}
-                className="text-[11px] font-semibold text-red-600 hover:text-red-700 px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 border border-red-200 transition-colors cursor-pointer"
+                className="text-[11px] font-semibold text-orange-600 hover:text-orange-700 px-2.5 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 border border-orange-200 transition-colors cursor-pointer"
               >
-                Xóa bộ lọc
+                ✕ Đặt lại bộ lọc
               </button>
             )}
           </div>
@@ -724,16 +794,16 @@ export default function AdminTickets({ onOpenTicket }: Props) {
       )}
 
       {/* =========================================================================
-          4. BẢNG DANH SÁCH HỒ SƠ (ĐỒNG BỘ STYLE VỚI MANAGER TICKETS)
+          4. BẢNG DANH SÁCH HỒ SƠ (NỔI BẬT SOS KHÔNG LỆCH CỘT #ID HAY CƠ QUAN)
          ========================================================================= */}
-      <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left">
+          <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-gray-200 bg-gray-50/80">
+              <tr className="border-b border-slate-200 bg-slate-50/90">
                 {[
                   'Mã hồ sơ',
-                  'Nội dung & Danh mục',
+                  'Nội dung & danh mục',
                   'Địa bàn hành chính',
                   'Cơ quan phụ trách',
                   'Độ ưu tiên',
@@ -743,17 +813,17 @@ export default function AdminTickets({ onOpenTicket }: Props) {
                 ].map((h) => (
                   <th
                     key={h}
-                    className="px-4 py-3 text-[12px] font-semibold text-slate-600  whitespace-nowrap"
+                    className="px-4 py-3 text-[11px] font-semibold text-slate-500 whitespace-nowrap"
                   >
                     {h}
                   </th>
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-100">
+            <tbody className="divide-y divide-slate-100">
               {tickets.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="text-center py-12 text-gray-400 text-xs">
+                  <td colSpan={8} className="text-center py-12 text-slate-400 text-xs">
                     {loading
                       ? 'Đang tải danh sách hồ sơ từ máy chủ...'
                       : 'Không tìm thấy hồ sơ sự cố nào phù hợp với điều kiện lọc.'}
@@ -763,6 +833,8 @@ export default function AdminTickets({ onOpenTicket }: Props) {
                 tickets.map((t) => {
                   const st = statusInfo(t.status);
                   const pi = priorityInfo(t.severity);
+                  const isSos = isTicketActiveSos(t);
+                  const isClosedSos = !isSos && hasTicketSosFlag(t);
                   const deptName =
                     t.departmentName ||
                     departments.find((d) => d.departmentId === t.departmentId)?.name ||
@@ -774,46 +846,69 @@ export default function AdminTickets({ onOpenTicket }: Props) {
                     <tr
                       key={t.ticketId}
                       onClick={() => setQuickTicket(t)}
-                      className="hover:bg-orange-50/40 transition-colors cursor-pointer"
+                      className={`transition-colors cursor-pointer group ${
+                        isSos ? SOS_ROW_CLASS : 'hover:bg-orange-50/40'
+                      }`}
                     >
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className="font-mono-cf text-xs font-bold text-orange-600"
-                            title={t.ticketId}
-                          >
-                            {t.ticketId.length > 12 ? `#${t.ticketId.slice(0, 8)}` : t.ticketId}
-                          </span>
-                          {t.isLifeThreatening && <SosBadge size="sm" />}
-                        </div>
+                      {/* Cột 1 chứa thanh nhấn dọc 6px tuyệt đối (0px lệch) + TicketIdBadge w-[96px] cố định */}
+                      <td className="relative px-4 py-3.5 whitespace-nowrap">
+                        {isSos && <SosLeftAccentBar />}
+                        <TicketIdBadge id={t.ticketId} isSos={isSos} isClosedSos={isClosedSos} />
                       </td>
 
                       <td className="px-4 py-3.5 max-w-[280px]">
-                        <p className="text-[13px] font-bold text-gray-900 truncate">{t.description}</p>
+                        <p
+                          className={`text-[13px] font-bold truncate ${
+                            isSos ? 'text-red-950' : 'text-slate-900'
+                          }`}
+                        >
+                          {t.description}
+                        </p>
                         <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 text-[10px] font-semibold">
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                              isSos
+                                ? 'bg-white text-red-800 border border-red-200'
+                                : 'bg-slate-100 text-slate-600'
+                            }`}
+                          >
                             {catName}
                           </span>
-                          <span className="text-[11px] text-gray-400 truncate">{t.address}</span>
+                          <span className="text-[11px] text-slate-400 truncate">{t.address}</span>
                         </div>
                       </td>
 
                       <td className="px-4 py-3.5 whitespace-nowrap">
-                        <p className="text-xs font-semibold text-gray-800">{t.ward}</p>
-                        <p className="text-[11px] text-gray-400">{t.province}</p>
+                        <p className="text-xs font-semibold text-slate-800">{t.ward}</p>
+                        <p className="text-[11px] text-slate-400">{t.province}</p>
                       </td>
 
                       <td className="px-4 py-3.5">
-                        <span className="text-xs font-semibold text-gray-700">{deptName}</span>
+                        <span
+                          className={`text-xs font-semibold ${
+                            isSos ? 'text-red-950' : 'text-slate-700'
+                          }`}
+                        >
+                          {deptName}
+                        </span>
                         {t.assigneeName && (
-                          <p className="text-[11px] text-gray-400 mt-0.5">Cán bộ kỹ thuật: {t.assigneeName}</p>
+                          <p className="text-[11px] text-slate-400 mt-0.5">Cán bộ kỹ thuật: {t.assigneeName}</p>
                         )}
                       </td>
 
+                      {/* Cột Độ ưu tiên hiển thị trực tiếp huy hiệu Khẩn cấp · SOS */}
                       <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${pi.cls}`}>
-                          {pi.label}
-                        </span>
+                        {isSos ? (
+                          <SosBadge size="sm" />
+                        ) : isClosedSos ? (
+                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                            SOS · Đã đóng
+                          </span>
+                        ) : (
+                          <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${pi.cls}`}>
+                            {pi.label}
+                          </span>
+                        )}
                       </td>
 
                       <td className="px-4 py-3.5 whitespace-nowrap">

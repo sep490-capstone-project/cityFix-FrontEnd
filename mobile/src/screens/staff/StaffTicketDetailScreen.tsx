@@ -29,6 +29,7 @@ import {
   checkStepReadiness,
   getMediaThumbnailUrl,
   formatVietnamDateTime,
+  formatShortTicketCode,
 } from '../../api';
 import { AuthUser } from '../LoginScreen';
 import EvidenceStampModal from './EvidenceStampModal';
@@ -154,7 +155,7 @@ function getTimeline(statusKey: string) {
     {
       key: 'processing',
       label: 'Đang xử lý hiện trường',
-      desc: 'Nhân viên đang thực hiện các bước giải quyết & nộp bằng chứng',
+      desc: 'Cán bộ kỹ thuật đang thực hiện các bước xử lý & nộp minh chứng',
     },
     {
       key: 'done',
@@ -294,7 +295,7 @@ export default function StaffTicketDetailScreen({
       : 'Vừa xong',
     locationMethod:
       ticketData?.locationMethod === 'MANUAL_ENTRY' ? 'MANUAL_PIN' : 'AUTO_GPS',
-    agency: ticketData?.departmentName || 'Đơn vị xử lý kỹ thuật',
+    agency: ticketData?.departmentName || 'Cơ quan phụ trách kỹ thuật',
     deadline: ticketData?.deadline
       ? formatVietnamDateTime(ticketData.deadline)
       : 'Theo quy trình SLA',
@@ -367,7 +368,9 @@ export default function StaffTicketDetailScreen({
             ? 'Đang xử lý'
             : targetStatus === 'RESOLVED'
             ? 'Đã giải quyết'
-            : targetStatus
+            : targetStatus === 'COMPLETED'
+            ? 'Hoàn thành'
+            : 'Đã cập nhật'
         }".`
       );
     } catch (err: any) {
@@ -505,10 +508,10 @@ export default function StaffTicketDetailScreen({
       {/* Top Header Bar */}
       <View style={styles.header}>
         <TouchableOpacity style={styles.backBtn} onPress={goBack}>
-          <Ionicons name="arrow-back" size={20} color="#0f172a" />
+          <Ionicons name="arrow-back" size={20} color="#ea580c" />
         </TouchableOpacity>
         <View style={styles.headerTitleCol}>
-          <Text style={styles.headerTitleText}>Chi tiết hồ sơ tiếp nhận</Text>
+          <Text style={styles.headerTitleText}>Chi tiết hồ sơ</Text>
           <Text style={styles.headerSub} numberOfLines={1}>
             {ticket.category || 'Thông tin hồ sơ'}
           </Text>
@@ -641,21 +644,22 @@ export default function StaffTicketDetailScreen({
             </View>
             <View style={styles.infoList}>
               {[
-                { label: 'Loại sự cố', value: ticket.category },
-                { label: 'Địa điểm', value: ticket.address },
+                { label: 'Mã hồ sơ', value: formatShortTicketCode(ticket.id) },
+                { label: 'Danh mục sự cố', value: ticket.category },
+                { label: 'Địa chỉ hiện trường', value: ticket.address },
                 { label: 'Thời gian gửi', value: ticket.submittedAt },
                 {
-                  label: 'Tọa độ',
+                  label: 'Định vị',
                   value:
                     ticketData?.latitude && ticketData?.longitude
                       ? `${Number(ticketData.latitude).toFixed(5)}, ${Number(
                           ticketData.longitude
                         ).toFixed(5)}`
                       : ticket.locationMethod === 'AUTO_GPS'
-                      ? 'GPS Tự động'
+                      ? 'GPS tự động'
                       : 'Ghim thủ công',
                 },
-                { label: 'Đơn vị phụ trách', value: ticket.agency },
+                { label: 'Cơ quan phụ trách', value: ticket.agency },
                 { label: 'Thời hạn xử lý', value: ticket.deadline },
                 ...(!ticketData?.isAnonymous &&
                 (ticketData?.creatorFullName || (ticketData as any)?.reporterName)
@@ -671,7 +675,7 @@ export default function StaffTicketDetailScreen({
                       (ticketData as any)?.reporterPhone
                         ? [
                             {
-                              label: 'SĐT liên hệ',
+                              label: 'Số điện thoại',
                               value:
                                 ticketData?.creatorPhoneNumber ||
                                 (ticketData as any)?.reporterPhone ||
@@ -702,302 +706,460 @@ export default function StaffTicketDetailScreen({
           </View>
 
           {/* KHỐI XỬ LÝ BƯỚC CỦA CHỦ TÀI KHOẢN STAFF */}
-          <View style={styles.card}>
-            <View style={[styles.cardHeader, { justifyContent: 'space-between' }]}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <View style={styles.orangeIndicator} />
-                <Text style={styles.cardTitle}>
-                  QUY TRÌNH XỬ LÝ THEO TỪNG BƯỚC ({myStaffSteps.length})
-                </Text>
-              </View>
-              {myStaffSteps.length > 0 ? (
-                <View style={styles.staffProgressBadge}>
-                  <Text style={styles.staffProgressBadgeText}>
-                    {
-                      myStaffSteps.filter(
-                        (s) => s.status === 'RESOLVED' || s.status === 'COMPLETED'
-                      ).length
-                    }
-                    /{myStaffSteps.length} xong
-                  </Text>
-                </View>
-              ) : null}
-            </View>
+          {(() => {
+            const completedStepsCount = myStaffSteps.filter(
+              (s) => s.status === 'RESOLVED' || s.status === 'COMPLETED'
+            ).length;
+            const progressPercent =
+              myStaffSteps.length > 0
+                ? Math.round((completedStepsCount / myStaffSteps.length) * 100)
+                : 0;
 
-            <View style={[styles.cardBody, { gap: 12 }]}>
-              {/* Thanh nút thao tác nhanh cho Staff */}
-              {!isTicketCompleted ? (
-                <View style={styles.staffTopActionRow}>
-                  <TouchableOpacity
-                    style={styles.staffPrimaryBtn}
-                    onPress={() => handleOpenEvidenceModal()}
-                    activeOpacity={0.85}
-                  >
-                    <Ionicons name="camera" size={16} color="#ffffff" />
-                    <Text style={styles.staffPrimaryBtnText}>
-                      CHỤP & NỘP BẰNG CHỨNG
+            return (
+              <View style={styles.card}>
+                <View style={[styles.cardHeader, { justifyContent: 'space-between' }]}>
+                  <View style={styles.cardHeaderTitleWrap}>
+                    <View style={styles.orangeIndicator} />
+                    <Text style={styles.cardTitle}>
+                      QUY TRÌNH XỬ LÝ ({myStaffSteps.length} BƯỚC)
                     </Text>
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    style={styles.staffSecondaryBtn}
-                    onPress={() =>
-                      handleOpenRequestModal(
-                        undefined,
-                        `Hỗ trợ xử lý hồ sơ #${String(ticket.id).slice(0, 8)}`
-                      )
-                    }
-                    activeOpacity={0.85}
-                  >
-                    <Ionicons name="paper-plane-outline" size={15} color="#ea580c" />
-                    <Text style={styles.staffSecondaryBtnText}>Báo Quản lý</Text>
-                  </TouchableOpacity>
+                  </View>
+                  {myStaffSteps.length > 0 ? (
+                    <View style={styles.staffProgressBadge}>
+                      <Ionicons
+                        name="checkmark-done-outline"
+                        size={12}
+                        color="#ea580c"
+                      />
+                      <Text style={styles.staffProgressBadgeText}>
+                        {completedStepsCount}/{myStaffSteps.length} xong
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
-              ) : null}
 
-              {myStaffSteps.length === 0 ? (
-                <View style={styles.staffEmptyStepsBox}>
-                  <Ionicons name="clipboard-outline" size={28} color="#94a3b8" />
-                  <Text style={styles.staffEmptyStepsText}>
-                    Hồ sơ chưa có bước quy trình nào được phân công cho tài khoản của bạn.
-                  </Text>
-                </View>
-              ) : (
-                myStaffSteps.map((stItem, idx) => {
-                  const stepInstanceId =
-                    stItem.id || stItem.ticketStepId || stItem.stepId || '';
-                  const stepLabel =
-                    stItem.stepName ||
-                    stItem.name ||
-                    stItem.title ||
-                    stItem.notes ||
-                    `Bước ${idx + 1}`;
-                  const stepStatus = (stItem.status || 'PENDING').toUpperCase();
-                  const isStepDone =
-                    stepStatus === 'RESOLVED' || stepStatus === 'COMPLETED';
-                  const isStepInProgress = stepStatus === 'IN_PROGRESS';
-                  const readiness = checkStepReadiness(stItem, staffSteps);
-                  const isUpdatingThis = updatingStepId === stepInstanceId;
+                <View style={styles.workflowCardBody}>
+                  {/* Thanh tiến độ tổng thể màu cam */}
+                  {myStaffSteps.length > 0 ? (
+                    <View style={styles.workflowProgressTrack}>
+                      <View
+                        style={[
+                          styles.workflowProgressFill,
+                          { width: `${progressPercent}%` },
+                        ]}
+                      />
+                    </View>
+                  ) : null}
 
-                  return (
-                    <View
-                      key={stepInstanceId || idx}
-                      style={[
-                        styles.staffStepItemCard,
-                        isStepDone && styles.staffStepItemDone,
-                        isStepInProgress && styles.staffStepItemActive,
-                      ]}
-                    >
-                      {/* Dòng tiêu đề bước */}
-                      <View style={styles.staffStepHeaderRow}>
-                        <View
-                          style={[
-                            styles.staffStepNumBox,
-                            isStepDone
-                              ? { backgroundColor: '#16a34a' }
-                              : isStepInProgress
-                              ? { backgroundColor: '#f97316' }
-                              : { backgroundColor: '#cbd5e1' },
-                          ]}
-                        >
-                          <Text style={styles.staffStepNumText}>{idx + 1}</Text>
-                        </View>
+                  {/* Thanh nút thao tác nhanh cho Staff */}
+                  {!isTicketCompleted ? (
+                    <View style={styles.staffTopActionRow}>
+                      <TouchableOpacity
+                        style={styles.staffPrimaryBtn}
+                        onPress={() => handleOpenEvidenceModal()}
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons name="camera" size={16} color="#ffffff" />
+                        <Text style={styles.staffPrimaryBtnText} numberOfLines={1}>
+                          Chụp & Nộp minh chứng
+                        </Text>
+                      </TouchableOpacity>
 
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.staffStepTitleText}>{stepLabel}</Text>
-                          <Text style={styles.staffStepAssigneeText}>
-                            Người giải quyết: {readiness.assigneeName}
-                          </Text>
-                        </View>
+                      <TouchableOpacity
+                        style={styles.staffSecondaryBtn}
+                        onPress={() =>
+                          handleOpenRequestModal(
+                            undefined,
+                            `Hỗ trợ xử lý hồ sơ #${String(ticket.id).slice(0, 8)}`
+                          )
+                        }
+                        activeOpacity={0.85}
+                      >
+                        <Ionicons
+                          name="paper-plane-outline"
+                          size={15}
+                          color="#ea580c"
+                        />
+                        <Text style={styles.staffSecondaryBtnText} numberOfLines={1}>
+                          Báo Quản lý
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  ) : null}
 
-                        <View
-                          style={[
-                            styles.staffStepStatusPill,
-                            isStepDone
-                              ? {
-                                  backgroundColor: '#f0fdf4',
-                                  borderColor: '#bbf7d0',
-                                }
-                              : isStepInProgress
-                              ? {
-                                  backgroundColor: 'rgba(249, 115, 22, 0.1)',
-                                  borderColor: '#fed7aa',
-                                }
-                              : {
-                                  backgroundColor: '#f8fafc',
-                                  borderColor: '#e2e8f0',
-                                },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.staffStepStatusPillText,
-                              isStepDone
-                                ? { color: '#16a34a' }
-                                : isStepInProgress
-                                ? { color: '#ea580c' }
-                                : { color: '#64748b' },
-                            ]}
-                          >
-                            {isStepDone
-                              ? 'ĐÃ XONG'
-                              : isStepInProgress
-                              ? 'ĐANG XỬ LÝ'
-                              : 'CHỜ XỬ LÝ'}
-                          </Text>
-                        </View>
+                  {myStaffSteps.length === 0 ? (
+                    <View style={styles.staffEmptyStepsBox}>
+                      <View style={styles.staffEmptyIconWrap}>
+                        <Ionicons
+                          name="clipboard-outline"
+                          size={24}
+                          color="#ea580c"
+                        />
                       </View>
+                      <Text style={styles.staffEmptyStepsText}>
+                        Hồ sơ chưa có bước quy trình nào được phân công cho tài khoản của bạn.
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.staffStepList}>
+                      {myStaffSteps.map((stItem, idx) => {
+                        const stepInstanceId =
+                          stItem.id || stItem.ticketStepId || stItem.stepId || '';
+                        const rawStepLabel = (
+                          stItem.stepName ||
+                          stItem.name ||
+                          stItem.title ||
+                          stItem.notes ||
+                          `Bước ${idx + 1}`
+                        ).trim();
+                        const stepLabel = rawStepLabel
+                          ? rawStepLabel.charAt(0).toUpperCase() + rawStepLabel.slice(1)
+                          : `Bước ${idx + 1}`;
+                        const stepStatus = (stItem.status || 'PENDING').toUpperCase();
+                        const isStepDone =
+                          stepStatus === 'RESOLVED' || stepStatus === 'COMPLETED';
+                        const isStepInProgress = stepStatus === 'IN_PROGRESS';
+                        const readiness = checkStepReadiness(stItem, staffSteps);
+                        const isUpdatingThis = updatingStepId === stepInstanceId;
 
-                      {/* Huy hiệu sẵn sàng làm ngay hoặc chờ bước phụ thuộc */}
-                      {!isStepDone ? (
-                        <View
-                          style={[
-                            styles.staffReadinessBanner,
-                            readiness.canDoNow
-                              ? styles.staffReadinessOk
-                              : styles.staffReadinessWait,
-                          ]}
-                        >
-                          <Text
+                        return (
+                          <View
+                            key={stepInstanceId || idx}
                             style={[
-                              styles.staffReadinessText,
-                              {
-                                color: readiness.canDoNow ? '#15803d' : '#b45309',
-                              },
+                              styles.staffStepItemCard,
+                              isStepDone && styles.staffStepItemDone,
+                              isStepInProgress && styles.staffStepItemActive,
                             ]}
                           >
-                            {readiness.canDoNow
-                              ? 'Có thể thực hiện ngay tức thì'
-                              : `Chờ hoàn tất: ${readiness.pendingDependencies
-                                  .map((d) => d.name)
-                                  .join(', ')}`}
-                          </Text>
-                        </View>
-                      ) : null}
-
-                      {/* Các nút thao tác giải quyết bước */}
-                      {!isTicketCompleted && stepStatus !== 'COMPLETED' ? (
-                        <View style={styles.staffStepActionRow}>
-                          {!isStepInProgress && !isStepDone ? (
-                            <TouchableOpacity
-                              style={styles.staffStepBtnStart}
-                              disabled={isUpdatingThis}
-                              onPress={() =>
-                                handleStaffStepStatusChange(
-                                  stepInstanceId,
-                                  'IN_PROGRESS',
-                                  stepLabel
-                                )
-                              }
-                            >
-                              {isUpdatingThis ? (
-                                <ActivityIndicator size="small" color="#ea580c" />
-                              ) : (
-                                <>
+                            {/* Dòng tiêu đề bước */}
+                            <View style={styles.staffStepHeaderRow}>
+                              <View
+                                style={[
+                                  styles.staffStepNumBox,
+                                  isStepDone
+                                    ? styles.staffStepNumBoxDone
+                                    : isStepInProgress
+                                    ? styles.staffStepNumBoxActive
+                                    : styles.staffStepNumBoxPending,
+                                ]}
+                              >
+                                {isStepDone ? (
                                   <Ionicons
-                                    name="play-circle-outline"
-                                    size={15}
-                                    color="#ea580c"
-                                  />
-                                  <Text style={styles.staffStepBtnStartText}>
-                                    Bắt đầu bước
-                                  </Text>
-                                </>
-                              )}
-                            </TouchableOpacity>
-                          ) : null}
-
-                          {!isStepDone ? (
-                            <TouchableOpacity
-                              style={styles.staffStepBtnResolve}
-                              disabled={isUpdatingThis}
-                              onPress={() =>
-                                handleStaffStepStatusChange(
-                                  stepInstanceId,
-                                  'RESOLVED',
-                                  stepLabel
-                                )
-                              }
-                            >
-                              {isUpdatingThis ? (
-                                <ActivityIndicator size="small" color="#ffffff" />
-                              ) : (
-                                <>
-                                  <Ionicons
-                                    name="checkmark-circle-outline"
+                                    name="checkmark"
                                     size={15}
                                     color="#ffffff"
                                   />
-                                  <Text style={styles.staffStepBtnResolveText}>
-                                    Hoàn thành bước
+                                ) : (
+                                  <Text
+                                    style={[
+                                      styles.staffStepNumText,
+                                      !isStepInProgress &&
+                                        styles.staffStepNumTextPending,
+                                    ]}
+                                  >
+                                    {idx + 1}
                                   </Text>
-                                </>
-                              )}
-                            </TouchableOpacity>
-                          ) : null}
+                                )}
+                              </View>
 
-                          <TouchableOpacity
-                            style={styles.staffStepBtnCamera}
-                            onPress={() => handleOpenEvidenceModal(stepInstanceId)}
-                          >
-                            <Ionicons name="camera-outline" size={15} color="#ffffff" />
-                            <Text style={styles.staffStepBtnCameraText}>
-                              Chụp ảnh hiện trường
-                            </Text>
-                          </TouchableOpacity>
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.staffStepTitleText}>
+                                  {stepLabel}
+                                </Text>
+                              </View>
 
-                          <TouchableOpacity
-                            style={styles.staffStepBtnReport}
-                            onPress={() =>
-                              handleOpenRequestModal(
-                                stepInstanceId,
-                                `Yêu cầu hỗ trợ bước: ${stepLabel}`
-                              )
-                            }
-                          >
-                            <Ionicons
-                              name="chatbubble-ellipses-outline"
-                              size={14}
-                              color="#475569"
-                            />
-                          </TouchableOpacity>
-                        </View>
-                      ) : null}
-
-                      {/* Danh sách ảnh bằng chứng đã nộp của bước này */}
-                      {stItem.evidences && stItem.evidences.length > 0 ? (
-                        <View style={styles.staffStepEvidenceBox}>
-                          <Text style={styles.staffStepEvidenceLabel}>
-                            Bằng chứng đã nộp ({stItem.evidences.length} ảnh):
-                          </Text>
-                          <ScrollView
-                            horizontal
-                            showsHorizontalScrollIndicator={false}
-                            contentContainerStyle={{ gap: 8, marginTop: 4 }}
-                          >
-                            {stItem.evidences.map((ev, evIdx) => (
-                              <TouchableOpacity
-                                key={ev.evidenceId || evIdx}
-                                style={styles.staffEvidenceThumbWrap}
-                                onPress={() => setFullscreenImage(ev.imageUrl)}
-                                activeOpacity={0.85}
+                              <View
+                                style={[
+                                  styles.staffStepStatusPill,
+                                  isStepDone
+                                    ? styles.staffStepStatusPillDone
+                                    : isStepInProgress
+                                    ? styles.staffStepStatusPillActive
+                                    : styles.staffStepStatusPillPending,
+                                ]}
                               >
-                                <Image
-                                  source={{ uri: ev.imageUrl }}
-                                  style={styles.staffEvidenceThumb}
-                                  resizeMode="cover"
+                                {isStepInProgress ? (
+                                  <View style={styles.staffStepStatusDot} />
+                                ) : null}
+                                <Text
+                                  style={[
+                                    styles.staffStepStatusPillText,
+                                    isStepDone
+                                      ? styles.staffStepStatusTextDone
+                                      : isStepInProgress
+                                      ? styles.staffStepStatusTextActive
+                                      : styles.staffStepStatusTextPending,
+                                  ]}
+                                >
+                                  {isStepDone
+                                    ? 'ĐÃ XONG'
+                                    : isStepInProgress
+                                    ? 'ĐANG XỬ LÝ'
+                                    : 'CHỜ XỬ LÝ'}
+                                </Text>
+                              </View>
+                            </View>
+
+                            {/* Khối thông tin người phụ trách & điều kiện sẵn sàng */}
+                            <View
+                              style={[
+                                styles.staffStepMetaBox,
+                                isStepInProgress && styles.staffStepMetaBoxActive,
+                              ]}
+                            >
+                              <View style={styles.staffStepMetaRow}>
+                                <Ionicons
+                                  name="person-outline"
+                                  size={13}
+                                  color={isStepInProgress ? '#ea580c' : '#64748b'}
                                 />
-                              </TouchableOpacity>
-                            ))}
-                          </ScrollView>
-                        </View>
-                      ) : null}
+                                <Text style={styles.staffStepAssigneeText} numberOfLines={1}>
+                                  Phụ trách:{' '}
+                                  <Text style={styles.staffStepAssigneeName}>
+                                    {readiness.assigneeName}
+                                  </Text>
+                                </Text>
+                              </View>
+
+                              {!isStepDone ? (
+                                <View style={styles.staffStepMetaRow}>
+                                  <Ionicons
+                                    name={
+                                      readiness.canDoNow
+                                        ? 'flash-outline'
+                                        : 'time-outline'
+                                    }
+                                    size={13}
+                                    color={readiness.canDoNow ? '#f97316' : '#64748b'}
+                                  />
+                                  <Text
+                                    style={[
+                                      styles.staffReadinessText,
+                                      readiness.canDoNow
+                                        ? styles.staffReadinessTextReady
+                                        : styles.staffReadinessTextWait,
+                                    ]}
+                                  >
+                                    {readiness.canDoNow
+                                      ? 'Sẵn sàng thực hiện ngay'
+                                      : `Chờ hoàn tất: ${readiness.pendingDependencies
+                                          .map((d) => d.name)
+                                          .join(', ')}`}
+                                  </Text>
+                                </View>
+                              ) : null}
+                            </View>
+
+                            {/* Các nút thao tác giải quyết bước (bố cục lưới 2 cột cân đối, đồng bộ màu cam) */}
+                            {!isTicketCompleted && stepStatus !== 'COMPLETED' ? (
+                              <View style={styles.staffStepActionsContainer}>
+                                {/* Hàng thao tác chính chuyển trạng thái bước */}
+                                {isStepInProgress ? (
+                                  <TouchableOpacity
+                                    style={styles.staffStepPrimaryFullBtn}
+                                    disabled={isUpdatingThis}
+                                    activeOpacity={0.85}
+                                    onPress={() =>
+                                      handleStaffStepStatusChange(
+                                        stepInstanceId,
+                                        'RESOLVED',
+                                        stepLabel
+                                      )
+                                    }
+                                  >
+                                    {isUpdatingThis ? (
+                                      <ActivityIndicator
+                                        size="small"
+                                        color="#ffffff"
+                                      />
+                                    ) : (
+                                      <>
+                                        <Ionicons
+                                          name="checkmark-circle"
+                                          size={16}
+                                          color="#ffffff"
+                                        />
+                                        <Text
+                                          style={styles.staffStepPrimaryFullBtnText}
+                                          numberOfLines={1}
+                                        >
+                                          Hoàn thành bước này
+                                        </Text>
+                                      </>
+                                    )}
+                                  </TouchableOpacity>
+                                ) : !isStepDone ? (
+                                  <View style={styles.staffStepActionRowGrid}>
+                                    <TouchableOpacity
+                                      style={styles.staffStepBtnStart}
+                                      disabled={isUpdatingThis}
+                                      activeOpacity={0.85}
+                                      onPress={() =>
+                                        handleStaffStepStatusChange(
+                                          stepInstanceId,
+                                          'IN_PROGRESS',
+                                          stepLabel
+                                        )
+                                      }
+                                    >
+                                      {isUpdatingThis ? (
+                                        <ActivityIndicator
+                                          size="small"
+                                          color="#ea580c"
+                                        />
+                                      ) : (
+                                        <>
+                                          <Ionicons
+                                            name="play-circle-outline"
+                                            size={15}
+                                            color="#ea580c"
+                                          />
+                                          <Text
+                                            style={styles.staffStepBtnStartText}
+                                            numberOfLines={1}
+                                          >
+                                            Bắt đầu bước
+                                          </Text>
+                                        </>
+                                      )}
+                                    </TouchableOpacity>
+
+                                    <TouchableOpacity
+                                      style={styles.staffStepBtnResolveOutline}
+                                      disabled={isUpdatingThis}
+                                      activeOpacity={0.85}
+                                      onPress={() =>
+                                        handleStaffStepStatusChange(
+                                          stepInstanceId,
+                                          'RESOLVED',
+                                          stepLabel
+                                        )
+                                      }
+                                    >
+                                      {isUpdatingThis ? (
+                                        <ActivityIndicator
+                                          size="small"
+                                          color="#c2410c"
+                                        />
+                                      ) : (
+                                        <>
+                                          <Ionicons
+                                            name="checkmark-circle-outline"
+                                            size={15}
+                                            color="#c2410c"
+                                          />
+                                          <Text
+                                            style={
+                                              styles.staffStepBtnResolveOutlineText
+                                            }
+                                            numberOfLines={1}
+                                          >
+                                            Hoàn thành
+                                          </Text>
+                                        </>
+                                      )}
+                                    </TouchableOpacity>
+                                  </View>
+                                ) : null}
+
+                                {/* Hàng thao tác phụ: Chụp hiện trường & Báo vướng mắc (2 cột đều nhau) */}
+                                <View style={styles.staffStepActionRowGrid}>
+                                  <TouchableOpacity
+                                    style={[
+                                      styles.staffStepSubBtnCamera,
+                                      isStepInProgress &&
+                                        styles.staffStepSubBtnCameraActive,
+                                    ]}
+                                    activeOpacity={0.85}
+                                    onPress={() =>
+                                      handleOpenEvidenceModal(stepInstanceId)
+                                    }
+                                  >
+                                    <Ionicons
+                                      name="camera-outline"
+                                      size={15}
+                                      color="#ea580c"
+                                    />
+                                    <Text
+                                      style={styles.staffStepSubBtnCameraText}
+                                      numberOfLines={1}
+                                    >
+                                      {isStepDone
+                                        ? 'Bổ sung ảnh'
+                                        : 'Chụp hiện trường'}
+                                    </Text>
+                                  </TouchableOpacity>
+
+                                  <TouchableOpacity
+                                    style={styles.staffStepSubBtnReport}
+                                    activeOpacity={0.85}
+                                    onPress={() =>
+                                      handleOpenRequestModal(
+                                        stepInstanceId,
+                                        `Yêu cầu hỗ trợ bước: ${stepLabel}`
+                                      )
+                                    }
+                                  >
+                                    <Ionicons
+                                      name="chatbubble-ellipses-outline"
+                                      size={14}
+                                      color="#475569"
+                                    />
+                                    <Text
+                                      style={styles.staffStepSubBtnReportText}
+                                      numberOfLines={1}
+                                    >
+                                      Báo vướng mắc
+                                    </Text>
+                                  </TouchableOpacity>
+                                </View>
+                              </View>
+                            ) : null}
+
+                            {/* Danh sách ảnh bằng chứng đã nộp của bước này */}
+                            {stItem.evidences && stItem.evidences.length > 0 ? (
+                              <View style={styles.staffStepEvidenceBox}>
+                                <View style={styles.staffStepEvidenceHeader}>
+                                  <Ionicons
+                                    name="images-outline"
+                                    size={13}
+                                    color="#ea580c"
+                                  />
+                                  <Text style={styles.staffStepEvidenceLabel}>
+                                    Minh chứng đã nộp ({stItem.evidences.length} ảnh)
+                                  </Text>
+                                </View>
+                                <ScrollView
+                                  horizontal
+                                  showsHorizontalScrollIndicator={false}
+                                  contentContainerStyle={{ gap: 8, marginTop: 6 }}
+                                >
+                                  {stItem.evidences.map((ev, evIdx) => (
+                                    <TouchableOpacity
+                                      key={ev.evidenceId || evIdx}
+                                      style={styles.staffEvidenceThumbWrap}
+                                      onPress={() => setFullscreenImage(ev.imageUrl)}
+                                      activeOpacity={0.85}
+                                    >
+                                      <Image
+                                        source={{ uri: ev.imageUrl }}
+                                        style={styles.staffEvidenceThumb}
+                                        resizeMode="cover"
+                                      />
+                                    </TouchableOpacity>
+                                  ))}
+                                </ScrollView>
+                              </View>
+                            ) : null}
+                          </View>
+                        );
+                      })}
                     </View>
-                  );
-                })
-              )}
-            </View>
-          </View>
+                  )}
+                </View>
+              </View>
+            );
+          })()}
 
           {/* Processing Timeline */}
           <View style={styles.card}>
@@ -1115,65 +1277,101 @@ export default function StaffTicketDetailScreen({
         animationType="fade"
         onRequestClose={() => setRequestModalVisible(false)}
       >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.requestModalCard}>
-            <View style={styles.requestModalHeader}>
-              <View style={styles.requestModalHeaderLeft}>
-                <Ionicons name="paper-plane" size={18} color="#ea580c" />
-                <Text style={styles.requestModalTitle}>Báo cáo / Yêu cầu Quản lý</Text>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+            <View style={styles.modalBackdrop}>
+              <View style={styles.requestModalCard}>
+                <View style={styles.requestModalAccentBar} />
+                <View style={styles.requestModalInner}>
+                  <View style={styles.requestModalHeader}>
+                    <View style={styles.requestModalHeaderLeft}>
+                      <View style={styles.requestModalIconBadge}>
+                        <Ionicons name="paper-plane" size={17} color="#f97316" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.requestModalTitle}>
+                          Yêu cầu hỗ trợ tới Quản lý
+                        </Text>
+                        <Text style={styles.requestModalSub}>
+                          Gửi thông tin hỗ trợ hoặc vướng mắc hiện trường
+                        </Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity
+                      onPress={() => setRequestModalVisible(false)}
+                      style={styles.modalCloseBtn}
+                    >
+                      <Ionicons name="close" size={19} color="#64748b" />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={{ gap: 12 }}>
+                    <View>
+                      <Text style={styles.modalFieldLabel}>TIÊU ĐỀ YÊU CẦU</Text>
+                      <TextInput
+                        style={[styles.feedbackInput, { minHeight: 46 }]}
+                        value={requestTitle}
+                        onChangeText={setRequestTitle}
+                        placeholder="Nhập tiêu đề yêu cầu..."
+                        placeholderTextColor="#94a3b8"
+                      />
+                    </View>
+
+                    <View>
+                      <Text style={styles.modalFieldLabel}>NỘI DUNG CHI TIẾT</Text>
+                      <TextInput
+                        style={[
+                          styles.feedbackInput,
+                          { minHeight: 96, textAlignVertical: 'top' },
+                        ]}
+                        multiline
+                        numberOfLines={4}
+                        value={requestContent}
+                        onChangeText={setRequestContent}
+                        placeholder="Mô tả vướng mắc hoặc yêu cầu hỗ trợ tại hiện trường..."
+                        placeholderTextColor="#94a3b8"
+                      />
+                    </View>
+                  </View>
+
+                  <View style={styles.modalActionsRow}>
+                    <TouchableOpacity
+                      style={styles.modalCancelBtn}
+                      onPress={() => setRequestModalVisible(false)}
+                      disabled={submittingRequest}
+                    >
+                      <Text style={styles.modalCancelBtnText}>Đóng</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={styles.modalSubmitBtn}
+                      onPress={handleSubmitStaffRequest}
+                      disabled={submittingRequest}
+                      activeOpacity={0.85}
+                    >
+                      {submittingRequest ? (
+                        <ActivityIndicator size="small" color="#ffffff" />
+                      ) : (
+                        <>
+                          <Ionicons
+                            name="send"
+                            size={15}
+                            color="#ffffff"
+                          />
+                          <Text style={styles.modalSubmitBtnText}>
+                            GỬI QUẢN LÝ
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+                  </View>
+                </View>
               </View>
-              <TouchableOpacity
-                onPress={() => setRequestModalVisible(false)}
-                style={styles.modalCloseBtn}
-              >
-                <Ionicons name="close" size={20} color="#64748b" />
-              </TouchableOpacity>
             </View>
-
-            <View style={{ gap: 10, marginTop: 8 }}>
-              <Text style={styles.modalFieldLabel}>Tiêu đề yêu cầu</Text>
-              <TextInput
-                style={[styles.feedbackInput, { minHeight: 44 }]}
-                value={requestTitle}
-                onChangeText={setRequestTitle}
-                placeholder="Nhập tiêu đề báo cáo..."
-                placeholderTextColor="#94a3b8"
-              />
-
-              <Text style={styles.modalFieldLabel}>Nội dung chi tiết</Text>
-              <TextInput
-                style={styles.feedbackInput}
-                multiline
-                numberOfLines={4}
-                value={requestContent}
-                onChangeText={setRequestContent}
-                placeholder="Mô tả vướng mắc hoặc yêu cầu hỗ trợ tại hiện trường..."
-                placeholderTextColor="#94a3b8"
-              />
-            </View>
-
-            <View style={styles.modalActionsRow}>
-              <TouchableOpacity
-                style={styles.modalCancelBtn}
-                onPress={() => setRequestModalVisible(false)}
-                disabled={submittingRequest}
-              >
-                <Text style={styles.modalCancelBtnText}>HỦY</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.modalSubmitBtn}
-                onPress={handleSubmitStaffRequest}
-                disabled={submittingRequest}
-              >
-                {submittingRequest ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
-                ) : (
-                  <Text style={styles.modalSubmitBtnText}>GỬI QUẢN LÝ</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
+          </TouchableWithoutFeedback>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
@@ -1201,7 +1399,9 @@ const styles = StyleSheet.create({
     color: '#64748b',
   },
   goBackBtn: {
-    backgroundColor: '#f1f5f9',
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderRadius: 12,
@@ -1222,12 +1422,12 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   backBtn: {
-    width: 36,
-    height: 36,
+    width: 38,
+    height: 38,
     borderRadius: 12,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#fff7ed',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#fed7aa',
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -1238,9 +1438,10 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '800',
     color: '#0f172a',
+    letterSpacing: -0.2,
   },
   headerSub: {
-    fontSize: 11,
+    fontSize: 12,
     color: '#64748b',
     marginTop: 2,
   },
@@ -1250,7 +1451,7 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 8,
+    borderRadius: 999,
     borderWidth: 1,
   },
   statusDot: {
@@ -1261,24 +1462,26 @@ const styles = StyleSheet.create({
   statusBadgeText: {
     fontSize: 10,
     fontWeight: '800',
+    textTransform: 'uppercase',
   },
   scrollArea: {
     flex: 1,
   },
   contentPadding: {
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    gap: 16,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 28,
+    gap: 14,
   },
   heroSection: {
     gap: 10,
   },
   heroCard: {
-    height: 200,
+    height: 205,
     borderRadius: 18,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#fed7aa',
     position: 'relative',
     backgroundColor: '#0f172a',
   },
@@ -1292,7 +1495,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(15, 23, 42, 0.2)',
+    backgroundColor: 'rgba(15, 23, 42, 0.18)',
   },
   imageCounterBadge: {
     position: 'absolute',
@@ -1336,7 +1539,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   thumbnailItemActive: {
-    borderColor: '#ea580c',
+    borderColor: '#f97316',
   },
   thumbnailImg: {
     width: '100%',
@@ -1348,7 +1551,7 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(234, 88, 12, 0.2)',
+    backgroundColor: 'rgba(249, 115, 22, 0.15)',
   },
   noImageCard: {
     backgroundColor: '#ffffff',
@@ -1363,9 +1566,9 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#fff7ed',
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    borderColor: '#fed7aa',
     justifyContent: 'center',
     alignItems: 'center',
     marginBottom: 8,
@@ -1393,7 +1596,7 @@ const styles = StyleSheet.create({
   severityBadgeInline: {
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: 1,
   },
   fullscreenModalBackdrop: {
@@ -1424,24 +1627,24 @@ const styles = StyleSheet.create({
     left: 12,
     paddingHorizontal: 10,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 8,
     borderWidth: 1,
   },
   severityText: {
     fontSize: 9,
     fontWeight: '800',
-    letterSpacing: 1,
+    letterSpacing: 0.8,
   },
   card: {
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: '#e2e8f0',
-    borderRadius: 16,
+    borderRadius: 18,
     overflow: 'hidden',
     shadowColor: '#0f172a',
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
-    shadowRadius: 6,
+    shadowOpacity: 0.04,
+    shadowRadius: 8,
     elevation: 2,
   },
   cardHeader: {
@@ -1449,24 +1652,45 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingVertical: 13,
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
   },
+  cardHeaderTitleWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
   orangeIndicator: {
     width: 4,
-    height: 14,
+    height: 15,
     backgroundColor: '#f97316',
     borderRadius: 2,
   },
   cardTitle: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
-    color: '#64748b',
-    letterSpacing: 1.2,
+    color: '#334155',
+    letterSpacing: 0.8,
   },
   cardBody: {
     padding: 16,
+  },
+  workflowCardBody: {
+    padding: 14,
+    gap: 12,
+  },
+  workflowProgressTrack: {
+    height: 6,
+    backgroundColor: '#ffedd5',
+    borderRadius: 999,
+    overflow: 'hidden',
+  },
+  workflowProgressFill: {
+    height: '100%',
+    backgroundColor: '#f97316',
+    borderRadius: 999,
   },
   infoList: {},
   infoRow: {
@@ -1533,7 +1757,7 @@ const styles = StyleSheet.create({
     marginVertical: 4,
   },
   timelineLineDone: {
-    backgroundColor: 'rgba(249, 115, 22, 0.3)',
+    backgroundColor: '#fdba74',
   },
   timelineLinePending: {
     backgroundColor: '#e2e8f0',
@@ -1547,15 +1771,22 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   timelineStepDesc: {
-    fontSize: 11,
-    marginTop: 2,
-    lineHeight: 16,
+    fontSize: 12,
+    marginTop: 3,
+    lineHeight: 17,
   },
   activeTag: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'flex-start',
     gap: 6,
-    marginTop: 6,
+    marginTop: 7,
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
   },
   activePulseDot: {
     width: 6,
@@ -1570,76 +1801,107 @@ const styles = StyleSheet.create({
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.6)',
+    backgroundColor: 'rgba(15, 23, 42, 0.58)',
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 20,
+    padding: 18,
   },
   requestModalCard: {
     width: '100%',
     backgroundColor: '#ffffff',
     borderRadius: 22,
-    padding: 20,
-    gap: 14,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.25,
-    shadowRadius: 16,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.2,
+    shadowRadius: 20,
     elevation: 8,
+  },
+  requestModalAccentBar: {
+    height: 4,
+    backgroundColor: '#f97316',
+  },
+  requestModalInner: {
+    padding: 18,
+    gap: 16,
   },
   requestModalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingBottom: 12,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
   },
   requestModalHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 12,
+    flex: 1,
+  },
+  requestModalIconBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   requestModalTitle: {
     fontSize: 16,
     fontWeight: '800',
     color: '#0f172a',
   },
+  requestModalSub: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 2,
+  },
   modalCloseBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#f1f5f9',
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
     justifyContent: 'center',
     alignItems: 'center',
+    marginLeft: 8,
   },
   modalFieldLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#334155',
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#475569',
+    letterSpacing: 0.6,
     marginBottom: 6,
   },
   feedbackInput: {
     backgroundColor: '#f8fafc',
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: '#e2e8f0',
     borderRadius: 12,
-    padding: 12,
+    paddingHorizontal: 13,
+    paddingVertical: 11,
     fontSize: 13,
     color: '#0f172a',
-    minHeight: 85,
-    marginBottom: 10,
   },
   modalActionsRow: {
     flexDirection: 'row',
     gap: 10,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
   },
   modalCancelBtn: {
     flex: 1,
     paddingVertical: 12,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: '#e2e8f0',
     backgroundColor: '#f8fafc',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1647,34 +1909,42 @@ const styles = StyleSheet.create({
   modalCancelBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#64748b',
+    color: '#475569',
   },
   modalSubmitBtn: {
-    flex: 2,
+    flex: 1.8,
     flexDirection: 'row',
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: '#ea580c',
+    backgroundColor: '#f97316',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 7,
+    shadowColor: '#f97316',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.25,
+    shadowRadius: 8,
+    elevation: 3,
   },
   modalSubmitBtnText: {
     fontSize: 13,
     fontWeight: '800',
     color: '#ffffff',
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
   },
   staffProgressBadge: {
-    backgroundColor: 'rgba(249, 115, 22, 0.1)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#fff7ed',
     borderWidth: 1,
-    borderColor: 'rgba(249, 115, 22, 0.3)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+    borderColor: '#fed7aa',
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
   },
   staffProgressBadgeText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '800',
     color: '#ea580c',
   },
@@ -1683,22 +1953,242 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   staffPrimaryBtn: {
-    flex: 2,
+    flex: 1.45,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: '#f97316',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    shadowColor: '#f97316',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.22,
+    shadowRadius: 6,
+    elevation: 3,
+  },
+  staffPrimaryBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 0.2,
+  },
+  staffSecondaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderRadius: 12,
+  },
+  staffSecondaryBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ea580c',
+  },
+  staffEmptyStepsBox: {
+    alignItems: 'center',
+    paddingVertical: 22,
+    paddingHorizontal: 16,
+    gap: 8,
+    backgroundColor: '#fffaf5',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#ffedd5',
+  },
+  staffEmptyIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: '#ffedd5',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  staffEmptyStepsText: {
+    fontSize: 12,
+    color: '#64748b',
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  staffStepList: {
+    gap: 12,
+  },
+  staffStepItemCard: {
+    backgroundColor: '#f8fafc',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 16,
+    padding: 14,
+    gap: 10,
+  },
+  staffStepItemActive: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1.5,
+    borderColor: '#fb923c',
+    shadowColor: '#f97316',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 2,
+  },
+  staffStepItemDone: {
+    backgroundColor: '#fffaf5',
+    borderColor: '#fed7aa',
+  },
+  staffStepHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  staffStepNumBox: {
+    width: 28,
+    height: 28,
+    borderRadius: 9,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  staffStepNumBoxActive: {
+    backgroundColor: '#f97316',
+  },
+  staffStepNumBoxDone: {
+    backgroundColor: '#f97316',
+  },
+  staffStepNumBoxPending: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#cbd5e1',
+  },
+  staffStepNumText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  staffStepNumTextPending: {
+    color: '#64748b',
+  },
+  staffStepTitleText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#0f172a',
+    lineHeight: 19,
+  },
+  staffStepStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  staffStepStatusPillActive: {
+    backgroundColor: '#fff7ed',
+    borderColor: '#fdba74',
+  },
+  staffStepStatusPillDone: {
+    backgroundColor: '#ffedd5',
+    borderColor: '#fed7aa',
+  },
+  staffStepStatusPillPending: {
+    backgroundColor: '#ffffff',
+    borderColor: '#e2e8f0',
+  },
+  staffStepStatusDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#f97316',
+  },
+  staffStepStatusPillText: {
+    fontSize: 9,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
+  staffStepStatusTextActive: {
+    color: '#ea580c',
+  },
+  staffStepStatusTextDone: {
+    color: '#c2410c',
+  },
+  staffStepStatusTextPending: {
+    color: '#64748b',
+  },
+  staffStepMetaBox: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 11,
+    paddingHorizontal: 11,
+    paddingVertical: 8,
+    gap: 5,
+  },
+  staffStepMetaBoxActive: {
+    backgroundColor: '#fffaf5',
+    borderColor: '#ffedd5',
+  },
+  staffStepMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  staffStepAssigneeText: {
+    fontSize: 12,
+    color: '#64748b',
+    flex: 1,
+  },
+  staffStepAssigneeName: {
+    fontWeight: '700',
+    color: '#334155',
+  },
+  staffReadinessText: {
+    fontSize: 11,
+    fontWeight: '600',
+    flex: 1,
+    lineHeight: 16,
+  },
+  staffReadinessTextReady: {
+    color: '#ea580c',
+    fontWeight: '700',
+  },
+  staffReadinessTextWait: {
+    color: '#64748b',
+  },
+  staffStepActionsContainer: {
+    gap: 8,
+    marginTop: 2,
+  },
+  staffStepPrimaryFullBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     backgroundColor: '#f97316',
-    paddingVertical: 11,
-    borderRadius: 12,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 11,
+    shadowColor: '#f97316',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 5,
+    elevation: 2,
   },
-  staffPrimaryBtnText: {
-    fontSize: 11,
+  staffStepPrimaryFullBtnText: {
+    fontSize: 12,
     fontWeight: '800',
     color: '#ffffff',
-    letterSpacing: 0.4,
+    letterSpacing: 0.2,
   },
-  staffSecondaryBtn: {
+  staffStepActionRowGrid: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  staffStepBtnStart: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
@@ -1706,175 +2196,97 @@ const styles = StyleSheet.create({
     gap: 5,
     backgroundColor: '#fff7ed',
     borderWidth: 1,
-    borderColor: '#fed7aa',
-    paddingVertical: 11,
-    borderRadius: 12,
-  },
-  staffSecondaryBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#ea580c',
-  },
-  staffEmptyStepsBox: {
-    alignItems: 'center',
-    paddingVertical: 20,
-    gap: 6,
-  },
-  staffEmptyStepsText: {
-    fontSize: 12,
-    color: '#64748b',
-    textAlign: 'center',
-  },
-  staffStepItemCard: {
-    backgroundColor: '#f8fafc',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 14,
-    padding: 12,
-    gap: 8,
-  },
-  staffStepItemActive: {
-    backgroundColor: '#fff7ed',
-    borderColor: '#fdba74',
-  },
-  staffStepItemDone: {
-    backgroundColor: '#f0fdf4',
-    borderColor: '#bbf7d0',
-  },
-  staffStepHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-  },
-  staffStepNumBox: {
-    width: 24,
-    height: 24,
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginTop: 1,
-  },
-  staffStepNumText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#ffffff',
-  },
-  staffStepTitleText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0f172a',
-  },
-  staffStepAssigneeText: {
-    fontSize: 11,
-    color: '#64748b',
-    marginTop: 2,
-  },
-  staffStepStatusPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    borderWidth: 1,
-  },
-  staffStepStatusPillText: {
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  staffReadinessBanner: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  staffReadinessOk: {
-    backgroundColor: '#f0fdf4',
-    borderColor: '#bbf7d0',
-  },
-  staffReadinessWait: {
-    backgroundColor: '#fffbeb',
-    borderColor: '#fde68a',
-  },
-  staffReadinessText: {
-    fontSize: 10,
-    fontWeight: '700',
-  },
-  staffStepActionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 2,
-  },
-  staffStepBtnStart: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
     borderColor: '#f97316',
     paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
+    paddingVertical: 9,
+    borderRadius: 11,
   },
   staffStepBtnStartText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
     color: '#ea580c',
   },
-  staffStepBtnResolve: {
+  staffStepBtnResolveOutline: {
+    flex: 1,
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#16a34a',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
-  },
-  staffStepBtnResolveText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#ffffff',
-  },
-  staffStepBtnCamera: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#ea580c',
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 10,
-  },
-  staffStepBtnCameraText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#ffffff',
-  },
-  staffStepBtnReport: {
     alignItems: 'center',
     justifyContent: 'center',
+    gap: 5,
     backgroundColor: '#ffffff',
     borderWidth: 1,
-    borderColor: '#cbd5e1',
-    paddingHorizontal: 9,
-    paddingVertical: 7,
-    borderRadius: 10,
+    borderColor: '#fed7aa',
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 11,
+  },
+  staffStepBtnResolveOutlineText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#c2410c',
+  },
+  staffStepSubBtnCamera: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 11,
+  },
+  staffStepSubBtnCameraActive: {
+    backgroundColor: '#fff7ed',
+    borderColor: '#fed7aa',
+  },
+  staffStepSubBtnCameraText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ea580c',
+  },
+  staffStepSubBtnReport: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 11,
+  },
+  staffStepSubBtnReportText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#475569',
   },
   staffStepEvidenceBox: {
     borderTopWidth: 1,
-    borderTopColor: 'rgba(148, 163, 184, 0.25)',
-    paddingTop: 8,
+    borderTopColor: '#f1f5f9',
+    paddingTop: 10,
     marginTop: 2,
   },
+  staffStepEvidenceHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
   staffStepEvidenceLabel: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: '#475569',
   },
   staffEvidenceThumbWrap: {
-    width: 86,
-    height: 64,
-    borderRadius: 8,
+    width: 88,
+    height: 66,
+    borderRadius: 10,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#cbd5e1',
+    borderColor: '#fed7aa',
   },
   staffEvidenceThumb: {
     width: '100%',
