@@ -101,33 +101,33 @@ export const TICKETS: Ticket[] = [];
 export const TICKET_HISTORY: Record<string, TicketHistory[]> = {};
 export const USERS: User[] = [];
 
-// ── Status & Semantic Badge Config (Unified Brand Palette) ───────────────────
+// ── Status & Semantic Badge Config (Unified Brand Orange + Neutral Slate) ────
 export const STATUS_MAP: Record<string, { label: string; cls: string; dot: string }> = {
-  INITIATED:      { label: 'Chờ duyệt',      cls: 'text-amber-700 bg-amber-50 border-amber-200',       dot: 'bg-amber-500'   },
-  PENDING_REVIEW: { label: 'Chờ xét duyệt',  cls: 'text-amber-700 bg-amber-50 border-amber-200',       dot: 'bg-amber-500'   },
-  PENDING:        { label: 'Chờ xử lý',      cls: 'text-amber-700 bg-amber-50 border-amber-200',       dot: 'bg-amber-500'   },
-  OPEN:           { label: 'Đã tiếp nhận',   cls: 'text-orange-700 bg-orange-50 border-orange-200',     dot: 'bg-orange-500'  },
+  INITIATED:      { label: 'Chờ duyệt',      cls: 'text-slate-700 bg-slate-100 border-slate-200',       dot: 'bg-slate-400'   },
+  PENDING_REVIEW: { label: 'Chờ xét duyệt',  cls: 'text-slate-700 bg-slate-100 border-slate-200',       dot: 'bg-slate-400'   },
+  PENDING:        { label: 'Chờ xử lý',      cls: 'text-slate-700 bg-slate-100 border-slate-200',       dot: 'bg-slate-400'   },
+  OPEN:           { label: 'Đã tiếp nhận',   cls: 'text-orange-700 bg-orange-50 border-orange-200',     dot: 'bg-orange-400'  },
   ASSIGNED:       { label: 'Đã phân công',   cls: 'text-orange-700 bg-orange-50 border-orange-200',     dot: 'bg-orange-500'  },
-  IN_PROGRESS:    { label: 'Đang xử lý',     cls: 'text-orange-700 bg-orange-50 border-orange-200',     dot: 'bg-orange-600'  },
-  RESOLVED:       { label: 'Đã giải quyết',  cls: 'text-emerald-700 bg-emerald-50 border-emerald-200', dot: 'bg-emerald-500' },
-  COMPLETED:      { label: 'Hoàn thành',     cls: 'text-emerald-700 bg-emerald-50 border-emerald-200', dot: 'bg-emerald-600' },
-  REJECTED:       { label: 'Từ chối',        cls: 'text-red-700 bg-red-50 border-red-200',             dot: 'bg-red-500'     },
-  CANCELLED:      { label: 'Đã hủy',         cls: 'text-gray-600 bg-gray-100 border-gray-200',         dot: 'bg-gray-400'    },
-  TRANSFERRED:    { label: 'Đã chuyển giao', cls: 'text-amber-700 bg-amber-50 border-amber-200',       dot: 'bg-amber-500'   },
+  IN_PROGRESS:    { label: 'Đang xử lý',     cls: 'text-orange-800 bg-orange-50 border-orange-300',     dot: 'bg-orange-600'  },
+  RESOLVED:       { label: 'Đã giải quyết',  cls: 'text-orange-900 bg-orange-100/75 border-orange-300', dot: 'bg-orange-600'  },
+  COMPLETED:      { label: 'Hoàn thành',     cls: 'text-slate-700 bg-slate-50 border-slate-300',        dot: 'bg-emerald-500' },
+  REJECTED:       { label: 'Từ chối',        cls: 'text-red-700 bg-red-50 border-red-200',              dot: 'bg-red-500'     },
+  CANCELLED:      { label: 'Đã hủy',         cls: 'text-slate-500 bg-slate-100 border-slate-200',       dot: 'bg-slate-400'   },
+  TRANSFERRED:    { label: 'Đã chuyển giao', cls: 'text-orange-700 bg-orange-50 border-orange-200',     dot: 'bg-orange-500'  },
 };
 
 export const SEV_MAP: Record<Severity, { label: string; cls: string }> = {
   CRITICAL: { label: 'Khẩn cấp',   cls: 'text-red-700 bg-red-50 border-red-200'         },
   HIGH:     { label: 'Cao',        cls: 'text-orange-700 bg-orange-50 border-orange-200' },
   MEDIUM:   { label: 'Trung bình', cls: 'text-slate-700 bg-slate-100 border-slate-200'   },
-  LOW:      { label: 'Thấp',       cls: 'text-gray-500 bg-gray-50 border-gray-200'       },
+  LOW:      { label: 'Thấp',       cls: 'text-slate-500 bg-slate-50 border-slate-200'    },
 };
 
 export const DANGER_MAP: Record<DangerLevel, { label: string; cls: string; color: string }> = {
-  CRITICAL:  { label: 'Nguy hiểm cao', cls: 'text-red-700 bg-red-50 border-red-200',             color: '#dc2626' },
-  DANGEROUS: { label: 'Nguy hiểm',     cls: 'text-orange-700 bg-orange-50 border-orange-200',     color: '#ea580c' },
-  CAUTION:   { label: 'Cần chú ý',     cls: 'text-amber-700 bg-amber-50 border-amber-200',       color: '#d97706' },
-  SAFE:      { label: 'An toàn',       cls: 'text-emerald-700 bg-emerald-50 border-emerald-200', color: '#059669' },
+  CRITICAL:  { label: 'Nguy hiểm cao', cls: 'text-red-700 bg-red-50 border-red-200',         color: '#dc2626' },
+  DANGEROUS: { label: 'Nguy hiểm',     cls: 'text-orange-700 bg-orange-50 border-orange-200', color: '#ea580c' },
+  CAUTION:   { label: 'Cần chú ý',     cls: 'text-orange-700 bg-orange-50 border-orange-200', color: '#f97316' },
+  SAFE:      { label: 'An toàn',       cls: 'text-slate-700 bg-slate-100 border-slate-200',   color: '#64748b' },
 };
 
 export const STATUS_META = STATUS_MAP;

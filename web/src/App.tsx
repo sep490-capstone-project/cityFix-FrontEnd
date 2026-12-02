@@ -63,7 +63,7 @@ function MainApp() {
   });
   const [verifyEmailTarget, setVerifyEmailTarget] = useState('');
   const [collapsed, setCollapsed] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(() => reduxState.currentPage === 'settings');
   const [previousAdminPage, setPreviousAdminPage] = useState<Page>('dashboard');
   const [selectedTicketObj, setSelectedTicketObj] = useState<Ticket | null>(null);
   const { message: messageApi, modal } = AntdApp.useApp();
@@ -263,6 +263,10 @@ function MainApp() {
     }
   }, [authPage, userRole, adminTopTitle]);
 
+  useEffect(() => {
+    setSettingsOpen(page === 'settings');
+  }, [page]);
+
   if (authPage === 'login') {
     return (
       <>
@@ -371,9 +375,14 @@ function MainApp() {
                 <button
                   onClick={() => {
                     if (isSettings) {
-                      setSettingsOpen(!settingsOpen);
-                      navigate('settings');
+                      if (page !== 'settings') {
+                        setSettingsOpen(true);
+                        navigate('settings');
+                      } else {
+                        setSettingsOpen((prev) => !prev);
+                      }
                     } else {
+                      setSettingsOpen(false);
                       navigate(item.key as Page);
                     }
                   }}
@@ -390,9 +399,19 @@ function MainApp() {
                     <>
                       <span className="text-[13px] flex-1">{item.label}</span>
                       {item.hasSubmenu && (
-                        <span className="text-gray-400 text-xs">
-                          {settingsOpen ? '▲' : '▼'}
-                        </span>
+                        <svg
+                          className={`w-3.5 h-3.5 transition-transform duration-200 flex-shrink-0 ${
+                            active ? 'text-orange-600' : 'text-gray-400'
+                          } ${settingsOpen ? 'rotate-180' : ''}`}
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        >
+                          <polyline points="6 9 12 15 18 9" />
+                        </svg>
                       )}
                     </>
                   )}
@@ -400,7 +419,7 @@ function MainApp() {
 
                 {/* Submenu for Settings */}
                 {isSettings && settingsOpen && !collapsed && (
-                  <div className="ml-7 mt-1 space-y-1 border-l-2 border-gray-100 pl-2">
+                  <div className="ml-7 mt-1 space-y-1 border-l-2 border-orange-100 pl-2">
                     {[
                       { sub: 'categories' as SettingsTab,    label: 'Danh mục sự cố' },
                       { sub: 'subcategories' as SettingsTab, label: 'Danh mục con' },
@@ -412,6 +431,7 @@ function MainApp() {
                         <button key={s.sub}
                           onClick={() => {
                             dispatch(setSettingsTab(s.sub));
+                            setSettingsOpen(true);
                             navigate('settings');
                           }}
                           className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-all cursor-pointer ${

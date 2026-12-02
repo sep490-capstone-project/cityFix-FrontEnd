@@ -35,13 +35,13 @@ const ACTION_LABEL: Record<string, string> = {
 };
 
 const STEP_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  COMPLETED:   { label: 'Hoàn thành', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  RESOLVED:    { label: 'Đã xử lý',   cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-  IN_PROGRESS: { label: 'Đang thực hiện', cls: 'bg-orange-50 text-orange-700 border-orange-200' },
-  ASSIGNED:    { label: 'Đã phân công', cls: 'bg-orange-50 text-orange-700 border-orange-200' },
-  PENDING:     { label: 'Chờ xử lý',   cls: 'bg-amber-50 text-amber-700 border-amber-200' },
+  COMPLETED:   { label: 'Đã hoàn thành', cls: 'bg-slate-100 text-slate-800 border-slate-300' },
+  RESOLVED:    { label: 'Đã giải quyết', cls: 'bg-orange-100 text-orange-800 border-orange-300' },
+  IN_PROGRESS: { label: 'Đang xử lý',    cls: 'bg-orange-50 text-orange-700 border-orange-200' },
+  ASSIGNED:    { label: 'Đã phân công',  cls: 'bg-orange-50 text-orange-700 border-orange-200' },
+  PENDING:     { label: 'Chờ xử lý',     cls: 'bg-slate-100 text-slate-600 border-slate-200' },
   WAITING:     { label: 'Chờ bước trước', cls: 'bg-slate-100 text-slate-600 border-slate-200' },
-  REJECTED:    { label: 'Từ chối',     cls: 'bg-red-50 text-red-700 border-red-200' },
+  REJECTED:    { label: 'Từ chối',       cls: 'bg-red-50 text-red-700 border-red-200' },
 };
 
 export default function AdminTicketDetail({ ticket: initialTicket, ticketId: propTicketId, onBack }: Props) {
@@ -358,10 +358,10 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
           <div className="overflow-x-auto pb-2 scrollbar-thin">
             <div className="flex items-center justify-between min-w-[640px] relative px-2">
               {/* Thanh ray nền chạy ngang */}
-              <div className="absolute left-8 right-8 top-5 h-1 bg-gray-100 rounded-full z-0" />
+              <div className="absolute left-8 right-8 top-5 h-1 bg-slate-100 rounded-full z-0" />
               {/* Thanh ray đã hoàn thành */}
               <div
-                className="absolute left-8 top-5 h-1 bg-gradient-to-r from-emerald-500 via-teal-500 to-orange-500 rounded-full z-0 transition-all duration-500"
+                className="absolute left-8 top-5 h-1 bg-gradient-to-r from-orange-600 to-orange-400 rounded-full z-0 transition-all duration-500"
                 style={{
                   width: `${Math.min(100, Math.max(0, (currentStageIdx / (lifecycleStages.length - 1)) * 100))}%`,
                   maxWidth: 'calc(100% - 64px)',
@@ -381,10 +381,10 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                     <div
                       className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-xs transition-all duration-300 ${
                         isPassed
-                          ? 'bg-emerald-500 text-white shadow-xs ring-4 ring-emerald-50'
+                          ? 'bg-orange-600 text-white shadow-xs ring-4 ring-orange-50'
                           : isCurrent
                           ? 'bg-orange-500 text-white shadow-md ring-4 ring-orange-100 scale-110'
-                          : 'bg-white border-2 border-gray-200 text-gray-400'
+                          : 'bg-white border-2 border-slate-200 text-slate-400'
                       }`}
                     >
                       {isPassed ? (
@@ -402,8 +402,8 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                         isCurrent
                           ? 'text-orange-600'
                           : isPassed
-                          ? 'text-emerald-700'
-                          : 'text-gray-400'
+                          ? 'text-slate-800'
+                          : 'text-slate-400'
                       }`}
                     >
                       {stage.title}
@@ -502,7 +502,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
               {/* Ảnh minh chứng khắc phục nếu đã có */}
               {ticket.evidenceUrls && ticket.evidenceUrls.length > 0 && (
                 <div className="pt-2 border-t border-gray-100">
-                  <p className="text-[11px] font-bold  text-emerald-700 mb-2">
+                  <p className="text-[11px] font-bold text-slate-700 mb-2">
                     Hình ảnh minh chứng kết quả xử lý ({ticket.evidenceUrls.length} ảnh)
                   </p>
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
@@ -510,14 +510,14 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                       <div
                         key={idx}
                         onClick={() => setPreviewImg(url)}
-                        className="relative h-28 rounded-xl overflow-hidden border border-emerald-200 cursor-zoom-in group"
+                        className="relative h-28 rounded-xl overflow-hidden border border-slate-200 hover:border-orange-400 cursor-zoom-in group transition-colors"
                       >
                         <img
                           src={url}
                           alt={`Minh chứng ${idx + 1}`}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                         />
-                        <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-md bg-emerald-600/90 text-white text-[10px] font-semibold">
+                        <span className="absolute bottom-1.5 left-1.5 px-2 py-0.5 rounded-md bg-slate-900/80 text-white text-[10px] font-semibold">
                           Ảnh nghiệm thu #{idx + 1}
                         </span>
                       </div>
@@ -534,7 +534,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
                 <div>
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-orange-500" />
                     <h3 className={SECTION_TITLE}>
                       Sơ đồ & tiến độ quy trình thực hiện thực tế
                     </h3>
@@ -544,7 +544,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold shadow-2xs">
+                  <span className="px-2.5 py-1 rounded-xl bg-orange-50 text-orange-700 border border-orange-200 text-xs font-bold shadow-2xs">
                     Tiến độ: {completedStepsCount}/{steps.length} bước ({stepsProgressPct}%)
                   </span>
                 </div>
@@ -563,7 +563,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                         <div
                           className={`w-44 p-3 rounded-xl border flex flex-col justify-between transition-all ${
                             isDone
-                              ? 'bg-emerald-50/80 border-emerald-200 text-emerald-900 shadow-2xs'
+                              ? 'bg-slate-100/90 border-slate-300 text-slate-900 shadow-2xs'
                               : isInProg
                               ? 'bg-orange-50/90 border-orange-300 text-orange-950 shadow-xs ring-2 ring-orange-500/15'
                               : 'bg-white border-gray-200 text-gray-500'
@@ -573,9 +573,9 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                             <span
                               className={`w-5 h-5 rounded-md flex items-center justify-center font-mono-cf text-[10px] font-bold ${
                                 isDone
-                                  ? 'bg-emerald-500 text-white'
+                                  ? 'bg-slate-800 text-white'
                                   : isInProg
-                                  ? 'bg-orange-500 text-white animate-pulse'
+                                  ? 'bg-orange-600 text-white animate-pulse'
                                   : 'bg-gray-100 text-gray-500'
                               }`}
                             >
@@ -584,7 +584,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                             <span
                               className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
                                 isDone
-                                  ? 'bg-emerald-100 text-emerald-700'
+                                  ? 'bg-white text-slate-700 border border-slate-200'
                                   : isInProg
                                   ? 'bg-orange-100 text-orange-700'
                                   : 'bg-gray-100 text-gray-500'
@@ -664,7 +664,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                         {s.completedAt && (
                           <div>
                             Hoàn thành:{' '}
-                            <strong className="font-mono-cf text-emerald-600">
+                            <strong className="font-mono-cf text-slate-800">
                               {new Date(s.completedAt).toLocaleString('vi-VN', {
                                 hour: '2-digit',
                                 minute: '2-digit',
@@ -745,12 +745,12 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
               </h3>
               <div className="space-y-2.5">
                 {ratings.map((r) => (
-                  <div key={r.id} className="p-3.5 rounded-xl bg-amber-50/50 border border-amber-200/70">
+                  <div key={r.id} className="p-3.5 rounded-xl bg-orange-50/40 border border-orange-200/70">
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-bold text-gray-800">
                         {r.isAnonymous ? 'Người dân ẩn danh' : r.userName || 'Người dân'}
                       </span>
-                      <span className="font-mono-cf font-bold text-amber-600">
+                      <span className="font-mono-cf font-bold text-orange-600">
                         {'★'.repeat(Math.max(1, Math.min(5, Number(r.rate) || 5)))} ({r.rate}/5)
                       </span>
                     </div>

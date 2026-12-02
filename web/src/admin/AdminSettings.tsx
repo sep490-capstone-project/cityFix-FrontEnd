@@ -68,41 +68,36 @@ export default function Settings({ initialTab = 'categories', onTabChange }: Set
     handleTabClick('subcategories');
   }
 
+  const activeTabMeta: Record<SettingsTab, { label: string; desc: string }> = {
+    categories: {
+      label: 'Danh mục sự cố',
+      desc: 'Thiết lập và quản lý các nhóm danh mục sự cố hạ tầng đô thị trên hệ thống',
+    },
+    subcategories: {
+      label: 'Danh mục con',
+      desc: 'Quản lý danh mục con chi tiết, cam kết thời gian xử lý (SLA) và mức độ ưu tiên mặc định',
+    },
+    departments: {
+      label: 'Cơ quan phụ trách',
+      desc: 'Quản lý thông tin các sở ban ngành, đơn vị cấp thành phố và cấp phường / xã tiếp nhận sự cố',
+    },
+    routing: {
+      label: 'Quy tắc định tuyến',
+      desc: 'Cấu hình ánh xạ tự động danh mục sự cố và địa bàn hành chính về đúng cơ quan phụ trách',
+    },
+  };
+
   return (
     <div className={PAGE_CONTAINER}>
       <PageHeader
         title="Cài đặt hệ thống"
         badges={
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
-            Quản trị viên
+            {activeTabMeta[tab].label}
           </span>
         }
-        subtitle="Thiết lập danh mục sự cố, danh mục con (SLA), cơ quan phụ trách và quy tắc định tuyến tự động"
+        subtitle={activeTabMeta[tab].desc}
       />
-
-      {/* Tabs */}
-      <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-xl p-1 w-fit mb-5 shadow-xs">
-        {(
-          [
-            { key: 'categories', label: 'Danh mục sự cố' },
-            { key: 'subcategories', label: 'Danh mục con' },
-            { key: 'departments', label: 'Cơ quan phụ trách' },
-            { key: 'routing', label: 'Quy tắc định tuyến' },
-          ] as const
-        ).map((t) => (
-          <button
-            key={t.key}
-            onClick={() => handleTabClick(t.key)}
-            className={`px-4 py-2 rounded-lg text-[12px] font-semibold transition-all active:scale-[0.97] cursor-pointer ${
-              tab === t.key
-                ? 'bg-orange-600 text-white font-bold shadow-2xs'
-                : 'text-gray-500 hover:text-gray-700'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
 
       {tab === 'categories' && <CategoryMgmt onGoToSubCategories={handleNavigateToSubCategories} />}
       {tab === 'subcategories' && (
@@ -699,22 +694,23 @@ function SubCategoryMgmt({
                 </td>
                 <td className="px-4 py-3">
                   {prio === 'HIGH' ? (
-                    <span className="px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-300 text-[10px] font-bold">
                       Cao
                     </span>
                   ) : prio === 'MEDIUM' ? (
-                    <span className="px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-bold">
                       Trung bình
                     </span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold">
                       Thấp
                     </span>
                   )}
                 </td>
                 <td className="px-4 py-3">
                   {isActive ? (
-                    <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-medium">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 text-[10px] font-semibold">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                       Hoạt động
                     </span>
                   ) : (
@@ -1108,7 +1104,7 @@ function DepartmentMgmt() {
                 {d.name}
               </td>
               <td className="px-4 py-3 whitespace-nowrap">
-                <span className="inline-flex items-center text-[10px] font-bold px-2.5 py-1 rounded-lg border text-blue-600 bg-blue-50 border-blue-200 whitespace-nowrap">
+                <span className="inline-flex items-center text-[10px] font-bold px-2.5 py-1 rounded-lg border text-slate-700 bg-slate-100 border-slate-200 whitespace-nowrap">
                   Cấp Xã/Phường
                 </span>
               </td>
@@ -1123,12 +1119,13 @@ function DepartmentMgmt() {
               </td>
               <td className="px-4 py-3 whitespace-nowrap">
                 <span
-                  className={`inline-flex items-center text-[10px] font-bold px-2.5 py-1 rounded-lg border whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-lg border whitespace-nowrap ${
                     d.isActive !== false
-                      ? 'text-green-600 bg-green-50 border-green-200'
+                      ? 'text-slate-800 bg-slate-100 border-slate-200'
                       : 'text-red-500 bg-red-50 border-red-200'
                   }`}
                 >
+                  {d.isActive !== false && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />}
                   {d.isActive !== false ? 'Hoạt động' : 'Vô hiệu hóa'}
                 </span>
               </td>

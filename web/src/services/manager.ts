@@ -402,9 +402,23 @@ export function extractTicketImages(ticket: any): string[] {
 export function normalizeManagerTicket(ticket: any): ManagerTicketItem {
   if (!ticket || typeof ticket !== 'object') return ticket;
   const imgs = extractTicketImages(ticket);
+  const rawPrio = String(
+    ticket.priority ||
+      ticket.severity ||
+      ticket.dangerLevel ||
+      ticket.aiSeverity ||
+      ticket.subCategories?.[0]?.priority ||
+      ''
+  )
+    .trim()
+    .toUpperCase();
+  const isSos =
+    Boolean(ticket.isLifeThreatening ?? ticket.lifeThreatening ?? ticket.isSos ?? ticket.sos) ||
+    rawPrio === 'CRITICAL';
+
   return {
     ...ticket,
-    isLifeThreatening: Boolean(ticket.isLifeThreatening ?? ticket.lifeThreatening),
+    isLifeThreatening: isSos,
     imageUrl: imgs[0] || ticket.imageUrl || undefined,
     imageUrls: imgs.length > 0 ? imgs : ticket.imageUrls,
   };
@@ -1176,6 +1190,157 @@ export async function getManagerResolvedTickets(params?: {
   return res as PageManagerTickets;
 }
 
+
+/**
+ * Kiểm tra hồ sơ có đang ở trạng thái SOS khẩn cấp chưa đóng hay không
+ */
+export function isManagerTicketSosActive(ticket?: Partial<ManagerTicketItem> | null): boolean {
+  if (!ticket) return false;
+  const st = (ticket.status || '').trim().toUpperCase();
+  if (['COMPLETED', 'CANCELLED', 'REJECTED'].includes(st)) return false;
+  const anyTicket = ticket as any;
+  if (Boolean(ticket.isLifeThreatening ?? anyTicket.lifeThreatening ?? anyTicket.isSos ?? anyTicket.sos)) {
+    return true;
+  }
+  const rawPrio = String(
+    ticket.priority ||
+      ticket.severity ||
+      ticket.dangerLevel ||
+      anyTicket.aiSeverity ||
+      ticket.subCategories?.[0]?.priority ||
+      ''
+  )
+    .trim()
+    .toUpperCase();
+  return rawPrio === 'CRITICAL';
+}
+
+/**
+ * Tải toàn bộ các trang từ một endpoint phân trang của Manager
+ */
+export async function fetchAllManagerTicketPages(
+  fetcher: (page: number, size: number) => Promise<PageManagerTickets>,
+  pageSize = 100,
+  maxPages = 20
+): Promise<ManagerTicketItem[]> {
+  const firstPage = await fetcher(0, pageSize);
+  const firstList = Array.isArray(firstPage?.content)
+    ? firstPage.content
+    : Array.isArray(firstPage as any)
+    ? (firstPage as any)
+    : [];
+
+  const totalPages = Math.min(Number(firstPage?.totalPages || 1), maxPages);
+  if (totalPages <= 1) {
+    return firstList.map(normalizeManagerTicket);
+  }
+
+  const pagePromises: Promise<PageManagerTickets>[] = [];
+  for (let p = 1; p < totalPages; p += 1) {
+    pagePromises.push(fetcher(p, pageSize));
+  }
+
+  const settled = await Promise.allSettled(pagePromises);
+  const combined: ManagerTicketItem[] = [...firstList];
+  settled.forEach((res) => {
+    if (res.status === 'fulfilled' && res.value) {
+      const items = Array.isArray(res.value.content)
+        ? res.value.content
+        : Array.isArray(res.value as any)
+        ? (res.value as any)
+        : [];
+      combined.push(...items);
+    }
+  });
+
+  return combined.map(normalizeManagerTicket);
+}
+
+/**
+ * Tải đầy đủ 100% hồ sơ thuộc phạm vi quản lý của Manager từ cả 3 nguồn:
+ * - GET /api/v1/manager/tickets (hồ sơ đã có bước xử lý thuộc cơ quan)
+ * - GET /api/v1/manager/tickets/initiated (hồ sơ mới khởi tạo chờ duyệt & điều phối)
+ * - GET /api/v1/manager/tickets/resolved (hồ sơ đã giải quyết chờ nghiệm thu)
+ * Tự động gộp trùng lặp theo ID và ưu tiên đưa hồ sơ đang SOS lên đầu.
+ */
+export async function fetchAllManagerTicketsComplete(options?: {
+  departmentId?: string;
+  includeInitiated?: boolean;
+  includeResolved?: boolean;
+}): Promise<ManagerTicketItem[]> {
+  const includeInitiated = options?.includeInitiated !== false;
+  const includeResolved = options?.includeResolved !== false;
+
+  const [deptRes, initRes, resolvedRes] = await Promise.allSettled([
+    fetchAllManagerTicketPages((page, size) =>
+      getManagerTickets({
+        departmentId: options?.departmentId || undefined,
+        page,
+        size,
+      })
+    ),
+    includeInitiated
+      ? fetchAllManagerTicketPages((page, size) => getManagerInitiatedTickets({ page, size }))
+      : Promise.resolve([] as ManagerTicketItem[]),
+    includeResolved
+      ? fetchAllManagerTicketPages((page, size) => getManagerResolvedTickets({ page, size }))
+      : Promise.resolve([] as ManagerTicketItem[]),
+  ]);
+
+  const map = new Map<string, ManagerTicketItem>();
+  const mergeTicket = (item: ManagerTicketItem) => {
+    const normalized = normalizeManagerTicket(item);
+    const key = (normalized.id || normalized.ticketId || '').trim();
+    if (!key) return;
+    const existing = map.get(key);
+    if (!existing) {
+      map.set(key, normalized);
+      return;
+    }
+    const mergedSteps =
+      Array.isArray(normalized.steps) && normalized.steps.length > 0
+        ? normalized.steps
+        : existing.steps;
+    const mergedImages =
+      Array.isArray(normalized.imageUrls) && normalized.imageUrls.length > 0
+        ? normalized.imageUrls
+        : existing.imageUrls;
+
+    map.set(
+      key,
+      normalizeManagerTicket({
+        ...existing,
+        ...normalized,
+        status: normalized.status || existing.status,
+        isLifeThreatening: Boolean(existing.isLifeThreatening || normalized.isLifeThreatening),
+        steps: mergedSteps,
+        imageUrls: mergedImages,
+        imageUrl: normalized.imageUrl || existing.imageUrl,
+        assigneeId: normalized.assigneeId || existing.assigneeId,
+        assigneeName: normalized.assigneeName || existing.assigneeName,
+        departmentId: normalized.departmentId || existing.departmentId,
+        departmentName: normalized.departmentName || existing.departmentName,
+      })
+    );
+  };
+
+  // Đưa initiated trước, sau đó resolved và danh sách chính để bản ghi có đầy đủ steps ghi đè chi tiết hơn
+  if (initRes.status === 'fulfilled') initRes.value.forEach(mergeTicket);
+  if (resolvedRes.status === 'fulfilled') resolvedRes.value.forEach(mergeTicket);
+  if (deptRes.status === 'fulfilled') deptRes.value.forEach(mergeTicket);
+
+  const all = Array.from(map.values());
+  all.sort((a, b) => {
+    const aSos = isManagerTicketSosActive(a) ? 1 : 0;
+    const bSos = isManagerTicketSosActive(b) ? 1 : 0;
+    if (aSos !== bSos) return bSos - aSos;
+    const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+    const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    return bTime - aTime;
+  });
+
+  return all;
+}
 
 /**
  * 21. Lấy danh sách vé theo cơ quan/phòng ban (Dành cho Manager và Admin)

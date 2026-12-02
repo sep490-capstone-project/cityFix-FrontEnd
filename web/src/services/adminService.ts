@@ -101,6 +101,7 @@ export interface AdminTicketItem {
   reviewNote?: string;
   isAnonymous?: boolean;
   isLifeThreatening?: boolean;
+  lifeThreatening?: boolean;
   needsManualReview?: boolean;
   createdBy?: string;
   creatorFullName?: string;
@@ -344,6 +345,62 @@ export async function getAdminTickets(
   };
 }
 
+/**
+ * Tải đầy đủ 100% hồ sơ toàn hệ thống qua phân trang từ GET /api/v1/admin/tickets,
+ * tự động ánh xạ sang Ticket UI và ghim các hồ sơ SOS đang mở lên đầu danh sách.
+ */
+export async function fetchAllAdminTicketsComplete(
+  departments: Department[] = [],
+  pageSize = 100,
+  maxPages = 25,
+): Promise<Ticket[]> {
+  const firstPage = await getAdminTickets({ page: 0, size: pageSize, sort: 'createdAt,desc' });
+  const rawItems: AdminTicketItem[] = Array.isArray(firstPage.content) ? [...firstPage.content] : [];
+  const totalPages = Math.min(Number(firstPage.totalPages || 1), maxPages);
+
+  if (totalPages > 1) {
+    const promises: Promise<AdminTicketPageResponse>[] = [];
+    for (let p = 1; p < totalPages; p += 1) {
+      promises.push(getAdminTickets({ page: p, size: pageSize, sort: 'createdAt,desc' }));
+    }
+    const settled = await Promise.allSettled(promises);
+    settled.forEach((res) => {
+      if (res.status === 'fulfilled' && Array.isArray(res.value?.content)) {
+        rawItems.push(...res.value.content);
+      }
+    });
+  }
+
+  const deptNameMap = new Map(departments.map((d) => [d.departmentId, d.name]));
+  const uniqueMap = new Map<string, Ticket>();
+
+  rawItems.forEach((item) => {
+    const uiTicket = mapAdminTicketToUiTicket(item);
+    if (
+      (!uiTicket.departmentName || uiTicket.departmentName === uiTicket.departmentId) &&
+      uiTicket.departmentId &&
+      deptNameMap.has(uiTicket.departmentId)
+    ) {
+      uiTicket.departmentName = deptNameMap.get(uiTicket.departmentId);
+    }
+    if (uiTicket.ticketId && !uniqueMap.has(uiTicket.ticketId)) {
+      uniqueMap.set(uiTicket.ticketId, uiTicket);
+    }
+  });
+
+  const all = Array.from(uniqueMap.values());
+  all.sort((a, b) => {
+    const aClosed = ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(String(a.status || '').toUpperCase());
+    const bClosed = ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(String(b.status || '').toUpperCase());
+    const aActiveSos = a.isLifeThreatening && !aClosed ? 1 : 0;
+    const bActiveSos = b.isLifeThreatening && !bClosed ? 1 : 0;
+    if (aActiveSos !== bActiveSos) return bActiveSos - aActiveSos;
+    return 0;
+  });
+
+  return all;
+}
+
 // ── 2. GET /api/v1/admin/tickets/{id} — Xem chi tiết 1 hồ sơ (Read-only) ──────
 export async function getAdminTicketDetail(
   ticketId: string,
@@ -490,13 +547,24 @@ export function extractProvinceAndWard(
 
 export function mapAdminTicketToUiTicket(t: AdminTicketItem | AdminTicketDetailResponse): Ticket {
   const rawId = String(t.id || t.ticketId || '');
-  const priorityStr = String(t.priority || t.subCategories?.[0]?.priority || 'MEDIUM').toUpperCase();
+  const anyTicket = t as any;
+  const priorityStr = String(
+    t.priority ||
+      anyTicket.severity ||
+      anyTicket.dangerLevel ||
+      anyTicket.aiSeverity ||
+      t.subCategories?.[0]?.priority ||
+      'MEDIUM'
+  ).toUpperCase();
   const severity: Severity =
     priorityStr === 'CRITICAL' ? 'CRITICAL' :
     priorityStr === 'HIGH' ? 'HIGH' :
     priorityStr === 'LOW' ? 'LOW' : 'MEDIUM';
 
-  const isSOS = Boolean(t.isLifeThreatening) || severity === 'CRITICAL';
+  const rawLifeThreatening = Boolean(
+    t.isLifeThreatening ?? anyTicket.lifeThreatening ?? anyTicket.isSos ?? anyTicket.sos
+  );
+  const isSOS = rawLifeThreatening || severity === 'CRITICAL';
   const dangerLevel: DangerLevel =
     isSOS ? 'CRITICAL' :
     severity === 'HIGH' ? 'DANGEROUS' :

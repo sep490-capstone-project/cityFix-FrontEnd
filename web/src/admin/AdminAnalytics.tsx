@@ -22,6 +22,7 @@ import PageHeader, {
   SECTION_TITLE,
   KPI_LABEL,
   KPI_VALUE,
+  STATUS_CARD_READONLY,
 } from '../components/PageHeader';
 
 type TimeRange = 'all' | '7d' | 'month' | 'quarter' | 'year';
@@ -203,20 +204,57 @@ export default function AdminAnalytics() {
   const statusMap = analytics?.statusBreakdown || {};
 
   const summary = useMemo(() => {
-    const total = Number(overview?.totalTickets ?? 0);
-    const done = Number(overview?.resolvedOrCompletedTickets ?? 0);
-    const inProgress = Number(overview?.inProgressTickets ?? 0);
-    const pending = Number(
-      statusMap.INITIATED ??
-        Math.max(0, total - done - inProgress - Number(overview?.rejectedOrCancelledTickets ?? 0)),
-    );
+    // Đọc chính xác từng trạng thái từ statusBreakdown (không tính trùng INITIATED vào inProgressTickets)
+    const upperBreakdown: Record<string, number> = {};
+    Object.entries(statusMap).forEach(([k, v]) => {
+      upperBreakdown[k.trim().toUpperCase()] = Number(v ?? 0);
+    });
+    const hasBreakdown = Object.keys(upperBreakdown).length > 0;
+    const sumKeys = (...keys: string[]) =>
+      keys.reduce((acc, k) => acc + (upperBreakdown[k] || 0), 0);
+
+    let initiated = hasBreakdown ? sumKeys('INITIATED', 'PENDING_REVIEW', 'PENDING') : 0;
+    let assigned = hasBreakdown ? sumKeys('ASSIGNED', 'OPEN') : 0;
+    let inProgressOnly = hasBreakdown ? sumKeys('IN_PROGRESS') : 0;
+    let resolved = hasBreakdown ? sumKeys('RESOLVED') : 0;
+    let completed = hasBreakdown
+      ? sumKeys('COMPLETED')
+      : Number(overview?.resolvedOrCompletedTickets ?? 0);
+    let rejectedOnly = hasBreakdown ? sumKeys('REJECTED') : 0;
+    let cancelled = hasBreakdown
+      ? sumKeys('CANCELLED')
+      : Number(overview?.rejectedOrCancelledTickets ?? 0);
+
+    if (!hasBreakdown) {
+      const rawTotal = Number(overview?.totalTickets ?? 0);
+      const rawActive = Number(overview?.inProgressTickets ?? 0);
+      inProgressOnly = Math.max(0, Math.min(rawActive, rawTotal - completed - cancelled));
+      initiated = Math.max(0, rawTotal - completed - inProgressOnly - cancelled);
+    }
+
+    const computedSum =
+      initiated + assigned + inProgressOnly + resolved + completed + rejectedOnly + cancelled;
+    const rawTotal = Number(overview?.totalTickets ?? computedSum);
+    const total = Math.max(rawTotal, computedSum);
+    if (total > computedSum) {
+      initiated += total - computedSum;
+    }
+
+    const pending = initiated;
+    const inProgress = assigned + inProgressOnly;
+    const done = resolved + completed;
+    const rejected = rejectedOnly + cancelled;
+
     const overdue = Number(overview?.overdueTickets ?? 0);
     const rate =
-      overview?.resolutionRate != null
-        ? Math.round(overview.resolutionRate)
-        : total > 0
+      total > 0
         ? Math.round((done / total) * 100)
+        : overview?.resolutionRate != null
+        ? Math.round(overview.resolutionRate)
         : 0;
+    const inProgressPct = total > 0 ? Math.round((inProgress / total) * 100) : 0;
+    const pendingPct = total > 0 ? Math.round((pending / total) * 100) : 0;
+    const rejectedPct = total > 0 ? Math.max(0, 100 - rate - inProgressPct - pendingPct) : 0;
     const onTimeRate =
       overview?.onTimeResolutionRate != null ? Math.round(overview.onTimeResolutionRate) : 0;
     const avgHours =
@@ -226,7 +264,28 @@ export default function AdminAnalytics() {
     const avgRating =
       overview?.averageRating != null ? Math.round(overview.averageRating * 10) / 10 : 0;
 
-    return { total, done, inProgress, pending, overdue, rate, onTimeRate, avgHours, avgRating };
+    return {
+      total,
+      initiated,
+      assigned,
+      inProgressOnly,
+      resolved,
+      completed,
+      rejectedOnly,
+      cancelled,
+      done,
+      inProgress,
+      pending,
+      rejected,
+      overdue,
+      rate,
+      inProgressPct,
+      pendingPct,
+      rejectedPct,
+      onTimeRate,
+      avgHours,
+      avgRating,
+    };
   }, [overview, statusMap]);
 
   // Chuỗi thời gian (TimeSeries) từ API
@@ -462,9 +521,9 @@ export default function AdminAnalytics() {
                 setDeptFilter('ALL');
                 setCatFilter('ALL');
               }}
-              className="px-2.5 py-1 rounded-lg bg-red-50 text-red-600 border border-red-200 text-[11px] font-semibold hover:bg-red-100 cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-600 border border-orange-200 text-[11px] font-semibold hover:bg-orange-100 cursor-pointer"
             >
-              Đặt lại bộ lọc
+              ✕ Đặt lại bộ lọc
             </button>
           )}
         </div>
@@ -552,61 +611,93 @@ export default function AdminAnalytics() {
       )}
 
       {/* =========================================================================
-          3. 4 THẺ KPI ĐỒNG BỘ STYLE VỚI MANAGER & STAFF
+          3. 8 THẺ ĐỦ TRẠNG THÁI TRÊN CÙNG 1 HÀNG NGANG (SCALE TINH GỌN, HOVER RÕ, KHÔNG BIẾN DẠNG)
          ========================================================================= */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 xl:gap-2.5">
         {[
           {
-            label: 'Tổng hồ sơ tiếp nhận',
+            label: 'Tổng hồ sơ',
             val: summary.total.toLocaleString('vi-VN'),
             unit: 'hồ sơ',
-            sub: `Kỳ báo cáo: ${RANGE_META[timeRange].label}`,
-            valCls: 'text-slate-900',
-            subCls: 'text-orange-600 font-semibold',
-          },
-          {
-            label: 'Hồ sơ đã giải quyết',
-            val: summary.done.toLocaleString('vi-VN'),
-            unit: 'hồ sơ',
-            sub: `Tỷ lệ hoàn tất: ${summary.rate}% • Đúng hạn: ${summary.onTimeRate}%`,
-            valCls: 'text-emerald-600',
-            subCls: 'text-emerald-600 font-semibold',
-          },
-          {
-            label: 'Đang trong quy trình',
-            val: summary.inProgress.toLocaleString('vi-VN'),
-            unit: 'hồ sơ',
-            sub: `Hồ sơ quá hạn SLA: ${summary.overdue}`,
+            sub: RANGE_META[timeRange].label,
             valCls: 'text-orange-600',
-            subCls: summary.overdue > 0 ? 'text-red-600 font-semibold' : 'text-slate-500',
+            subCls: 'text-orange-700 font-medium',
           },
           {
-            label: 'Chờ phân công / mới tạo',
-            val: summary.pending.toLocaleString('vi-VN'),
+            label: 'Chờ duyệt',
+            val: summary.initiated.toLocaleString('vi-VN'),
             unit: 'hồ sơ',
-            sub: `Xử lý TB: ${summary.avgHours}h • Đánh giá: ${summary.avgRating}/5★`,
-            valCls: 'text-amber-600',
-            subCls: 'text-slate-500',
+            sub: `Chiếm ${summary.pendingPct}%`,
+            valCls: 'text-slate-900',
+            subCls: 'text-slate-400',
+          },
+          {
+            label: 'Đã phân công',
+            val: summary.assigned.toLocaleString('vi-VN'),
+            unit: 'hồ sơ',
+            sub: 'Đã giao đơn vị',
+            valCls: 'text-slate-900',
+            subCls: 'text-slate-400',
+          },
+          {
+            label: 'Đang xử lý',
+            val: summary.inProgressOnly.toLocaleString('vi-VN'),
+            unit: 'hồ sơ',
+            sub: `Quá hạn SLA: ${summary.overdue}`,
+            valCls: 'text-slate-900',
+            subCls: summary.overdue > 0 ? 'text-red-600 font-semibold' : 'text-slate-400',
+          },
+          {
+            label: 'Đã giải quyết',
+            val: summary.resolved.toLocaleString('vi-VN'),
+            unit: 'hồ sơ',
+            sub: 'Chờ nghiệm thu',
+            valCls: 'text-slate-900',
+            subCls: 'text-slate-400',
+          },
+          {
+            label: 'Hoàn thành',
+            val: summary.completed.toLocaleString('vi-VN'),
+            unit: 'hồ sơ',
+            sub: `Đúng hạn: ${summary.onTimeRate}%`,
+            valCls: 'text-slate-900',
+            subCls: 'text-slate-500 font-medium',
+          },
+          {
+            label: 'Từ chối',
+            val: summary.rejectedOnly.toLocaleString('vi-VN'),
+            unit: 'hồ sơ',
+            sub: 'Không hợp lệ',
+            valCls: 'text-slate-900',
+            subCls: 'text-slate-400',
+          },
+          {
+            label: 'Đã hủy',
+            val: summary.cancelled.toLocaleString('vi-VN'),
+            unit: 'hồ sơ',
+            sub: `TB: ${summary.avgHours}h • ${summary.avgRating}★`,
+            valCls: 'text-slate-900',
+            subCls: 'text-slate-400',
           },
         ].map((kpi) => (
           <div
             key={kpi.label}
-            className="bg-white border border-slate-200 hover:border-orange-200 rounded-2xl p-5 shadow-xs transition-all flex flex-col justify-between"
+            title={`${kpi.label}: ${kpi.val} ${kpi.unit} (${kpi.sub})`}
+            className={STATUS_CARD_READONLY}
           >
-            <div className="flex items-center justify-between">
-              <span className={KPI_LABEL}>
-                {kpi.label}
-              </span>
+            <div className="flex items-center justify-between gap-1 w-full">
+              <span className={`${KPI_LABEL} truncate`}>{kpi.label}</span>
+              <span className="w-2 h-2 rounded-full bg-slate-300 group-hover:bg-orange-500 transition-colors flex-shrink-0" />
             </div>
 
-            <div className="my-2 flex items-baseline gap-1.5">
-              <span className={`${KPI_VALUE} ${kpi.valCls}`}>
+            <div className="my-1.5 flex items-baseline gap-1">
+              <span className={`${KPI_VALUE} ${kpi.valCls} group-hover:text-orange-600 transition-colors`}>
                 {loading ? '...' : kpi.val}
               </span>
-              <span className="text-[12px] text-slate-400">{kpi.unit}</span>
+              <span className="text-[10.5px] text-slate-400">{kpi.unit}</span>
             </div>
 
-            <div className={`text-[12px] pt-2 border-t border-slate-100 truncate ${kpi.subCls}`}>
+            <div className={`text-[10px] leading-3.5 pt-1.5 border-t border-slate-100 truncate w-full ${kpi.subCls}`}>
               {kpi.sub}
             </div>
           </div>
@@ -614,50 +705,46 @@ export default function AdminAnalytics() {
       </div>
 
       {/* =========================================================================
-          4. BIỂU ĐỒ XU HƯỚNG & TỶ TRỌNG TRẠNG THÁI (TRỰC QUAN HÓA CAO CẤP)
+          4. BIỂU ĐỒ XU HƯỚNG & TỶ TRỌNG TRẠNG THÁI (TÔNG CAM - SLATE ĐỒNG NHẤT)
          ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Biểu đồ Cột SVG: Tiếp nhận vs Đã giải quyết */}
+        {/* Biểu đồ Cột SVG: Tiếp nhận (Slate) vs Đã hoàn thành (Brand Orange) */}
         <div className="lg:col-span-2 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
               <div className="flex items-center gap-2">
-                <h3 className={SECTION_TITLE}>
-                  Xu hướng tiếp nhận & hoàn thành hồ sơ
-                </h3>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-50 text-orange-600 border border-orange-200">
+                <h3 className={SECTION_TITLE}>Xu hướng tiếp nhận & hoàn thành hồ sơ</h3>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-50 text-orange-700 border border-orange-200">
                   {RANGE_META[timeRange].label}
                 </span>
               </div>
-              <p className="text-[11px] text-gray-400 mt-0.5">
-                So sánh lượng phản ánh phát sinh mới và số lượng sự cố đã giải quyết dứt điểm
+              <p className="text-[12px] text-slate-500 mt-0.5">
+                So sánh tổng lượng phản ánh tiếp nhận và số lượng sự cố đã giải quyết dứt điểm
               </p>
             </div>
             <div className="flex items-center gap-4 text-xs">
-              <span className="flex items-center gap-1.5 font-medium text-gray-600">
-                <span className="w-3 h-3 rounded-md bg-gradient-to-t from-orange-600 to-amber-500 shadow-2xs inline-block" /> Tiếp nhận mới
+              <span className="flex items-center gap-1.5 font-medium text-slate-600">
+                <span className="w-3 h-3 rounded-sm bg-slate-300 inline-block" /> Tiếp nhận mới
               </span>
-              <span className="flex items-center gap-1.5 font-medium text-gray-600">
-                <span className="w-3 h-3 rounded-md bg-gradient-to-t from-emerald-600 to-teal-400 shadow-2xs inline-block" /> Đã hoàn thành
+              <span className="flex items-center gap-1.5 font-medium text-slate-700">
+                <span className="w-3 h-3 rounded-sm bg-orange-600 inline-block" /> Đã hoàn thành
               </span>
             </div>
           </div>
 
           {trendSeries.length === 0 ? (
-            <div className="h-56 flex items-center justify-center text-xs text-gray-400 bg-gray-50/50 rounded-xl border border-dashed border-gray-200">
+            <div className="h-56 flex items-center justify-center text-xs text-slate-400 bg-slate-50/60 rounded-xl border border-dashed border-slate-200">
               {loading ? 'Đang tải biểu đồ xu hướng...' : 'Chưa có dữ liệu chuỗi thời gian trong kỳ đã chọn.'}
             </div>
           ) : (
             <div className="relative pt-2">
-              {/* Lưới trục Y ngang */}
               <div className="absolute inset-x-0 top-3 bottom-9 flex flex-col justify-between pointer-events-none opacity-40">
-                <div className="border-b border-gray-200 border-dashed w-full" />
-                <div className="border-b border-gray-200 border-dashed w-full" />
-                <div className="border-b border-gray-200 border-dashed w-full" />
-                <div className="border-b border-gray-200 border-dashed w-full" />
+                <div className="border-b border-slate-200 border-dashed w-full" />
+                <div className="border-b border-slate-200 border-dashed w-full" />
+                <div className="border-b border-slate-200 border-dashed w-full" />
+                <div className="border-b border-slate-200 border-dashed w-full" />
               </div>
 
-              {/* Các cột dữ liệu */}
               <div className="relative flex items-end gap-3 h-52 px-2 overflow-x-auto scrollbar-thin">
                 {trendSeries.map((d) => {
                   const totalH = Math.round((d.total / maxTrendVal) * 135);
@@ -665,38 +752,33 @@ export default function AdminAnalytics() {
                   const pct = d.total > 0 ? Math.round((d.done / d.total) * 100) : 0;
                   return (
                     <div key={d.period} className="flex-1 min-w-[50px] flex flex-col items-center gap-1.5 z-10 group">
-                      {/* Badge tỷ lệ hoàn thành */}
-                      <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs group-hover:scale-105 transition-transform">
+                      <span className="font-mono-cf text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 group-hover:scale-105 transition-transform">
                         {pct}%
                       </span>
 
-                      {/* Khối 2 cột kép song song */}
                       <div className="w-full flex items-end justify-center gap-1.5 h-36 relative">
-                        {/* Cột Tiếp nhận */}
                         <div
-                          className="flex-1 max-w-[18px] rounded-t-md bg-gradient-to-t from-orange-600 via-orange-500 to-amber-400 shadow-xs hover:brightness-110 transition-all cursor-pointer relative"
+                          className="flex-1 max-w-[18px] rounded-t-md bg-slate-300 hover:bg-slate-400 transition-all cursor-pointer relative"
                           style={{ height: `${Math.max(6, totalH)}px` }}
                           title={`Kỳ ${d.period} • Tiếp nhận: ${d.total} hồ sơ`}
                         >
-                          <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-gray-900 text-white font-mono text-[9px] px-1.5 py-0.5 rounded-md pointer-events-none whitespace-nowrap shadow-md z-20">
+                          <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-slate-900 text-white font-mono-cf text-[9px] px-1.5 py-0.5 rounded-md pointer-events-none whitespace-nowrap shadow-md z-20">
                             {d.total}
                           </div>
                         </div>
 
-                        {/* Cột Hoàn thành */}
                         <div
-                          className="flex-1 max-w-[18px] rounded-t-md bg-gradient-to-t from-emerald-600 via-emerald-500 to-teal-400 shadow-xs hover:brightness-110 transition-all cursor-pointer relative"
+                          className="flex-1 max-w-[18px] rounded-t-md bg-orange-600 hover:bg-orange-700 transition-all cursor-pointer relative"
                           style={{ height: `${Math.max(6, doneH)}px` }}
                           title={`Kỳ ${d.period} • Đã xử lý xong: ${d.done} hồ sơ`}
                         >
-                          <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-emerald-900 text-white font-mono text-[9px] px-1.5 py-0.5 rounded-md pointer-events-none whitespace-nowrap shadow-md z-20">
+                          <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-orange-700 text-white font-mono-cf text-[9px] px-1.5 py-0.5 rounded-md pointer-events-none whitespace-nowrap shadow-md z-20">
                             {d.done}
                           </div>
                         </div>
                       </div>
 
-                      {/* Nhãn kỳ */}
-                      <span className="font-mono-cf text-[11px] font-bold text-gray-600 truncate max-w-[72px] mt-1">
+                      <span className="font-mono-cf text-[11px] font-semibold text-slate-600 truncate max-w-[72px] mt-1">
                         {d.period}
                       </span>
                     </div>
@@ -707,63 +789,52 @@ export default function AdminAnalytics() {
           )}
         </div>
 
-        {/* Biểu đồ Donut SVG: Tỷ trọng Trạng thái Hồ sơ */}
-        <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-xs flex flex-col justify-between">
+        {/* Biểu đồ Donut SVG: Sắc độ Cam - Slate tinh gọn */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between">
-              <h3 className={SECTION_TITLE}>
-                Tỷ trọng trạng thái hồ sơ
-              </h3>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+              <h3 className={SECTION_TITLE}>Tỷ trọng trạng thái hồ sơ</h3>
+              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-50 text-orange-700 border border-orange-200">
                 Toàn hệ thống
               </span>
             </div>
-            <p className="text-[11px] text-gray-400 mt-0.5">
+            <p className="text-[12px] text-slate-500 mt-0.5">
               Phân bổ cơ cấu xử lý hồ sơ thực tế
             </p>
           </div>
 
-          {/* SVG Donut Ring tương tác */}
           {(() => {
             const total = summary.total > 0 ? summary.total : 1;
-            const c = 2 * Math.PI * 52; // ~326.72
-            const donePct = (summary.done / total);
-            const inProgPct = (summary.inProgress / total);
-            const pendingPct = (summary.pending / total);
-            const overduePct = Math.max(0, 1 - donePct - inProgPct - pendingPct);
+            const c = 2 * Math.PI * 52;
+            const donePct = summary.done / total;
+            const inProgPct = summary.inProgress / total;
+            const pendingPct = summary.pending / total;
+            const otherPct = Math.max(0, 1 - donePct - inProgPct - pendingPct);
 
             const doneDash = donePct * c;
             const inProgDash = inProgPct * c;
             const pendingDash = pendingPct * c;
-            const overdueDash = overduePct * c;
+            const otherDash = otherPct * c;
 
             const doneOffset = 0;
             const inProgOffset = -doneDash;
             const pendingOffset = -(doneDash + inProgDash);
-            const overdueOffset = -(doneDash + inProgDash + pendingDash);
+            const otherOffset = -(doneDash + inProgDash + pendingDash);
 
             return (
               <div className="my-4 flex flex-col items-center justify-center">
                 <div className="relative w-40 h-40 flex items-center justify-center">
                   <svg className="w-full h-full -rotate-90 transform" viewBox="0 0 140 140">
-                    {/* Vòng nền mờ */}
-                    <circle
-                      cx="70"
-                      cy="70"
-                      r="52"
-                      fill="transparent"
-                      stroke="#f1f5f9"
-                      strokeWidth="16"
-                    />
+                    <circle cx="70" cy="70" r="52" fill="transparent" stroke="#f1f5f9" strokeWidth="16" />
 
-                    {/* Phân đoạn: Đã hoàn thành (Emerald) */}
+                    {/* Đã hoàn thành: Orange-600 */}
                     {doneDash > 0 && (
                       <circle
                         cx="70"
                         cy="70"
                         r="52"
                         fill="transparent"
-                        stroke="#10b981"
+                        stroke="#ea580c"
                         strokeWidth="16"
                         strokeDasharray={`${doneDash} ${c}`}
                         strokeDashoffset={doneOffset}
@@ -771,14 +842,14 @@ export default function AdminAnalytics() {
                       />
                     )}
 
-                    {/* Phân đoạn: Đang xử lý (Orange) */}
+                    {/* Đang xử lý: Orange-300 */}
                     {inProgDash > 0 && (
                       <circle
                         cx="70"
                         cy="70"
                         r="52"
                         fill="transparent"
-                        stroke="#f97316"
+                        stroke="#fdba74"
                         strokeWidth="16"
                         strokeDasharray={`${inProgDash} ${c}`}
                         strokeDashoffset={inProgOffset}
@@ -786,14 +857,14 @@ export default function AdminAnalytics() {
                       />
                     )}
 
-                    {/* Phân đoạn: Chờ xử lý / Mới tạo (Amber) */}
+                    {/* Chờ phân công: Slate-300 */}
                     {pendingDash > 0 && (
                       <circle
                         cx="70"
                         cy="70"
                         r="52"
                         fill="transparent"
-                        stroke="#fbbf24"
+                        stroke="#cbd5e1"
                         strokeWidth="16"
                         strokeDasharray={`${pendingDash} ${c}`}
                         strokeDashoffset={pendingOffset}
@@ -801,31 +872,30 @@ export default function AdminAnalytics() {
                       />
                     )}
 
-                    {/* Phân đoạn: Quá hạn / Khác (Red) */}
-                    {overdueDash > 0 && (
+                    {/* Khác / từ chối: Slate-200 */}
+                    {otherDash > 0 && (
                       <circle
                         cx="70"
                         cy="70"
                         r="52"
                         fill="transparent"
-                        stroke="#ef4444"
+                        stroke="#e2e8f0"
                         strokeWidth="16"
-                        strokeDasharray={`${overdueDash} ${c}`}
-                        strokeDashoffset={overdueOffset}
+                        strokeDasharray={`${otherDash} ${c}`}
+                        strokeDashoffset={otherOffset}
                         className="transition-all duration-700"
                       />
                     )}
                   </svg>
 
-                  {/* Tâm vòng tròn Donut */}
                   <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                    <span className="font-display text-2xl font-black text-gray-900 leading-none">
+                    <span className="font-display text-2xl font-extrabold text-slate-900 leading-none">
                       {summary.rate}%
                     </span>
-                    <span className="text-[10px] font-bold text-emerald-600  mt-1">
+                    <span className="text-[11px] font-semibold text-orange-600 mt-1">
                       Hoàn thành
                     </span>
-                    <span className="text-[9px] text-gray-400 font-mono-cf mt-0.5">
+                    <span className="text-[10px] text-slate-400 font-mono-cf mt-0.5">
                       {summary.done}/{summary.total}
                     </span>
                   </div>
@@ -834,30 +904,37 @@ export default function AdminAnalytics() {
             );
           })()}
 
-          {/* Chú giải Donut */}
-          <div className="space-y-2 text-xs">
-            <div className="flex items-center justify-between py-1.5 border-b border-gray-100">
-              <span className="flex items-center gap-2 text-gray-600">
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 shadow-2xs" /> Đã hoàn thành
+          <div className="space-y-1.5 text-xs">
+            <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+              <span className="flex items-center gap-2 text-slate-600">
+                <span className="w-2.5 h-2.5 rounded-full bg-orange-600" /> Đã giải quyết
               </span>
-              <span className="font-mono-cf font-bold text-gray-900">
+              <span className="font-mono-cf font-bold text-slate-900">
                 {summary.done.toLocaleString('vi-VN')} ({summary.rate}%)
               </span>
             </div>
-            <div className="flex items-center justify-between py-1.5 border-b border-gray-100">
-              <span className="flex items-center gap-2 text-gray-600">
-                <span className="w-2.5 h-2.5 rounded-full bg-orange-500 shadow-2xs" /> Đang xử lý
+            <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+              <span className="flex items-center gap-2 text-slate-600">
+                <span className="w-2.5 h-2.5 rounded-full bg-orange-300" /> Đang xử lý
               </span>
-              <span className="font-mono-cf font-bold text-gray-900">
-                {summary.inProgress.toLocaleString('vi-VN')} ({summary.total > 0 ? Math.round((summary.inProgress / summary.total) * 100) : 0}%)
+              <span className="font-mono-cf font-bold text-slate-900">
+                {summary.inProgress.toLocaleString('vi-VN')} ({summary.inProgressPct}%)
+              </span>
+            </div>
+            <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
+              <span className="flex items-center gap-2 text-slate-600">
+                <span className="w-2.5 h-2.5 rounded-full bg-slate-300" /> Chờ điều phối
+              </span>
+              <span className="font-mono-cf font-bold text-slate-900">
+                {summary.pending.toLocaleString('vi-VN')} ({summary.pendingPct}%)
               </span>
             </div>
             <div className="flex items-center justify-between py-1.5">
-              <span className="flex items-center gap-2 text-gray-600">
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-2xs" /> Chờ phân công / Mới
+              <span className="flex items-center gap-2 text-slate-600">
+                <span className="w-2.5 h-2.5 rounded-full bg-slate-200 border border-slate-300" /> Từ chối / đã hủy
               </span>
-              <span className="font-mono-cf font-bold text-gray-900">
-                {summary.pending.toLocaleString('vi-VN')} ({summary.total > 0 ? Math.round((summary.pending / summary.total) * 100) : 0}%)
+              <span className="font-mono-cf font-bold text-slate-900">
+                {summary.rejected.toLocaleString('vi-VN')} ({summary.rejectedPct}%)
               </span>
             </div>
           </div>
@@ -903,8 +980,8 @@ export default function AdminAnalytics() {
                       </span>
                       <span className="font-semibold text-gray-800 truncate">{a.ward}</span>
                     </div>
-                    <span className="font-mono text-gray-600 flex-shrink-0">
-                      <strong className="text-emerald-600">{a.done}</strong>/{a.count} hồ sơ ({rate}%)
+                    <span className="font-mono-cf text-slate-600 flex-shrink-0">
+                      <strong className="text-orange-600">{a.done}</strong>/{a.count} hồ sơ ({rate}%)
                     </span>
                   </div>
                   <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
@@ -1008,26 +1085,24 @@ export default function AdminAnalytics() {
                     <td className="px-4 py-3.5 font-mono text-xs font-bold text-gray-900">
                       {d.total}
                     </td>
-                    <td className="px-4 py-3.5 font-mono text-xs font-semibold text-orange-600">
+                    <td className="px-4 py-3.5 font-mono-cf text-xs font-semibold text-orange-600">
                       {d.inProgress}
                     </td>
-                    <td className="px-4 py-3.5 font-mono text-xs font-semibold text-emerald-600">
+                    <td className="px-4 py-3.5 font-mono-cf text-xs font-semibold text-slate-800">
                       {d.completed}
                     </td>
-                    <td className="px-4 py-3.5 font-mono text-xs font-semibold text-red-600">
+                    <td className={`px-4 py-3.5 font-mono-cf text-xs font-semibold ${d.overdue > 0 ? 'text-red-600' : 'text-slate-400'}`}>
                       {d.overdue}
                     </td>
                     <td className="px-4 py-3.5 w-48">
                       <div className="flex items-center gap-2.5">
-                        <div className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden">
+                        <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
                           <div
-                            className={`h-full rounded-full ${
-                              d.rate >= 85 ? 'bg-emerald-500' : 'bg-orange-500'
-                            }`}
+                            className="h-full rounded-full bg-orange-600 transition-all duration-500"
                             style={{ width: `${Math.min(100, d.rate)}%` }}
                           />
                         </div>
-                        <span className="font-mono text-xs font-bold text-gray-800 w-10 text-right">
+                        <span className="font-mono-cf text-xs font-bold text-slate-800 w-10 text-right">
                           {d.rate}%
                         </span>
                       </div>
