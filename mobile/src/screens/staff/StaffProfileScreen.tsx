@@ -177,7 +177,7 @@ export default function StaffProfileScreen({
     loadStaffProfileData(false);
   }, []);
 
-  const initials = (authUser?.fullName?.trim() || 'NV')
+  const initials = (authUser?.fullName?.trim() || 'CB')
     .split(/\s+/)
     .map((w: string) => w[0])
     .slice(-2)
@@ -195,7 +195,7 @@ export default function StaffProfileScreen({
   const stats = [
     { value: String(totalTickets), label: 'Hồ sơ tiếp nhận', filterKey: 'all' as const },
     { value: String(processingCount), label: 'Đang xử lý', filterKey: 'processing' as const },
-    { value: String(doneCount), label: 'Đã hoàn thành', filterKey: 'done' as const },
+    { value: String(doneCount), label: 'Hoàn thành', filterKey: 'done' as const },
   ];
 
   function startEdit() {
@@ -214,7 +214,7 @@ export default function StaffProfileScreen({
 
     const trimmedFullName = editFullName.trim();
     if (!trimmedFullName || trimmedFullName.length < 2) {
-      Alert.alert('Thiếu thông tin', 'Vui lòng nhập họ và tên nhân viên hợp lệ (tối thiểu 2 ký tự).');
+      Alert.alert('Thiếu thông tin', 'Vui lòng nhập họ và tên hợp lệ (tối thiểu 2 ký tự).');
       return;
     }
     if (!editProvince.trim()) {
@@ -271,7 +271,7 @@ export default function StaffProfileScreen({
       const msg =
         err instanceof ApiError
           ? err.message
-          : err?.message || 'Không thể cập nhật thông tin nhân viên vào hệ thống. Vui lòng thử lại.';
+          : err?.message || 'Không thể cập nhật thông tin hồ sơ cá nhân vào hệ thống. Vui lòng thử lại.';
       Alert.alert('Cập nhật thất bại', msg);
     } finally {
       setSaving(false);
@@ -305,10 +305,10 @@ export default function StaffProfileScreen({
             <View style={styles.heroInfo}>
               <View style={styles.roleBadge}>
                 <Ionicons name="shield-checkmark" size={11} color="#ea580c" />
-                <Text style={styles.roleBadgeText}>ĐỘI NGŨ KỸ THUẬT ĐÔ THỊ</Text>
+                <Text style={styles.roleBadgeText}>CÁN BỘ KỸ THUẬT</Text>
               </View>
               <Text style={styles.userName} numberOfLines={1}>
-                {authUser?.fullName ?? 'Đội ngũ Kỹ thuật Đô thị'}
+                {authUser?.fullName ?? 'Cán bộ kỹ thuật'}
               </Text>
               <Text style={styles.userPhone}>{authUser?.email || authUser?.phone || '—'}</Text>
             </View>
@@ -334,7 +334,7 @@ export default function StaffProfileScreen({
           {/* Account Info Section */}
           <View style={styles.sectionCard}>
             <View style={styles.cardHeader}>
-              <Text style={styles.cardHeaderTitle}>THÔNG TIN NHÂN VIÊN</Text>
+              <Text style={styles.cardHeaderTitle}>HỒ SƠ CÁ NHÂN</Text>
               {!editMode ? (
                 <TouchableOpacity onPress={startEdit} style={styles.editBtn}>
                   <Feather name="edit-2" size={12} color="#ea580c" />
@@ -372,7 +372,7 @@ export default function StaffProfileScreen({
 
             <View style={styles.infoList}>
               <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Họ tên</Text>
+                <Text style={styles.infoLabel}>Họ và tên</Text>
                 {editMode ? (
                   <TextInput
                     style={styles.infoInput}
@@ -387,7 +387,7 @@ export default function StaffProfileScreen({
               <View style={styles.infoRow}>
                 <Text style={styles.infoLabel}>Vai trò</Text>
                 <Text style={[styles.infoValue, { color: '#ea580c' }]}>
-                  Đội ngũ Kỹ thuật Đô thị
+                  Cán bộ kỹ thuật
                 </Text>
               </View>
 
@@ -406,9 +406,9 @@ export default function StaffProfileScreen({
                 )}
               </View>
 
-              {/* SĐT (Có thể sửa) */}
+              {/* Số điện thoại (Có thể sửa) */}
               <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>SĐT</Text>
+                <Text style={styles.infoLabel}>Số điện thoại</Text>
                 {editMode ? (
                   <TextInput
                     style={styles.infoInput}
@@ -424,7 +424,7 @@ export default function StaffProfileScreen({
 
               {/* Tỉnh / Thành phố */}
               <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Tỉnh/TP</Text>
+                <Text style={styles.infoLabel}>Tỉnh / Thành phố</Text>
                 {editMode ? (
                   <TouchableOpacity
                     activeOpacity={0.75}
@@ -453,7 +453,7 @@ export default function StaffProfileScreen({
 
               {/* Phường / Xã */}
               <View style={styles.infoRow}>
-                <Text style={styles.infoLabel}>Phường/Xã</Text>
+                <Text style={styles.infoLabel}>Phường / Xã</Text>
                 {editMode ? (
                   <TouchableOpacity
                     activeOpacity={0.75}
@@ -519,9 +519,9 @@ export default function StaffProfileScreen({
       {/* Staff Bottom Navigation */}
       <View style={styles.bottomTabBar}>
         {[
-          { id: 'home', label: 'Trang chủ', icon: 'home-outline' },
+          { id: 'home', label: 'Tổng quan', icon: 'home-outline' },
           { id: 'my-reports', label: 'Hồ sơ tiếp nhận', icon: 'briefcase-outline' },
-          { id: 'profile', label: 'Tài khoản', icon: 'person-outline' },
+          { id: 'profile', label: 'Hồ sơ cá nhân', icon: 'person-outline' },
         ].map((tab) => {
           const active = tab.id === 'profile';
           return (
@@ -1007,7 +1007,7 @@ const styles = StyleSheet.create({
   infoLabel: {
     fontSize: 12,
     color: '#64748b',
-    width: 80,
+    width: 108,
   },
   infoValue: {
     fontSize: 13,

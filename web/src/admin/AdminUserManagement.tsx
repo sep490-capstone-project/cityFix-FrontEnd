@@ -42,15 +42,15 @@ const ROLE_MAP: Record<string, { label: string; cls: string }> = {
     cls: 'text-slate-700 bg-slate-100 border-slate-200',
   },
   RESIDENT: {
-    label: 'Cư dân',
+    label: 'Người dân',
     cls: 'text-gray-600 bg-gray-50 border-gray-200',
   },
   CITIZEN: {
-    label: 'Cư dân',
+    label: 'Người dân',
     cls: 'text-gray-600 bg-gray-50 border-gray-200',
   },
   USER: {
-    label: 'Cư dân',
+    label: 'Người dân',
     cls: 'text-gray-600 bg-gray-50 border-gray-200',
   },
 };
@@ -660,9 +660,9 @@ export default function UserManagement() {
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50/80">
                 {[
-                  'Họ tên',
+                  'Họ và tên',
                   'Email',
-                  'SĐT',
+                  'Số điện thoại',
                   'Vai trò',
                   'Cơ quan phụ trách',
                   'Trạng thái',
@@ -874,7 +874,9 @@ export default function UserManagement() {
                       {/* Cơ quan phụ trách */}
                       <div className="flex items-start gap-4 px-5 py-3">
                         <p className="text-[11px] font-bold text-gray-400  w-32 flex-shrink-0 pt-1">
-                          {selDeptList.length > 1 ? `Cơ quan (${selDeptList.length})` : 'Cơ quan'}
+                          {selDeptList.length > 1
+                            ? `Cơ quan phụ trách (${selDeptList.length})`
+                            : 'Cơ quan phụ trách'}
                         </p>
                         <div className="flex-1">
                           {selDeptList.length === 0 ? (
@@ -915,7 +917,7 @@ export default function UserManagement() {
                               selected.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-red-500'
                             }`}
                           />
-                          {selected.status === 'ACTIVE' ? 'Hoạt động' : 'Bị khóa'}
+                          {selected.status === 'ACTIVE' ? 'Đang hoạt động' : 'Bị khóa'}
                         </span>
                       </div>
 
@@ -1108,7 +1110,7 @@ export default function UserManagement() {
                       onChange={(e) => setField('status', e.target.value)}
                       className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs text-gray-900 outline-none focus:border-orange-500 cursor-pointer"
                     >
-                      <option value="ACTIVE">Hoạt động</option>
+                      <option value="ACTIVE">Đang hoạt động</option>
                       <option value="BLOCKED">Bị khóa</option>
                     </select>
                   </div>
@@ -1118,7 +1120,7 @@ export default function UserManagement() {
                       <div className="flex items-center justify-between gap-2 flex-wrap">
                         <div className="flex items-center gap-1.5">
                           <label className="text-[11px] font-bold text-gray-700 ">
-                            Cơ quan quản lý ({form.departmentIds.length} đã chọn)
+                            Cơ quan phụ trách ({form.departmentIds.length} đã chọn)
                           </label>
                         </div>
                         <div className="flex items-center gap-2">
@@ -1197,7 +1199,7 @@ export default function UserManagement() {
                   ) : (
                     <div className="space-y-1.5 col-span-2">
                       <label className="text-[11px] font-bold text-gray-500 ">
-                        Cơ quan / Phòng ban
+                        Cơ quan phụ trách
                       </label>
                       <select
                         value={form.departmentId}

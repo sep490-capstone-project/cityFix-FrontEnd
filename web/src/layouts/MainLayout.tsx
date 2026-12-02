@@ -12,7 +12,7 @@ export default function MainLayout({ children }: MainLayoutProps) {
       </header>
       <main style={{ flex: 1, padding: '2rem' }}>{children}</main>
       <footer style={{ textAlign: 'center', padding: '1rem', borderTop: '1px solid #eee', color: '#666' }}>
-        &copy; {new Date().getFullYear()} CityFix · Hệ thống Phản ánh & Tiếp nhận Xử lý Sự cố Đô thị. All rights reserved.
+        &copy; {new Date().getFullYear()} CityFix · Hệ thống Phản ánh & Tiếp nhận Xử lý Sự cố Đô thị.
       </footer>
     </div>
   );

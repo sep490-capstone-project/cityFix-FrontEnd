@@ -525,7 +525,7 @@ export default function AdminSteps() {
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-orange-500 animate-pulse" />
                 <h3 className={SECTION_TITLE}>
-                  Sơ đồ tiến trình quy trình xử lý
+                  Sơ đồ quy trình xử lý
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-100/70 text-orange-700 border border-orange-200">
                   {pipelineSubCategoryName}

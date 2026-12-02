@@ -907,7 +907,7 @@ export default function AdminAnalytics() {
           <div className="space-y-1.5 text-xs">
             <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
               <span className="flex items-center gap-2 text-slate-600">
-                <span className="w-2.5 h-2.5 rounded-full bg-orange-600" /> Đã giải quyết
+                <span className="w-2.5 h-2.5 rounded-full bg-orange-600" /> Đã hoàn tất
               </span>
               <span className="font-mono-cf font-bold text-slate-900">
                 {summary.done.toLocaleString('vi-VN')} ({summary.rate}%)
@@ -923,7 +923,7 @@ export default function AdminAnalytics() {
             </div>
             <div className="flex items-center justify-between py-1.5 border-b border-slate-100">
               <span className="flex items-center gap-2 text-slate-600">
-                <span className="w-2.5 h-2.5 rounded-full bg-slate-300" /> Chờ điều phối
+                <span className="w-2.5 h-2.5 rounded-full bg-slate-300" /> Chờ duyệt
               </span>
               <span className="font-mono-cf font-bold text-slate-900">
                 {summary.pending.toLocaleString('vi-VN')} ({summary.pendingPct}%)
@@ -931,7 +931,7 @@ export default function AdminAnalytics() {
             </div>
             <div className="flex items-center justify-between py-1.5">
               <span className="flex items-center gap-2 text-slate-600">
-                <span className="w-2.5 h-2.5 rounded-full bg-slate-200 border border-slate-300" /> Từ chối / đã hủy
+                <span className="w-2.5 h-2.5 rounded-full bg-slate-200 border border-slate-300" /> Từ chối / Đã hủy
               </span>
               <span className="font-mono-cf font-bold text-slate-900">
                 {summary.rejected.toLocaleString('vi-VN')} ({summary.rejectedPct}%)

@@ -64,7 +64,7 @@ export default class ErrorBoundary extends Component<Props, State> {
                 onClick={this.handleReset}
                 className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition-all shadow-md cursor-pointer"
               >
-                Xóa cache & Đăng nhập lại
+                Xóa bộ nhớ tạm & Đăng nhập lại
               </button>
             </div>
           </div>

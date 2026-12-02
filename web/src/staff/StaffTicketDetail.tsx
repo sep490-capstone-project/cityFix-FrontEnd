@@ -392,7 +392,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
   // API 5: Upload bằng chứng xử lý
   async function handleEvidenceSubmit() {
     if (evidenceFiles.length === 0) {
-      setFeedback({ type: 'error', message: 'Vui lòng chọn ít nhất 1 file hình ảnh hoặc video minh chứng.' });
+      setFeedback({ type: 'error', message: 'Vui lòng chọn ít nhất 1 tệp hình ảnh hoặc video minh chứng.' });
       return;
     }
     setSubmitting(true);
@@ -404,7 +404,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
     if (!targetStepId) {
       setFeedback({
         type: 'error',
-        message: 'Hồ sơ chưa có bước quy trình (stepId) để đính kèm bằng chứng. Vui lòng kiểm tra lại danh sách bước.',
+        message: 'Hồ sơ chưa có bước xử lý để đính kèm minh chứng. Vui lòng kiểm tra lại danh sách bước.',
       });
       return;
     }
@@ -509,7 +509,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
             onClick={() => openEvidenceModal()}
             className="h-9 px-3.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
           >
-            <CameraIcon className="w-3.5 h-3.5 text-white" /> Gửi bằng chứng
+            <CameraIcon className="w-3.5 h-3.5 text-white" /> Gửi minh chứng
           </button>
 
           <button
@@ -841,7 +841,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                 title="Tải ảnh/video kết quả xử lý cho riêng bước này"
                               >
                                 <CameraIcon className="w-3.5 h-3.5 text-white" />
-                                <span>Tải bằng chứng</span>
+                                <span>Tải minh chứng</span>
                               </button>
 
                               {/* Báo cáo / Yêu cầu riêng cho bước */}
@@ -849,10 +849,10 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                 type="button"
                                 onClick={() => openRequestModal(stepInstanceId, `Yêu cầu hỗ trợ bước: ${getStepTitle(st, i)}`)}
                                 className="px-2.5 py-1.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700 font-bold text-[11px] transition-all shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
-                                title="Gửi yêu cầu hoặc báo cáo vấn đề của bước này lên Quản lý điều phối"
+                                title="Gửi yêu cầu hoặc báo vướng mắc của bước này lên Quản lý điều phối"
                               >
                                 <MessageSquareIcon className="w-3.5 h-3.5 text-orange-600" />
-                                <span>Báo cáo bước</span>
+                                <span>Báo vướng mắc</span>
                               </button>
                             </>
                           )}
@@ -893,12 +893,12 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
             )}
           </div>
 
-          {/* 2. TỔNG HỢP TOÀN BỘ BẰNG CHỨNG HIỆN TRƯỜNG */}
+          {/* 2. TỔNG HỢP TOÀN BỘ MINH CHỨNG HIỆN TRƯỜNG */}
           <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4 shadow-xs">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
               <div>
                 <h3 className={SECTION_TITLE}>
-                  Kho bằng chứng & hình ảnh tổng hợp ({evidencesList.length})
+                  Kho minh chứng & hình ảnh tổng hợp ({evidencesList.length})
                 </h3>
                 <p className="text-[12px] text-slate-500 mt-0.5">
                   Toàn bộ hình ảnh, video nghiệm thu đã tải lên của hồ sơ
@@ -910,7 +910,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                   onClick={() => openEvidenceModal()}
                   className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-[11px] transition-all shadow-xs cursor-pointer active:scale-95"
                 >
-                  + Tải thêm bằng chứng
+                  + Tải thêm minh chứng
                 </button>
               )}
             </div>
@@ -919,7 +919,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               <div className="p-8 text-center border border-dashed border-gray-200 rounded-2xl bg-gray-50/50 space-y-2">
                 <p className="text-[13px] font-bold text-gray-500">Chưa có minh chứng xử lý nào được tải lên</p>
                 <p className="text-[11px] text-gray-400">
-                  Tải bằng chứng tại từng bước ở trên hoặc nhấn "Tải thêm bằng chứng" để nộp kết quả nghiệm thu
+                  Tải minh chứng tại từng bước ở trên hoặc nhấn "Tải thêm minh chứng" để nộp kết quả nghiệm thu
                 </p>
               </div>
             ) : (
@@ -933,7 +933,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                     <div className="aspect-video relative overflow-hidden bg-gray-200">
                       <img
                         src={ev.imageUrl}
-                        alt="Bằng chứng"
+                        alt="Minh chứng xử lý"
                         className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                       />
                       <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-bold">
@@ -942,7 +942,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                     </div>
                     <div className="p-2 space-y-0.5">
                       <p className="text-[11px] text-gray-800 font-semibold line-clamp-2">
-                        {ev.resolutionNote || 'Bằng chứng xử lý'}
+                        {ev.resolutionNote || 'Minh chứng xử lý'}
                       </p>
                       <div className="flex items-center justify-between text-[10px] text-gray-400 font-mono-cf pt-1">
                         <span>{ev.staffName || 'Cán bộ kỹ thuật'}</span>
@@ -988,9 +988,9 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               <div className="flex flex-wrap gap-1.5">
                 {[
                   {
-                    label: 'Chuyển giao phòng ban',
-                    title: 'Đề xuất chuyển giao hồ sơ sang phòng ban khác',
-                    content: 'Kính gửi Quản lý điều phối: Hồ sơ này không thuộc chuyên môn xử lý của phòng ban hiện tại. Đề xuất xem xét chuyển giao sang phòng ban phụ trách phù hợp.',
+                    label: 'Chuyển giao cơ quan phụ trách',
+                    title: 'Đề xuất chuyển giao hồ sơ sang cơ quan phụ trách khác',
+                    content: 'Kính gửi Quản lý điều phối: Hồ sơ này không thuộc chuyên môn xử lý của cơ quan hiện tại. Đề xuất xem xét chuyển giao sang cơ quan phụ trách phù hợp.',
                   },
                   {
                     label: 'Đề xuất từ chối hồ sơ',
@@ -998,9 +998,9 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                     content: 'Kính gửi Quản lý điều phối: Qua khảo sát thực tế, sự cố không tồn tại hoặc phản ánh không đúng sự thật. Đề xuất Quản lý điều phối xem xét từ chối hồ sơ.',
                   },
                   {
-                    label: 'Đề xuất gia hạn deadline',
-                    title: 'Đề xuất gia hạn thời gian xử lý sự cố',
-                    content: 'Kính gửi Quản lý điều phối: Do điều kiện khách quan (thời tiết / vật tư chưa về kịp), bước xử lý cần thêm thời gian để hoàn thành đúng tiêu chuẩn. Đề xuất gia hạn deadline.',
+                    label: 'Đề xuất gia hạn thời hạn xử lý',
+                    title: 'Đề xuất gia hạn thời hạn xử lý sự cố',
+                    content: 'Kính gửi Quản lý điều phối: Do điều kiện khách quan (thời tiết / vật tư chưa về kịp), bước xử lý cần thêm thời gian để hoàn thành đúng tiêu chuẩn. Đề xuất gia hạn thời hạn xử lý.',
                   },
                   {
                     label: 'Xin hỗ trợ nhân lực/vật tư',
@@ -1183,15 +1183,15 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-gray-200 max-w-lg w-full p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="text-base font-bold text-gray-900 flex items-center gap-1.5"><CameraIcon className="w-4 h-4 text-gray-700" /> Tải lên bằng chứng xử lý</h3>
+              <h3 className="text-base font-bold text-gray-900 flex items-center gap-1.5"><CameraIcon className="w-4 h-4 text-gray-700" /> Tải lên minh chứng xử lý</h3>
               <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-gray-700 cursor-pointer">✕</button>
             </div>
 
-            {/* Chọn bước nếu vé có nhiều bước */}
+            {/* Chọn bước nếu hồ sơ có nhiều bước */}
             {ticket.steps && ticket.steps.length > 0 ? (
               <div>
                 <label className="text-[11px] font-bold text-gray-500 block mb-1.5">
-                  Bước quy trình xử lý minh chứng:
+                  Bước xử lý áp dụng:
                 </label>
                 <select
                   value={selectedStepId}
@@ -1209,7 +1209,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl text-[12px] text-amber-800 flex items-start gap-2">
                 <AlertTriangleIcon className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
                 <div>
-                  <p className="font-bold">Hồ sơ chưa có bước quy trình (step)</p>
+                  <p className="font-bold">Hồ sơ chưa có bước xử lý</p>
                   <p className="text-[11px] text-amber-700 mt-0.5">
                     Hệ thống yêu cầu gắn minh chứng với một bước xử lý cụ thể. Vui lòng kiểm tra lại quy trình xử lý.
                   </p>
@@ -1217,10 +1217,10 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               </div>
             )}
 
-            {/* Chọn file */}
+            {/* Chọn tệp */}
             <div>
               <label className="text-[11px] font-bold text-gray-500 block mb-1.5">
-                Chọn file minh chứng (ảnh/video, tối đa 7 files):
+                Chọn tệp minh chứng (ảnh/video, tối đa 7 tệp):
               </label>
               <input
                 type="file"
@@ -1286,7 +1286,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                 disabled={submitting || evidenceFiles.length === 0}
                 className="flex-1 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs cursor-pointer disabled:opacity-50"
               >
-                {submitting ? 'Đang tải lên...' : `Tải lên (${evidenceFiles.length} file)`}
+                {submitting ? 'Đang tải lên...' : `Tải lên (${evidenceFiles.length} tệp)`}
               </button>
             </div>
           </div>

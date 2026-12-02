@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ConfigProvider, App as AntdApp, message } from 'antd';
 import { cityFixTheme } from './theme/antdTheme';
 import Login from './pages/Login';
@@ -67,6 +67,12 @@ function MainApp() {
   const [previousAdminPage, setPreviousAdminPage] = useState<Page>('dashboard');
   const [selectedTicketObj, setSelectedTicketObj] = useState<Ticket | null>(null);
   const { message: messageApi, modal } = AntdApp.useApp();
+  const authPageRef = useRef<AuthPage>(authPage);
+  const isManualLogoutRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    authPageRef.current = authPage;
+  }, [authPage]);
 
   const userEmail = reduxState.userEmail;
   const userRole = reduxState.userRole;
@@ -181,6 +187,9 @@ function MainApp() {
   // Lắng nghe sự kiện phiên đăng nhập của tab hiện tại hết hạn (refresh token không còn hợp lệ)
   useEffect(() => {
     function handleSessionExpired() {
+      if (isManualLogoutRef.current || authPageRef.current !== 'app') {
+        return;
+      }
       dispatch(resetUser());
       setAuthPage('login');
       messageApi.warning('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
@@ -201,6 +210,7 @@ function MainApp() {
   }
 
   function handleLogin(email: string, role: 'STAFF' | 'MANAGER' | 'ADMIN', uid: string) {
+    isManualLogoutRef.current = false;
     dispatch(setUserInfo({ email, role, userId: uid }));
     setAuthPage('app');
     messageApi.success('Đăng nhập thành công');
@@ -214,6 +224,7 @@ function MainApp() {
       cancelText: 'Hủy',
       okButtonProps: { danger: true },
       onOk: async () => {
+        isManualLogoutRef.current = true;
         try {
           await logout();
         } catch (e) {
@@ -222,6 +233,9 @@ function MainApp() {
         dispatch(resetUser());
         setAuthPage('login');
         messageApi.info('Đã đăng xuất');
+        window.setTimeout(() => {
+          isManualLogoutRef.current = false;
+        }, 3000);
       }
     });
   }

@@ -29,6 +29,7 @@ import {
   checkStepReadiness,
   getMediaThumbnailUrl,
   formatVietnamDateTime,
+  formatShortTicketCode,
 } from '../../api';
 import { AuthUser } from '../LoginScreen';
 import EvidenceStampModal from './EvidenceStampModal';
@@ -154,7 +155,7 @@ function getTimeline(statusKey: string) {
     {
       key: 'processing',
       label: 'Đang xử lý hiện trường',
-      desc: 'Nhân viên đang thực hiện các bước giải quyết & nộp bằng chứng',
+      desc: 'Cán bộ kỹ thuật đang thực hiện các bước xử lý & nộp minh chứng',
     },
     {
       key: 'done',
@@ -294,7 +295,7 @@ export default function StaffTicketDetailScreen({
       : 'Vừa xong',
     locationMethod:
       ticketData?.locationMethod === 'MANUAL_ENTRY' ? 'MANUAL_PIN' : 'AUTO_GPS',
-    agency: ticketData?.departmentName || 'Đơn vị xử lý kỹ thuật',
+    agency: ticketData?.departmentName || 'Cơ quan phụ trách kỹ thuật',
     deadline: ticketData?.deadline
       ? formatVietnamDateTime(ticketData.deadline)
       : 'Theo quy trình SLA',
@@ -367,7 +368,9 @@ export default function StaffTicketDetailScreen({
             ? 'Đang xử lý'
             : targetStatus === 'RESOLVED'
             ? 'Đã giải quyết'
-            : targetStatus
+            : targetStatus === 'COMPLETED'
+            ? 'Hoàn thành'
+            : 'Đã cập nhật'
         }".`
       );
     } catch (err: any) {
@@ -508,7 +511,7 @@ export default function StaffTicketDetailScreen({
           <Ionicons name="arrow-back" size={20} color="#ea580c" />
         </TouchableOpacity>
         <View style={styles.headerTitleCol}>
-          <Text style={styles.headerTitleText}>Chi tiết hồ sơ tiếp nhận</Text>
+          <Text style={styles.headerTitleText}>Chi tiết hồ sơ</Text>
           <Text style={styles.headerSub} numberOfLines={1}>
             {ticket.category || 'Thông tin hồ sơ'}
           </Text>
@@ -641,21 +644,22 @@ export default function StaffTicketDetailScreen({
             </View>
             <View style={styles.infoList}>
               {[
-                { label: 'Loại sự cố', value: ticket.category },
-                { label: 'Địa điểm', value: ticket.address },
+                { label: 'Mã hồ sơ', value: formatShortTicketCode(ticket.id) },
+                { label: 'Danh mục sự cố', value: ticket.category },
+                { label: 'Địa chỉ hiện trường', value: ticket.address },
                 { label: 'Thời gian gửi', value: ticket.submittedAt },
                 {
-                  label: 'Tọa độ',
+                  label: 'Định vị',
                   value:
                     ticketData?.latitude && ticketData?.longitude
                       ? `${Number(ticketData.latitude).toFixed(5)}, ${Number(
                           ticketData.longitude
                         ).toFixed(5)}`
                       : ticket.locationMethod === 'AUTO_GPS'
-                      ? 'GPS Tự động'
+                      ? 'GPS tự động'
                       : 'Ghim thủ công',
                 },
-                { label: 'Đơn vị phụ trách', value: ticket.agency },
+                { label: 'Cơ quan phụ trách', value: ticket.agency },
                 { label: 'Thời hạn xử lý', value: ticket.deadline },
                 ...(!ticketData?.isAnonymous &&
                 (ticketData?.creatorFullName || (ticketData as any)?.reporterName)
@@ -671,7 +675,7 @@ export default function StaffTicketDetailScreen({
                       (ticketData as any)?.reporterPhone
                         ? [
                             {
-                              label: 'SĐT liên hệ',
+                              label: 'Số điện thoại',
                               value:
                                 ticketData?.creatorPhoneNumber ||
                                 (ticketData as any)?.reporterPhone ||
@@ -757,7 +761,7 @@ export default function StaffTicketDetailScreen({
                       >
                         <Ionicons name="camera" size={16} color="#ffffff" />
                         <Text style={styles.staffPrimaryBtnText} numberOfLines={1}>
-                          Chụp & Nộp bằng chứng
+                          Chụp & Nộp minh chứng
                         </Text>
                       </TouchableOpacity>
 
@@ -1122,7 +1126,7 @@ export default function StaffTicketDetailScreen({
                                     color="#ea580c"
                                   />
                                   <Text style={styles.staffStepEvidenceLabel}>
-                                    Bằng chứng đã nộp ({stItem.evidences.length} ảnh)
+                                    Minh chứng đã nộp ({stItem.evidences.length} ảnh)
                                   </Text>
                                 </View>
                                 <ScrollView
@@ -1289,7 +1293,7 @@ export default function StaffTicketDetailScreen({
                       </View>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.requestModalTitle}>
-                          Báo cáo / Yêu cầu Quản lý
+                          Yêu cầu hỗ trợ tới Quản lý
                         </Text>
                         <Text style={styles.requestModalSub}>
                           Gửi thông tin hỗ trợ hoặc vướng mắc hiện trường
@@ -1311,7 +1315,7 @@ export default function StaffTicketDetailScreen({
                         style={[styles.feedbackInput, { minHeight: 46 }]}
                         value={requestTitle}
                         onChangeText={setRequestTitle}
-                        placeholder="Nhập tiêu đề báo cáo..."
+                        placeholder="Nhập tiêu đề yêu cầu..."
                         placeholderTextColor="#94a3b8"
                       />
                     </View>

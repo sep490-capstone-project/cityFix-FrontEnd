@@ -498,11 +498,11 @@ export async function updateStepDeadline(
   altStepId?: string
 ): Promise<TicketStep> {
   if (!stepId || !stepId.trim()) {
-    throw new ApiError('Thiếu mã bước xử lý (stepId).');
+    throw new ApiError('Thiếu mã bước xử lý.');
   }
   let deadlineStr = typeof deadline === 'string' ? deadline : deadline.deadline;
   if (!deadlineStr || !deadlineStr.trim()) {
-    throw new ApiError('Vui lòng chọn thời hạn hoàn thành (deadline).');
+    throw new ApiError('Vui lòng chọn thời hạn xử lý.');
   }
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(deadlineStr.trim())) {
     deadlineStr = `${deadlineStr.trim()}:00`;
@@ -539,7 +539,7 @@ export async function updateStepDependencies(
   payload: UpdateStepDependenciesPayload
 ): Promise<TicketStep> {
   if (!stepId || !stepId.trim()) {
-    throw new ApiError('Thiếu mã bước xử lý (stepId).');
+    throw new ApiError('Thiếu mã bước xử lý.');
   }
   const cleanDeps = Array.isArray(payload?.dependsOnStepIds)
     ? payload.dependsOnStepIds.filter((id) => id && id.trim() && id.trim() !== stepId.trim())
@@ -562,7 +562,7 @@ export async function rejectManagerTicket(
   payload: RejectTicketPayload
 ): Promise<ManagerTicketItem> {
   if (!ticketId || !ticketId.trim()) {
-    throw new ApiError('Thiếu mã hồ sơ (ticketId).');
+    throw new ApiError('Thiếu mã hồ sơ.');
   }
   if (!payload?.reason || !payload.reason.trim()) {
     throw new ApiError('Vui lòng nhập lý do từ chối tiếp nhận hồ sơ.');
@@ -646,7 +646,7 @@ export async function updateTicketStepDeadlines(
   payload: UpdateStepDeadlinesPayload
 ): Promise<TicketStep[]> {
   if (!ticketId || !ticketId.trim()) {
-    throw new ApiError('Thiếu mã hồ sơ (ticketId).');
+    throw new ApiError('Thiếu mã hồ sơ.');
   }
   if (!payload?.stepDeadlines || !Array.isArray(payload.stepDeadlines) || payload.stepDeadlines.length === 0) {
     throw new ApiError('Danh sách thời hạn các bước không được để trống.');
@@ -806,11 +806,11 @@ export async function addDepartmentUsers(
   userIds: string[]
 ): Promise<any> {
   if (!departmentId || !departmentId.trim()) {
-    throw new ApiError('Thiếu mã phòng ban (departmentId).');
+    throw new ApiError('Thiếu mã cơ quan phụ trách.');
   }
   const cleanUserIds = Array.isArray(userIds) ? userIds.map((u) => (u || '').trim()).filter(Boolean) : [];
   if (cleanUserIds.length === 0) {
-    throw new ApiError('Vui lòng chọn ít nhất 1 nhân sự để gán vào phòng ban.');
+    throw new ApiError('Vui lòng chọn ít nhất 1 cán bộ để gán vào cơ quan phụ trách.');
   }
   return managerRequest<any>(
     `/api/v1/departments/${encodeURIComponent(departmentId)}/users`,

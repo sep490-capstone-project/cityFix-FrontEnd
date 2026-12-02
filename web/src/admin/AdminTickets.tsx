@@ -358,16 +358,16 @@ export default function AdminTickets({ onOpenTicket }: Props) {
         'CityFix_Tra_Cuu_Ho_So',
         [
           'Mã hồ sơ',
-          'Danh mục',
+          'Danh mục sự cố',
           'Nội dung sự cố',
           'Cơ quan phụ trách',
-          'Địa chỉ',
-          'Phường/Xã',
-          'Tỉnh/Thành phố',
+          'Địa chỉ hiện trường',
+          'Phường / Xã',
+          'Tỉnh / Thành phố',
           'Độ ưu tiên',
-          'Khẩn cấp SOS',
+          'Khẩn cấp · SOS',
           'Trạng thái',
-          'Người gửi',
+          'Người phản ánh',
           'Số điện thoại',
           'Thời gian tạo',
         ],
@@ -380,14 +380,14 @@ export default function AdminTickets({ onOpenTicket }: Props) {
           t.ward,
           t.province,
           priorityInfo(t.severity).label,
-          t.isLifeThreatening ? 'SOS Khẩn cấp' : 'Bình thường',
+          t.isLifeThreatening ? 'Khẩn cấp · SOS' : 'Bình thường',
           statusInfo(t.status).label,
           t.reporterName || 'Người dân',
           t.reporterPhone || '—',
           t.createdAt,
         ]),
       );
-      message.success(`Đã xuất ${rowsToExport.length} hồ sơ ra file CSV!`);
+      message.success(`Đã xuất ${rowsToExport.length} hồ sơ ra tệp CSV!`);
     } finally {
       setExporting(false);
     }
@@ -763,7 +763,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
               <option value="ALL">Mọi độ ưu tiên</option>
               {Object.entries(SEVERITY_META).map(([k, v]) => (
                 <option key={k} value={k}>
-                  Mức độ: {v.label}
+                  Độ ưu tiên: {v.label}
                 </option>
               ))}
             </select>

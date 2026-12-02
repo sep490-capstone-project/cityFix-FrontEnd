@@ -37,7 +37,7 @@ type FilterKey = 'all' | 'processing' | 'received' | 'done' | 'cancelled';
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'Tất cả' },
-  { key: 'received', label: 'Đã tiếp nhận' },
+  { key: 'received', label: 'Đã phân công' },
   { key: 'processing', label: 'Đang xử lý' },
   { key: 'done', label: 'Hoàn thành' },
   { key: 'cancelled', label: 'Đã hủy' },
@@ -100,6 +100,24 @@ function getCategoryIcon(catName?: string): any {
   if (lower.includes('vỉa hè') || lower.includes('lối đi')) return 'walk';
   if (lower.includes('rác') || lower.includes('vệ sinh')) return 'trash-can-outline';
   return 'alert-circle-outline';
+}
+
+function matchesStaffFilter(status: string | undefined, key: FilterKey): boolean {
+  if (key === 'all') return true;
+  const upper = (status || '').trim().toUpperCase();
+  if (key === 'received') {
+    return upper === 'INITIATED' || upper === 'OPEN' || upper === 'ASSIGNED';
+  }
+  if (key === 'processing') {
+    return upper === 'IN_PROGRESS' || upper === 'RESOLVED';
+  }
+  if (key === 'done') {
+    return upper === 'COMPLETED';
+  }
+  if (key === 'cancelled') {
+    return upper === 'CANCELLED' || upper === 'REJECTED';
+  }
+  return mapBackendStatus(status).statusKey === key;
 }
 
 export default function StaffTicketsScreen({ navigate, authUser, openTicket, filterRequest }: Props) {
@@ -174,7 +192,7 @@ export default function StaffTicketsScreen({ navigate, authUser, openTicket, fil
   const filtered = useMemo(() => {
     let list = tickets;
     if (filter !== 'all') {
-      list = list.filter((t) => mapBackendStatus(t.status).statusKey === filter);
+      list = list.filter((t) => matchesStaffFilter(t.status, filter));
     }
     const q = searchQuery.trim().toLowerCase();
     if (q) {
@@ -195,7 +213,7 @@ export default function StaffTicketsScreen({ navigate, authUser, openTicket, fil
 
   function countFor(key: FilterKey) {
     if (key === 'all') return tickets.length;
-    return tickets.filter((t) => mapBackendStatus(t.status).statusKey === key).length;
+    return tickets.filter((t) => matchesStaffFilter(t.status, key)).length;
   }
 
   return (
@@ -210,7 +228,7 @@ export default function StaffTicketsScreen({ navigate, authUser, openTicket, fil
           <Text style={styles.headerTitle}>HỒ SƠ TIẾP NHẬN</Text>
         </View>
         <Text style={styles.headerSub}>
-          {authUser?.fullName ?? 'Nhân viên xử lý'} · {tickets.length} hồ sơ được phân công
+          {authUser?.fullName ?? 'Cán bộ kỹ thuật'} · {tickets.length} hồ sơ được phân công
         </Text>
 
         {/* Search Input */}
@@ -218,7 +236,7 @@ export default function StaffTicketsScreen({ navigate, authUser, openTicket, fil
           <Ionicons name="search-outline" size={16} color="#94a3b8" />
           <TextInput
             style={styles.searchInput}
-            placeholder="Tìm theo loại sự cố, địa chỉ, mã hồ sơ..."
+            placeholder="Tìm theo danh mục sự cố, địa chỉ, mã hồ sơ..."
             placeholderTextColor="#94a3b8"
             value={searchQuery}
             onChangeText={setSearchQuery}
@@ -302,7 +320,7 @@ export default function StaffTicketsScreen({ navigate, authUser, openTicket, fil
                   activeOpacity={0.8}
                 >
                   <Ionicons name="home-outline" size={16} color="#475569" />
-                  <Text style={styles.serverErrorHomeText}>Về trang chủ</Text>
+                  <Text style={styles.serverErrorHomeText}>Về tổng quan</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -462,9 +480,9 @@ export default function StaffTicketsScreen({ navigate, authUser, openTicket, fil
       <View style={styles.footerContainer}>
         <View style={styles.bottomTabBar}>
           {[
-            { id: 'home', label: 'Trang chủ', icon: 'home-outline' },
+            { id: 'home', label: 'Tổng quan', icon: 'home-outline' },
             { id: 'my-reports', label: 'Hồ sơ tiếp nhận', icon: 'briefcase-outline' },
-            { id: 'profile', label: 'Tài khoản', icon: 'person-outline' },
+            { id: 'profile', label: 'Hồ sơ cá nhân', icon: 'person-outline' },
           ].map((tab) => {
             const active = tab.id === 'my-reports';
             return (

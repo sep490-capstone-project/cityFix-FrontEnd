@@ -98,21 +98,36 @@ export function isTokenExpired(token?: string | null): boolean {
 
 let onUnauthorizedCallback: (() => void) | null = null;
 let lastUnauthorizedTriggerTs = 0;
+let suppressUnauthorizedUntil = 0;
 let activeMobileRefreshPromise: Promise<LoginResult | null> | null = null;
 
 export function setOnUnauthorizedHandler(handler: (() => void) | null) {
   onUnauthorizedCallback = handler;
 }
 
+export function setSuppressUnauthorized(durationMs: number = 4000) {
+  suppressUnauthorizedUntil = durationMs > 0 ? Date.now() + durationMs : 0;
+}
+
 export function notifyUnauthorized() {
+  if (Date.now() < suppressUnauthorizedUntil || !onUnauthorizedCallback) {
+    return;
+  }
+
   // Nếu vẫn còn refreshToken trong AsyncStorage, thử làm mới token ngầm trước khi buộc đăng xuất
   AsyncStorage.getItem('refreshToken')
     .then(async (refreshTok) => {
+      if (Date.now() < suppressUnauthorizedUntil || !onUnauthorizedCallback) {
+        return;
+      }
       if (refreshTok) {
         const refreshed = await refreshAccessToken(refreshTok);
         if (refreshed?.accessToken) {
           return;
         }
+      }
+      if (Date.now() < suppressUnauthorizedUntil || !onUnauthorizedCallback) {
+        return;
       }
       const now = Date.now();
       if (now - lastUnauthorizedTriggerTs < 2000) return;
@@ -122,6 +137,9 @@ export function notifyUnauthorized() {
       }
     })
     .catch(() => {
+      if (Date.now() < suppressUnauthorizedUntil || !onUnauthorizedCallback) {
+        return;
+      }
       const now = Date.now();
       if (now - lastUnauthorizedTriggerTs < 2000) return;
       lastUnauthorizedTriggerTs = now;
@@ -224,13 +242,19 @@ if (!(globalThis as any).__cityfixMobileFetchWrapped) {
 
     const isAuthEndpoint =
       urlStr.includes('/api/v1/auth/login') ||
+      urlStr.includes('/api/v1/auth/logout') ||
       urlStr.includes('/api/v1/auth/register') ||
       urlStr.includes('/api/v1/auth/refresh') ||
       urlStr.includes('/api/v1/auth/verify-phone-firebase') ||
       urlStr.includes('/api/v1/auth/reset-password');
 
     // 1. Nếu token hiện tại đã hết hạn, tự động refresh trước khi gửi request
-    if (API_BASE_URL && urlStr.startsWith(API_BASE_URL) && !isAuthEndpoint) {
+    if (
+      API_BASE_URL &&
+      urlStr.startsWith(API_BASE_URL) &&
+      !isAuthEndpoint &&
+      Date.now() >= suppressUnauthorizedUntil
+    ) {
       const currentToken = await AsyncStorage.getItem('accessToken');
       if (currentToken && isTokenExpired(currentToken)) {
         const refreshed = await refreshAccessToken();
@@ -257,7 +281,8 @@ if (!(globalThis as any).__cityfixMobileFetchWrapped) {
       response.status === 401 &&
       API_BASE_URL &&
       urlStr.startsWith(API_BASE_URL) &&
-      !isAuthEndpoint
+      !isAuthEndpoint &&
+      Date.now() >= suppressUnauthorizedUntil
     ) {
       const refreshed = await refreshAccessToken();
       if (refreshed?.accessToken) {
@@ -945,7 +970,8 @@ export async function uploadReportImage(
 
     if (!response.ok) {
       throw new ApiError(
-        `Upload failed: ${response.status} - ${text}`
+        'Tải ảnh lên thất bại. Vui lòng thử lại.',
+        response.status
       );
     }
 
@@ -957,7 +983,7 @@ export async function uploadReportImage(
 
     if (!secureUrl) {
       throw new ApiError(
-        'Server không trả về secureUrl.'
+        'Hệ thống không trả về đường dẫn ảnh. Vui lòng thử lại.'
       );
     }
 
@@ -983,7 +1009,7 @@ export async function uploadReportImage(
     throw new ApiError(
       error instanceof Error
         ? error.message
-        : 'Không thể upload ảnh.'
+        : 'Không thể tải ảnh lên. Vui lòng thử lại.'
     );
   }
 }
@@ -1082,7 +1108,7 @@ export async function analyzeReportImage(
   if (!response.ok) {
     throw new ApiError(
       payload?.message ||
-      `AI Analyze failed: ${response.status}`,
+      'Không thể phân tích hình ảnh lúc này. Vui lòng thử lại.',
       response.status
     );
   }
@@ -1090,7 +1116,7 @@ export async function analyzeReportImage(
   if (!payload?.success || !payload?.data) {
     throw new ApiError(
       payload?.message ||
-      'Backend không trả về kết quả AI.',
+      'Hệ thống chưa trả về kết quả phân tích. Vui lòng thử lại.',
       response.status
     );
   }
@@ -2764,10 +2790,10 @@ export async function updateStaffTicketStatus(
   accessToken?: string | null
 ): Promise<ReportedTicket> {
   if (!ticketId || !ticketId.trim()) {
-    throw new ApiError('Thiếu mã hồ sơ (ticketId).');
+    throw new ApiError('Thiếu mã hồ sơ.');
   }
   if (!targetStatus || !targetStatus.trim()) {
-    throw new ApiError('Thiếu trạng thái đích cần cập nhật (targetStatus).');
+    throw new ApiError('Thiếu trạng thái cần cập nhật.');
   }
   let token = accessToken;
   if (!token) {
@@ -2859,7 +2885,7 @@ export async function submitStaffEvidence(
 
   if (!response.ok || (payload && payload.success === false)) {
     throw new ApiError(
-      payload?.message || `Tải bằng chứng lên thất bại (${response.status})`,
+      payload?.message || `Tải minh chứng lên thất bại (${response.status})`,
       response.status
     );
   }

@@ -291,7 +291,7 @@ export default function EvidenceStampModal({
     if (!selectedStepId) {
       Alert.alert(
         'Chưa chọn bước xử lý',
-        'Vui lòng chọn bước công việc tương ứng để đính kèm ảnh minh chứng.'
+        'Vui lòng chọn bước xử lý tương ứng để đính kèm ảnh minh chứng.'
       );
       return;
     }
@@ -354,7 +354,7 @@ export default function EvidenceStampModal({
                     <Ionicons name="camera" size={20} color="#f97316" />
                   </View>
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.modalTitle}>Chụp & Nộp Bằng Chứng</Text>
+                    <Text style={styles.modalTitle}>Chụp & Nộp minh chứng</Text>
                     <Text style={styles.modalSub} numberOfLines={1}>
                       Tự động đóng dấu Ngày giờ & Địa chỉ lên ảnh
                     </Text>
@@ -653,7 +653,7 @@ export default function EvidenceStampModal({
                           isSubmitDisabled && styles.submitBtnTextDisabled,
                         ]}
                       >
-                        GỬI BẰNG CHỨNG ({photos.length})
+                        GỬI MINH CHỨNG ({photos.length})
                       </Text>
                     </>
                   )}

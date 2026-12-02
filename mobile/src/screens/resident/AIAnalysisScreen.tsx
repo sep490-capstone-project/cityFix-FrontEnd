@@ -25,8 +25,8 @@ const LOW_CONFIDENCE_THRESHOLD = 70;
 const AI_STEPS = [
   'Tải ảnh lên hệ thống',
   'Tiền xử lý hình ảnh',
-  'Nhận diện đối tượng (AI Model)',
-  'Phân loại loại sự cố',
+  'Nhận diện đối tượng bằng AI',
+  'Phân loại danh mục sự cố',
   'Đánh giá mức độ nghiêm trọng',
   'Hoàn tất — Kết quả sẵn sàng',
 ];

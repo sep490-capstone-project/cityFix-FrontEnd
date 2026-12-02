@@ -1748,23 +1748,23 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                           <div className="bg-orange-50/70 border border-orange-200 rounded-xl p-3 flex items-start gap-2.5 text-slate-800 shadow-2xs">
                             <InfoIcon className="w-4 h-4 text-orange-600 flex-shrink-0 mt-0.5" />
                             <div className="text-[11px] leading-relaxed">
-                              <span className="font-bold text-slate-900">Hồ sơ phản ánh gồm {subs.length} loại sự cố đồng thời:</span>{' '}
+                              <span className="font-bold text-slate-900">Hồ sơ gồm {subs.length} danh mục con đồng thời:</span>{' '}
                               <span className="font-semibold text-orange-700">{subs.map((s) => s.name).join(', ')}</span>.
                               <p className="text-[10px] text-slate-500 mt-0.5">
-                                Tất cả danh mục sự cố của hồ sơ đã được giữ nguyên tại mục Đơn vị chủ trì xử lý bên dưới.
+                                Tất cả danh mục sự cố của hồ sơ đã được giữ nguyên tại mục Cơ quan chủ trì bên dưới.
                               </p>
                             </div>
                           </div>
                         );
                       })()}
 
-                      {/* 1.1. Đơn vị chủ trì xử lý (Danh mục chính) — Hiển thị cố định các danh mục gốc của vé */}
+                      {/* 1.1. Cơ quan chủ trì (Danh mục con gốc của hồ sơ) */}
                       <div className="space-y-2">
                         <div className="flex items-center justify-between mb-1">
                           <label className="text-[10px] font-bold text-slate-500 ">
-                            Đơn vị chủ trì xử lý (Danh mục chính) <span className="text-red-500">*</span>
+                            Cơ quan chủ trì (Danh mục gốc) <span className="text-red-500">*</span>
                           </label>
-                          <span className="text-[10px] text-slate-400">Phòng ban chịu trách nhiệm chính</span>
+                          <span className="text-[10px] text-slate-400">Cơ quan phụ trách chính</span>
                         </div>
 
                         {selectedSubCategoryIds.slice(0, primarySubCategoryCount).map((primaryId, pIdx) => {
@@ -1796,13 +1796,13 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                         })}
                       </div>
 
-                      {/* 1.2. Đơn vị phối hợp hỗ trợ (Danh mục bổ sung do Quản lý chọn thêm) */}
+                      {/* 1.2. Cơ quan phối hợp (Danh mục con bổ sung do Quản lý chọn thêm) */}
                       <div className="pt-2 border-t border-slate-100 space-y-2">
                         <div className="flex items-center justify-between">
                           <label className="text-[10px] font-extrabold text-slate-700 flex items-center gap-1">
-                            Đơn vị phối hợp hỗ trợ ({Math.max(0, selectedSubCategoryIds.length - primarySubCategoryCount)})
+                            Cơ quan phối hợp ({Math.max(0, selectedSubCategoryIds.length - primarySubCategoryCount)})
                           </label>
-                          <span className="text-[10px] text-slate-400">Điều phối liên phòng ban</span>
+                          <span className="text-[10px] text-slate-400">Điều phối liên cơ quan</span>
                         </div>
 
                         {/* Danh sách danh mục phối hợp đã thêm */}
@@ -1848,7 +1848,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                             }}
                             className="w-full bg-white hover:bg-orange-50/30 border border-dashed border-orange-300 focus:border-orange-500 rounded-xl px-3 py-2 text-[11px] font-semibold text-orange-700 outline-none transition-all cursor-pointer appearance-none pr-8"
                           >
-                            <option value="">+ Thêm danh mục phối hợp (Chọn để phòng ban khác cùng tham gia giải quyết)...</option>
+                            <option value="">+ Thêm danh mục phối hợp (Chọn để cơ quan khác cùng tham gia giải quyết)...</option>
                             {allSubCategories
                               .filter((sc) => !selectedSubCategoryIds.includes(sc.subCategoryId))
                               .map((sc) => {
@@ -1880,7 +1880,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                             </span>
                           </div>
                           <span className="text-[10px] text-orange-700 bg-orange-100 px-2 py-0.5 rounded-md font-semibold flex-shrink-0">
-                            {selectedSubCategoryIds.length} phòng ban cùng xử lý
+                            {selectedSubCategoryIds.length} cơ quan cùng xử lý
                           </span>
                         </div>
                       )}
@@ -2441,10 +2441,10 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                 >
                                   <option value="PENDING">Chờ xử lý</option>
                                   <option value="IN_PROGRESS">Đang xử lý (Yêu cầu làm lại)</option>
-                                  <option value="RESOLVED">Đã giải quyết (Chờ duyệt)</option>
+                                  <option value="RESOLVED">Đã giải quyết (Chờ nghiệm thu)</option>
                                   <option value="COMPLETED">Hoàn thành (Duyệt bước)</option>
-                                  <option value="TRANSFERRED">Chuyển tiếp</option>
-                                  <option value="CANCELLED">Hủy bước</option>
+                                  <option value="TRANSFERRED">Đã chuyển giao</option>
+                                  <option value="CANCELLED">Đã hủy</option>
                                 </select>
 
                                 {/* Cập nhật bước phụ thuộc DAG (PUT /api/v1/manager/tickets/steps/{stepId}/dependencies) */}

@@ -154,7 +154,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
       // Reload dữ liệu mới nhất
       await loadData();
     } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : 'Tải lên bằng chứng thất bại. Vui lòng thử lại.';
+      const msg = err instanceof ApiError ? err.message : 'Tải lên minh chứng thất bại. Vui lòng thử lại.';
       setFeedback({ type: 'error', message: msg });
     } finally {
       setUploading(false);
@@ -164,7 +164,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
   // Cập nhật trạng thái bước (PUT /api/v1/manager/tickets/steps/{stepId}/status?status=COMPLETED|IN_PROGRESS)
   async function handleUpdateStatus(stepInstanceId: string, newStatus: string) {
     if (!stepInstanceId) {
-      setFeedback({ type: 'error', message: 'Không tìm thấy ID bước xử lý (cần id trong step trả về từ vé).' });
+      setFeedback({ type: 'error', message: 'Không tìm thấy mã bước xử lý.' });
       return;
     }
     try {
@@ -206,7 +206,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
     if (!deadlineStr || !deadlineStr.trim()) {
       setFeedback({
         type: 'error',
-        message: 'Vui lòng chọn ngày và giờ hạn chót cho bước xử lý.',
+        message: 'Vui lòng chọn ngày và giờ thời hạn xử lý cho bước.',
       });
       return;
     }
@@ -214,14 +214,14 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
     if (Number.isNaN(parsedTime) || parsedTime <= Date.now()) {
       setFeedback({
         type: 'error',
-        message: 'Thời hạn hoàn thành mới phải lớn hơn thời điểm hiện tại.',
+        message: 'Thời hạn xử lý mới phải lớn hơn thời điểm hiện tại.',
       });
       return;
     }
     if (ticket?.status !== 'IN_PROGRESS') {
       setFeedback({
         type: 'error',
-        message: 'Chỉ có thể điều chỉnh hạn chót của bước khi hồ sơ đang ở trạng thái Đang xử lý (IN_PROGRESS).',
+        message: 'Chỉ có thể điều chỉnh thời hạn xử lý của bước khi hồ sơ đang ở trạng thái Đang xử lý.',
       });
       return;
     }
@@ -234,7 +234,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
       }
       await updateStepDeadline(stepId, { deadline: formatted }, altStepId);
       setEditingStepDeadline(null);
-      setFeedback({ type: 'success', message: 'Đã cập nhật hạn chót (deadline) của bước xử lý thành công.' });
+      setFeedback({ type: 'success', message: 'Đã cập nhật thời hạn xử lý của bước thành công.' });
 
       // Cập nhật local state phản hồi tức thì
       setSteps((prev) =>
@@ -985,7 +985,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
               </div>
 
               <div className="p-3 bg-orange-50/70 border border-orange-200 rounded-xl text-[11px] text-slate-800 leading-relaxed">
-                <span className="inline-flex items-center gap-1"><InfoIcon className="w-3.5 h-3.5 text-orange-600 flex-shrink-0" /> <strong className="text-orange-800">Lưu ý:</strong></span> Sau khi tải lên bằng chứng thành công, Backend sẽ tự động cập nhật bước xử lý sang trạng thái <strong>Đã xử lý</strong>.
+                <span className="inline-flex items-center gap-1"><InfoIcon className="w-3.5 h-3.5 text-orange-600 flex-shrink-0" /> <strong className="text-orange-800">Lưu ý:</strong></span> Sau khi tải lên minh chứng thành công, hệ thống sẽ tự động cập nhật bước xử lý sang trạng thái <strong>Đã giải quyết (Chờ nghiệm thu)</strong>.
               </div>
             </div>
 
@@ -1021,7 +1021,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                   <ClockIcon className="w-4 h-4 text-orange-600" />
                 </span>
                 <div>
-                  <h3 className="text-[15px] font-bold text-gray-900">Điều chỉnh hạn chót</h3>
+                  <h3 className="text-[15px] font-bold text-gray-900">Điều chỉnh thời hạn xử lý</h3>
                   <p className="text-[11px] text-gray-500 truncate max-w-[260px]">{editingStepDeadline.stepName || 'Bước xử lý'}</p>
                 </div>
               </div>
@@ -1034,10 +1034,10 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
               </button>
             </div>
 
-            {/* Hạn chót hiện tại */}
+            {/* Thời hạn hiện tại */}
             <div className="p-3 bg-gray-50 border border-gray-200 rounded-xl text-xs space-y-1">
               <div className="flex justify-between">
-                <span className="text-gray-500">Hạn chót hiện tại:</span>
+                <span className="text-gray-500">Thời hạn hiện tại:</span>
                 <span className="font-mono-cf font-bold text-gray-800">
                   {editingStepDeadline.currentDeadline
                     ? editingStepDeadline.currentDeadline.replace('T', ' ').slice(0, 16)
@@ -1084,7 +1084,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
             {/* Chọn ngày giờ tùy chỉnh */}
             <div>
               <label className="text-[11px] font-bold text-gray-600 block mb-1">
-                Thời hạn hoàn thành mới <span className="text-red-500">*</span>:
+                Thời hạn xử lý mới <span className="text-red-500">*</span>:
               </label>
               <input
                 type="datetime-local"
@@ -1095,7 +1095,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                 className="w-full bg-gray-50 border border-gray-300 rounded-xl p-2.5 text-xs text-gray-800 font-semibold outline-none focus:border-orange-500"
               />
               <p className="text-[10px] text-gray-400 mt-1">
-                Hệ thống tự động đồng bộ hạn chót tổng của hồ sơ sau khi lưu.
+                Hệ thống tự động đồng bộ thời hạn xử lý tổng của hồ sơ sau khi lưu.
               </p>
             </div>
 
@@ -1129,7 +1129,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                     <span>Đang lưu...</span>
                   </>
                 ) : (
-                  <span>Lưu hạn chót mới</span>
+                  <span>Lưu thời hạn mới</span>
                 )}
               </button>
             </div>

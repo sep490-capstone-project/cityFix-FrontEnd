@@ -774,21 +774,21 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
               <InfoRow label="Cơ quan phụ trách" value={deptName} highlight />
               <InfoRow
                 label="Cấp quản lý"
-                value={deptMeta?.level === 'WARD' ? 'Cấp Phường / Xã' : 'Cấp Thành phố (Sở/Ngành)'}
+                value={deptMeta?.level === 'WARD' ? 'Cấp Phường / Xã' : 'Cấp Thành phố'}
               />
               {deptMeta?.phoneNumber && (
-                <InfoRow label="Hotline đơn vị" value={deptMeta.phoneNumber} mono />
+                <InfoRow label="Số điện thoại cơ quan" value={deptMeta.phoneNumber} mono />
               )}
               <InfoRow label="Danh mục sự cố" value={catName} />
               {ticket.subCategoryName && (
                 <InfoRow label="Danh mục con" value={ticket.subCategoryName} />
               )}
               <InfoRow
-                label="Cán bộ kỹ thuật"
+                label="Cán bộ phụ trách"
                 value={ticket.assigneeName ?? ticket.assigneeId ?? 'Chưa phân công'}
               />
               <InfoRow label="Cảnh báo an toàn" value={dg.label} />
-              {ticket.deadline && <InfoRow label="Hạn xử lý (SLA)" value={ticket.deadline} mono />}
+              {ticket.deadline && <InfoRow label="Thời hạn xử lý (SLA)" value={ticket.deadline} mono />}
             </div>
           </div>
 
@@ -798,12 +798,12 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
               Vị trí & địa bàn hành chính
             </h3>
             <div className="space-y-2.5 text-xs">
-              <InfoRow label="Địa chỉ chi tiết" value={ticket.address} />
+              <InfoRow label="Địa chỉ hiện trường" value={ticket.address} />
               <InfoRow label="Phường / Xã" value={ticket.ward} highlight />
               <InfoRow label="Tỉnh / Thành phố" value={ticket.province} />
               <InfoRow
                 label="Phương thức định vị"
-                value={ticket.locationMethod === 'AUTO_GPS' ? 'Tự động qua GPS' : 'Nhập địa chỉ thủ công'}
+                value={ticket.locationMethod === 'AUTO_GPS' ? 'GPS tự động' : 'Ghim thủ công'}
               />
               <InfoRow
                 label="Tọa độ GPS"
@@ -822,10 +822,10 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
             </a>
           </div>
 
-          {/* Người gửi phản ánh */}
+          {/* Người phản ánh */}
           <div className="bg-white rounded-2xl border border-gray-200 p-4 shadow-xs space-y-3">
             <h3 className="font-display text-[14px] font-bold text-slate-900 pb-2 border-b border-slate-100">
-              Thông tin người gửi phản ánh
+              Thông tin người phản ánh
             </h3>
             <div className="space-y-2.5 text-xs">
               <InfoRow label="Họ và tên" value={ticket.reporterName ?? 'Người dân'} />
@@ -838,7 +838,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
               <InfoRow label="Cập nhật gần nhất" value={ticket.updatedAt} mono />
               {ticket.feedbackRating && (
                 <InfoRow
-                  label="Đánh giá của dân"
+                  label="Đánh giá từ người dân"
                   value={`${'★'.repeat(Math.round(ticket.feedbackRating))} (${ticket.feedbackRating}/5)`}
                 />
               )}

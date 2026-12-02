@@ -446,22 +446,22 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
           heading: '1. Tổng hợp chỉ số vận hành toàn hệ thống',
           headers: ['Chỉ tiêu', 'Số lượng', 'Ghi chú'],
           rows: [
-            ['Tổng số hồ sơ trên hệ thống', totalTickets, `Tỷ lệ hoàn thành: ${completionRate}%`],
-            ['Hồ sơ đã giải quyết / hoàn thành', completedTickets, 'RESOLVED + COMPLETED'],
-            ['Hồ sơ đang xử lý', inProgressTickets, 'ASSIGNED + IN_PROGRESS'],
-            ['Hồ sơ mới khởi tạo / chờ duyệt', pendingTickets, 'INITIATED'],
+            ['Tổng số hồ sơ trên hệ thống', totalTickets, `Tỷ lệ hoàn tất: ${completionRate}%`],
+            ['Hồ sơ đã hoàn tất (đã giải quyết & hoàn thành)', completedTickets, 'Đã giải quyết & Hoàn thành'],
+            ['Hồ sơ đang xử lý', inProgressTickets, 'Đã phân công & Đang xử lý'],
+            ['Hồ sơ chờ duyệt', pendingTickets, 'Mới tiếp nhận chờ duyệt'],
             ['Sự cố khẩn cấp (SOS)', sosCount, 'Ưu tiên điều phối'],
-            ['Tổng số cơ quan phụ trách', totalDepts, `${cityDeptsCount} Cấp TP / ${wardDeptsCount} Cấp Phường-Xã`],
+            ['Tổng số cơ quan phụ trách', totalDepts, `${cityDeptsCount} Cấp Thành phố • ${wardDeptsCount} Cấp Phường / Xã`],
             ['Tổng số tài khoản hệ thống', totalUsersCount, `${activeUsersCount} tài khoản đang hoạt động`],
           ],
         },
         {
           heading: '2. Tình trạng giải quyết theo cơ quan phụ trách',
-          headers: ['Mã đơn vị', 'Tên cơ quan', 'Cấp quản lý', 'Tổng hồ sơ', 'Đang xử lý', 'Đã hoàn thành', 'Tỷ lệ (%)'],
+          headers: ['Mã cơ quan', 'Tên cơ quan phụ trách', 'Cấp quản lý', 'Tổng hồ sơ', 'Đang xử lý', 'Đã hoàn tất', 'Tỷ lệ (%)'],
           rows: deptProgress.map((d) => [
             d.departmentId,
             d.name,
-            d.level === 'CITY' ? 'Cấp Thành phố' : 'Cấp Phường/Xã',
+            d.level === 'CITY' ? 'Cấp Thành phố' : 'Cấp Phường / Xã',
             d.total,
             d.inProg,
             d.done,
@@ -717,7 +717,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
             <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex gap-0.5">
               {completedTickets > 0 && (
                 <div
-                  title={`Đã giải quyết: ${completedTickets} hồ sơ (${completionRate}%)`}
+                  title={`Đã hoàn tất (Đã giải quyết & Hoàn thành): ${completedTickets} hồ sơ (${completionRate}%)`}
                   className="h-full bg-orange-600 transition-all duration-500"
                   style={{ width: `${Math.max(2, completionRate)}%` }}
                 />
@@ -731,14 +731,14 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
               )}
               {pendingTickets > 0 && (
                 <div
-                  title={`Chờ điều phối: ${pendingTickets} hồ sơ (${pendingPct}%)`}
+                  title={`Chờ duyệt: ${pendingTickets} hồ sơ (${pendingPct}%)`}
                   className="h-full bg-slate-300 transition-all duration-500"
                   style={{ width: `${Math.max(2, pendingPct)}%` }}
                 />
               )}
               {rejectedTickets > 0 && (
                 <div
-                  title={`Từ chối / đã hủy: ${rejectedTickets} hồ sơ (${rejectedPct}%)`}
+                  title={`Từ chối / Đã hủy: ${rejectedTickets} hồ sơ (${rejectedPct}%)`}
                   className="h-full bg-slate-200 transition-all duration-500"
                   style={{ width: `${Math.max(2, rejectedPct)}%` }}
                 />
@@ -748,7 +748,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] font-semibold text-slate-600">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-orange-600" />
-                Đã giải quyết: <strong className="text-slate-900">{completedTickets}</strong> ({completionRate}%)
+                Đã hoàn tất: <strong className="text-slate-900">{completedTickets}</strong> ({completionRate}%)
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-orange-400" />
@@ -756,11 +756,11 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
-                Chờ điều phối: <strong className="text-slate-900">{pendingTickets}</strong> ({pendingPct}%)
+                Chờ duyệt: <strong className="text-slate-900">{pendingTickets}</strong> ({pendingPct}%)
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-full bg-slate-200 border border-slate-300" />
-                Từ chối / đã hủy: <strong className="text-slate-900">{rejectedTickets}</strong> ({rejectedPct}%)
+                Từ chối / Đã hủy: <strong className="text-slate-900">{rejectedTickets}</strong> ({rejectedPct}%)
               </span>
             </div>
           </div>
@@ -1032,7 +1032,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
           <div className="p-4 sm:px-5 border-b border-gray-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h2 className={SECTION_TITLE}>
-                Tình trạng giải quyết theo đơn vị
+                Tình trạng giải quyết theo cơ quan
               </h2>
               <p className="text-[12px] text-slate-500 mt-0.5">
                 Tiến độ xử lý tại {filteredDepts.length}/{deptProgress.length} cơ quan phụ trách
@@ -1052,106 +1052,222 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
             </div>
           </div>
 
-          {/* Filter Tabs Cấp Hành Chính */}
-          <div className="px-5 py-2 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1 text-[11px] font-semibold">
-              {(
-                [
-                  { k: 'ALL', l: `Tất cả (${deptProgress.length})` },
-                  { k: 'CITY', l: 'Sở / Ngành TP' },
-                  { k: 'WARD', l: 'UBND Phường / Xã' },
-                ] as const
-              ).map((tab) => (
+          {/* Filter Tabs Cấp Hành Chính + Chú giải màu đồng bộ 1-1 với thanh tiến độ */}
+          <div className="px-5 py-2.5 border-b border-gray-100 bg-gray-50/50 space-y-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <div className="flex items-center gap-1 text-[11px] font-semibold">
+                {(
+                  [
+                    { k: 'ALL', l: `Tất cả (${deptProgress.length})` },
+                    { k: 'CITY', l: 'Cấp Thành phố' },
+                    { k: 'WARD', l: 'Cấp Phường / Xã' },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.k}
+                    onClick={() => setDeptLevelFilter(tab.k)}
+                    className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
+                      deptLevelFilter === tab.k
+                        ? 'bg-orange-600 text-white font-bold shadow-2xs'
+                        : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'
+                    }`}
+                  >
+                    {tab.l}
+                  </button>
+                ))}
+              </div>
+
+              {filterDept !== 'ALL' && (
                 <button
-                  key={tab.k}
-                  onClick={() => setDeptLevelFilter(tab.k)}
-                  className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
-                    deptLevelFilter === tab.k
-                      ? 'bg-orange-600 text-white font-bold shadow-2xs'
-                      : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'
-                  }`}
+                  type="button"
+                  onClick={() => {
+                    setFilterDept('ALL');
+                    setPage(1);
+                  }}
+                  className="px-2 py-0.5 rounded-md text-[11px] font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 transition-colors cursor-pointer"
                 >
-                  {tab.l}
+                  Bỏ lọc cơ quan ×
                 </button>
-              ))}
+              )}
+            </div>
+
+            {/* Legend chú giải màu khớp 100% với 3 phân đoạn thanh tiến độ */}
+            <div className="flex items-center flex-wrap gap-x-3.5 gap-y-1 text-[11px] text-slate-500">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-orange-600" />
+                <span>Đã xong</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-amber-400" />
+                <span>Đang làm</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-slate-300" />
+                <span>Chờ xử lý</span>
+              </span>
             </div>
           </div>
 
           {/* Danh sách cơ quan */}
-          <div className="p-4 space-y-3 max-h-[540px] overflow-y-auto scrollbar-thin">
+          <div className="p-4 space-y-2.5 max-h-[540px] overflow-y-auto scrollbar-thin">
             {filteredDepts.length === 0 ? (
               <div className="p-8 text-center text-xs text-gray-400">
-                {loading ? 'Đang tải dữ liệu đơn vị...' : 'Không tìm thấy cơ quan phù hợp.'}
+                {loading ? 'Đang tải dữ liệu cơ quan...' : 'Không tìm thấy cơ quan phù hợp.'}
               </div>
             ) : (
-              filteredDepts.map((d) => (
-                <div
-                  key={d.departmentId || d.name}
-                  onClick={() => {
-                    if (d.departmentId) {
-                      setFilterDept(filterDept === d.departmentId ? 'ALL' : d.departmentId);
-                      setPage(1);
-                    }
-                  }}
-                  className={`p-3.5 rounded-xl border transition-all cursor-pointer ${
-                    d.departmentId && filterDept === d.departmentId
-                      ? 'border-orange-400 bg-orange-50/40 ring-1 ring-orange-400/20'
-                      : 'border-slate-100 bg-slate-50/60 hover:bg-white hover:border-orange-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs mb-2 gap-2">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span
-                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold flex-shrink-0 ${
-                          d.level === 'CITY'
-                            ? 'bg-orange-50 text-orange-700 border border-orange-200'
-                            : 'bg-slate-100 text-slate-600 border border-slate-200'
-                        }`}
-                      >
-                        {d.level === 'CITY' ? 'Cấp TP' : 'Phường/Xã'}
-                      </span>
-                      <span className="font-bold text-slate-800 truncate">{d.name}</span>
+              filteredDepts.map((d) => {
+                const isSelected = Boolean(d.departmentId && filterDept === d.departmentId);
+                const remaining = Math.max(0, d.total - d.done - d.inProg);
+                const donePct = d.total > 0 ? Math.min(100, (d.done / d.total) * 100) : 0;
+                const inProgPct =
+                  d.total > 0 ? Math.min(100 - donePct, (d.inProg / d.total) * 100) : 0;
+
+                return (
+                  <div
+                    key={d.departmentId || d.name}
+                    onClick={() => {
+                      if (d.departmentId) {
+                        setFilterDept(isSelected ? 'ALL' : d.departmentId);
+                        setPage(1);
+                      }
+                    }}
+                    className={`p-3.5 rounded-xl border transition-all cursor-pointer ${
+                      isSelected
+                        ? 'border-orange-400 bg-orange-50/50 ring-1 ring-orange-400/25 shadow-2xs'
+                        : d.total === 0
+                        ? 'border-slate-100 bg-slate-50/40 hover:bg-white hover:border-slate-200'
+                        : 'border-slate-200/80 bg-white hover:border-orange-200 hover:shadow-2xs'
+                    }`}
+                  >
+                    {/* Hàng tiêu đề đơn vị + cảnh báo quá hạn (nếu có) + % hoàn thành */}
+                    <div className="flex items-center justify-between text-xs mb-2.5 gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold flex-shrink-0 ${
+                            d.level === 'CITY'
+                              ? 'bg-orange-50 text-orange-700 border border-orange-200'
+                              : 'bg-slate-100 text-slate-600 border border-slate-200'
+                          }`}
+                        >
+                          {d.level === 'CITY' ? 'Cấp TP' : 'Phường / Xã'}
+                        </span>
+                        <span
+                          className={`font-bold truncate ${
+                            d.total === 0 ? 'text-slate-600' : 'text-slate-800'
+                          }`}
+                        >
+                          {d.name}
+                        </span>
+                        {isSelected && (
+                          <span className="px-1.5 py-0.5 rounded text-[9.5px] font-bold bg-orange-600 text-white flex-shrink-0">
+                            Đang lọc
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        {d.overdue > 0 && (
+                          <span
+                            title={`${d.overdue} hồ sơ quá hạn SLA (thuộc nhóm chưa hoàn thành)`}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-600 border border-red-200"
+                          >
+                            <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                            {d.overdue} quá hạn
+                          </span>
+                        )}
+                        <span
+                          title="Tỷ lệ hồ sơ đã hoàn thành (Đã xong / Tổng giao)"
+                          className={`font-mono-cf font-bold text-xs ${
+                            d.total === 0
+                              ? 'text-slate-400'
+                              : d.pct === 100
+                              ? 'text-orange-700'
+                              : 'text-slate-900'
+                          }`}
+                        >
+                          {d.pct}%
+                        </span>
+                      </div>
                     </div>
-                    <span className="font-mono-cf font-bold text-slate-900 text-xs flex-shrink-0">
-                      {d.pct}%
-                    </span>
-                  </div>
 
-                  <div className="h-2 bg-slate-200/70 rounded-full overflow-hidden flex gap-0.5 mb-2">
+                    {/* Thanh tiến độ: Cam đậm (Đã xong) + Vàng cam (Đang làm) + Xám (Chờ xử lý) */}
                     <div
-                      title={`Đã hoàn thành: ${d.done} hồ sơ`}
-                      className="h-full bg-orange-600 transition-all duration-500"
-                      style={{ width: `${d.total > 0 ? (d.done / d.total) * 100 : 0}%` }}
-                    />
-                    <div
-                      title={`Đang xử lý: ${d.inProg} hồ sơ`}
-                      className="h-full bg-orange-300 transition-all duration-500"
-                      style={{ width: `${d.total > 0 ? (d.inProg / d.total) * 100 : 0}%` }}
-                    />
-                  </div>
+                      className={`h-2 rounded-full overflow-hidden flex mb-2.5 ${
+                        d.total === 0 ? 'bg-slate-100' : 'bg-slate-200/80'
+                      }`}
+                    >
+                      {d.done > 0 && (
+                        <div
+                          title={`Đã xong: ${d.done}/${d.total} hồ sơ`}
+                          className="h-full bg-orange-600 transition-all duration-500"
+                          style={{ width: `${donePct}%` }}
+                        />
+                      )}
+                      {d.inProg > 0 && (
+                        <div
+                          title={`Đang làm: ${d.inProg}/${d.total} hồ sơ`}
+                          className={`h-full bg-amber-400 transition-all duration-500 ${
+                            d.done > 0 ? 'border-l border-white/80' : ''
+                          }`}
+                          style={{ width: `${inProgPct}%` }}
+                        />
+                      )}
+                    </div>
 
-                  <div className="flex items-center justify-between text-[11px] text-slate-500">
-                    <span>
-                      Tổng giao: <strong className="text-slate-800">{d.total}</strong> hồ sơ
-                    </span>
-                    <div className="flex items-center gap-2.5">
-                      <span>
-                        <strong className="text-slate-800">{d.done}</strong> xong
+                    {/* Dòng thống kê số liệu khớp 1-1 với màu của thanh tiến độ */}
+                    <div className="flex items-center justify-between text-[11px] gap-2 flex-wrap">
+                      <span className="text-slate-500">
+                        Tổng giao:{' '}
+                        <strong className={d.total === 0 ? 'text-slate-400' : 'text-slate-800'}>
+                          {d.total}
+                        </strong>{' '}
+                        hồ sơ
                       </span>
-                      <span>•</span>
-                      <span>
-                        <strong className="text-orange-600">{d.inProg}</strong> đang làm
-                      </span>
-                      {d.overdue > 0 && (
-                        <>
-                          <span>•</span>
-                          <span className="text-red-600 font-semibold">{d.overdue} quá hạn</span>
-                        </>
+
+                      {d.total === 0 ? (
+                        <span className="text-slate-400 text-[11px]">Chưa có hồ sơ</span>
+                      ) : (
+                        <div className="flex items-center gap-3 flex-wrap">
+                          <span className="inline-flex items-center gap-1.5 text-slate-500">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                d.done > 0 ? 'bg-orange-600' : 'bg-slate-300'
+                              }`}
+                            />
+                            <strong
+                              className={d.done > 0 ? 'text-orange-700' : 'text-slate-400'}
+                            >
+                              {d.done}
+                            </strong>{' '}
+                            xong
+                          </span>
+
+                          <span className="inline-flex items-center gap-1.5 text-slate-500">
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                d.inProg > 0 ? 'bg-amber-400' : 'bg-slate-300'
+                              }`}
+                            />
+                            <strong
+                              className={d.inProg > 0 ? 'text-amber-600' : 'text-slate-400'}
+                            >
+                              {d.inProg}
+                            </strong>{' '}
+                            đang làm
+                          </span>
+
+                          {remaining > 0 && (
+                            <span className="inline-flex items-center gap-1.5 text-slate-500">
+                              <span className="w-1.5 h-1.5 rounded-full bg-slate-300" />
+                              <strong className="text-slate-700">{remaining}</strong> chờ xử lý
+                            </span>
+                          )}
+                        </div>
                       )}
                     </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
