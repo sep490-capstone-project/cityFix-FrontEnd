@@ -2,9 +2,7 @@ import { useState, useEffect } from 'react';
 import { User, getCat, getDept, statusInfo, sevInfo, priorityInfo } from '../data';
 import {
   MapPinIcon,
-  PlayIcon,
   CameraIcon,
-  SlidersIcon,
   SendIcon,
   ZoomInIcon,
   PhoneIcon,
@@ -12,6 +10,10 @@ import {
   MessageSquareIcon,
   PaperclipIcon,
   InfoIcon,
+  LockIcon,
+  LinkIcon,
+  CheckIcon,
+  UserIcon,
 } from './StaffIcons';
 import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
 import {
@@ -38,6 +40,103 @@ interface Props {
   onBack: () => void;
 }
 
+function getStepInstanceId(st: any): string {
+  if (!st) return '';
+  return String(st.id || st.ticketStepId || st.stepId || '');
+}
+
+function isStepDoneStatus(status?: string): boolean {
+  const s = (status || '').toUpperCase();
+  return s === 'RESOLVED' || s === 'COMPLETED';
+}
+
+function normalizePersonText(value?: string): string {
+  return String(value || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function isRealAccountId(value: string): boolean {
+  const v = value.trim().toLowerCase();
+  if (!v) return false;
+  if (v.includes('@')) return false;
+  if (v === 'staff' || v === 'manager' || v === 'admin' || v === 'resident') return false;
+  return true;
+}
+
+function isStepAssignedToCurrentUser(st: any, currentUser: User): boolean {
+  if (!st || !currentUser) return false;
+
+  const stepAssigneeIds = [
+    st.assigneeId,
+    st.assignee?.userId,
+    st.assignee?.id,
+    st.staffId,
+    st.staff?.userId,
+    st.staff?.id,
+    st.userId,
+    st.user?.userId,
+    st.user?.id,
+    st.handlerId,
+  ]
+    .filter((v) => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim().toLowerCase());
+
+  const myIds = [currentUser.userId, (currentUser as any).id]
+    .filter((v) => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim().toLowerCase());
+
+  // 1. Khớp trực tiếp theo ID
+  if (stepAssigneeIds.length > 0 && myIds.length > 0) {
+    if (stepAssigneeIds.some((id) => myIds.includes(id))) {
+      return true;
+    }
+    // Chỉ kết luận khác người nếu CẢ HAI phía đều là ID thật (không phải email / placeholder 'STAFF')
+    const stepRealIds = stepAssigneeIds.filter(isRealAccountId);
+    const myRealIds = myIds.filter(isRealAccountId);
+    if (stepRealIds.length > 0 && myRealIds.length > 0) {
+      return false;
+    }
+  }
+
+  // 2. Fallback theo email (hỗ trợ cả trường hợp userId tạm thời đang chứa email từ JWT sub)
+  const stepEmail = normalizePersonText(
+    st.assigneeEmail || st.assignee?.email || st.staff?.email || st.user?.email
+  );
+  const myEmails = [
+    currentUser.email,
+    currentUser.userId && currentUser.userId.includes('@') ? currentUser.userId : '',
+  ]
+    .map(normalizePersonText)
+    .filter(Boolean);
+  if (stepEmail && myEmails.length > 0) {
+    return myEmails.includes(stepEmail);
+  }
+
+  // 3. Fallback theo họ tên (khi profile chưa trả userId UUID)
+  const stepName = normalizePersonText(
+    st.assigneeName ||
+      st.assignee?.fullName ||
+      st.assignee?.name ||
+      st.staffName ||
+      st.staff?.fullName ||
+      st.user?.fullName ||
+      st.handlerName
+  );
+  const myName = normalizePersonText(currentUser.fullName);
+  if (
+    stepName &&
+    myName &&
+    stepName !== 'chưa phân công' &&
+    myName !== 'cán bộ kỹ thuật'
+  ) {
+    return stepName === myName;
+  }
+
+  return false;
+}
+
 function getStepTitle(st: any, i: number = 0): string {
   if (!st) return `Bước ${i + 1}`;
   return (
@@ -52,29 +151,164 @@ function getStepTitle(st: any, i: number = 0): string {
   );
 }
 
+function extractRawDepIds(st: any): string[] {
+  const raw = Array.isArray(st?.dependsOnStepIds)
+    ? st.dependsOnStepIds
+    : Array.isArray(st?.dependsOn)
+    ? st.dependsOn
+    : Array.isArray(st?.dependsOnIds)
+    ? st.dependsOnIds
+    : Array.isArray(st?.dependencies)
+    ? st.dependencies
+    : [];
+  return raw
+    .map((d: any) =>
+      typeof d === 'string'
+        ? d.trim()
+        : String(d?.id || d?.ticketStepId || d?.stepId || '').trim()
+    )
+    .filter(Boolean);
+}
+
+function getAllStepIdentifiers(st: any): string[] {
+  return [
+    st?.id,
+    st?.ticketStepId,
+    st?.stepId,
+    st?.templateStepId,
+    st?.step?.id,
+    st?.step?.stepId,
+  ]
+    .filter((v) => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim());
+}
+
+/**
+ * Sắp xếp danh sách bước theo đúng thứ tự thực thi thống nhất cho mọi cán bộ:
+ * 1. Nếu orderIndex đầy đủ, phân biệt và khớp toàn bộ ràng buộc dependsOn -> dùng orderIndex.
+ * 2. Ngược lại -> sắp xếp topo theo độ sâu dependsOn (bước tiền đề luôn đứng trước bước phụ thuộc),
+ *    sau đó tới orderIndex, thời điểm tạo (createdAt), thứ tự API gốc và ID.
+ */
+function sortStepsByWorkflowOrder<T extends Record<string, any>>(steps: T[]): T[] {
+  if (!Array.isArray(steps) || steps.length <= 1) return steps || [];
+
+  const idToIndex = new Map<string, number>();
+  steps.forEach((st, idx) => {
+    getAllStepIdentifiers(st).forEach((id) => {
+      if (!idToIndex.has(id)) idToIndex.set(id, idx);
+    });
+  });
+
+  const depthMemo = new Map<number, number>();
+  const visiting = new Set<number>();
+
+  function getDepth(idx: number): number {
+    if (depthMemo.has(idx)) return depthMemo.get(idx)!;
+    if (visiting.has(idx)) return 0;
+    visiting.add(idx);
+
+    const depIds = extractRawDepIds(steps[idx]);
+    let maxParentDepth = -1;
+    depIds.forEach((depId) => {
+      const parentIdx = idToIndex.get(depId);
+      if (parentIdx !== undefined && parentIdx !== idx) {
+        maxParentDepth = Math.max(maxParentDepth, getDepth(parentIdx));
+      }
+    });
+
+    visiting.delete(idx);
+    const depth = maxParentDepth + 1;
+    depthMemo.set(idx, depth);
+    return depth;
+  }
+
+  const orderValues = steps.map((s) =>
+    typeof s?.orderIndex === 'number' && Number.isFinite(s.orderIndex) ? s.orderIndex : null
+  );
+  const allHaveDistinctOrderIndex =
+    orderValues.every((v) => v !== null) && new Set(orderValues).size === steps.length;
+
+  let orderIndexRespectsDeps = allHaveDistinctOrderIndex;
+  if (orderIndexRespectsDeps) {
+    for (let i = 0; i < steps.length; i++) {
+      const myOrder = orderValues[i]!;
+      for (const depId of extractRawDepIds(steps[i])) {
+        const parentIdx = idToIndex.get(depId);
+        if (parentIdx !== undefined && parentIdx !== i && orderValues[parentIdx]! >= myOrder) {
+          orderIndexRespectsDeps = false;
+          break;
+        }
+      }
+      if (!orderIndexRespectsDeps) break;
+    }
+  }
+
+  const indexed = steps.map((st, idx) => ({
+    st,
+    idx,
+    depth: getDepth(idx),
+    order:
+      typeof st?.orderIndex === 'number' && Number.isFinite(st.orderIndex)
+        ? st.orderIndex
+        : Number.MAX_SAFE_INTEGER,
+    createdMs: st?.createdAt ? Date.parse(st.createdAt) || 0 : 0,
+    id: getStepInstanceId(st),
+  }));
+
+  indexed.sort((a, b) => {
+    if (orderIndexRespectsDeps) {
+      return a.order - b.order;
+    }
+    if (a.depth !== b.depth) return a.depth - b.depth;
+    if (a.order !== b.order) return a.order - b.order;
+    if (a.createdMs !== b.createdMs) return a.createdMs - b.createdMs;
+    if (a.idx !== b.idx) return a.idx - b.idx;
+    return a.id.localeCompare(b.id);
+  });
+
+  return indexed.map((item) => item.st);
+}
+
 function mergeTicketStepsList(
   primarySteps?: any[],
   secondarySteps?: any[]
 ): any[] {
   const map = new Map<string, any>();
-  const addList = (list?: any[]) => {
-    if (!Array.isArray(list)) return;
-    list.forEach((st, idx) => {
-      if (!st) return;
-      const key = String(st.id || st.ticketStepId || st.stepId || `idx-${idx}`);
-      const existing = map.get(key);
-      map.set(key, existing ? { ...existing, ...st } : st);
-    });
-  };
-  // Ưu tiên giữ toàn bộ các bước từ cả 2 nguồn và cập nhật dữ liệu mới nhất từ primarySteps
-  addList(secondarySteps);
-  addList(primarySteps);
 
-  return Array.from(map.values()).sort((a, b) => {
-    const oa = typeof a.orderIndex === 'number' ? a.orderIndex : 999;
-    const ob = typeof b.orderIndex === 'number' ? b.orderIndex : 999;
-    return oa - ob;
-  });
+  // Ưu tiên thứ tự gốc từ primarySteps (danh sách đầy đủ từ getStaffTicketSteps)
+  if (Array.isArray(primarySteps)) {
+    primarySteps.forEach((st, idx) => {
+      if (!st) return;
+      const key = String(st.id || st.ticketStepId || st.stepId || `p-${idx}`);
+      map.set(key, st);
+    });
+  }
+
+  if (Array.isArray(secondarySteps)) {
+    secondarySteps.forEach((st, idx) => {
+      if (!st) return;
+      const key = String(st.id || st.ticketStepId || st.stepId || `s-${idx}`);
+      const existing = map.get(key);
+      if (existing) {
+        map.set(key, {
+          ...st,
+          ...existing,
+          evidences:
+            Array.isArray(existing.evidences) && existing.evidences.length > 0
+              ? existing.evidences
+              : st.evidences,
+          dependsOnStepIds:
+            Array.isArray(existing.dependsOnStepIds) && existing.dependsOnStepIds.length > 0
+              ? existing.dependsOnStepIds
+              : st.dependsOnStepIds,
+        });
+      } else {
+        map.set(key, st);
+      }
+    });
+  }
+
+  return sortStepsByWorkflowOrder(Array.from(map.values()));
 }
 
 export default function StaffTicketDetail({ ticket: initialTicket, currentUser, onBack }: Props) {
@@ -86,7 +320,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
   const [categories, setCategories] = useState<AdminCategory[]>([]);
 
   // Modals state
-  const [modalType, setModalType] = useState<'request' | 'evidence' | 'status' | null>(null);
+  const [modalType, setModalType] = useState<'request' | 'evidence' | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -94,11 +328,6 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
   const [requestTitle, setRequestTitle] = useState('');
   const [requestContent, setRequestContent] = useState('');
   const [requestStepId, setRequestStepId] = useState('');
-
-  // 4. Status Form
-  const [newStatus, setNewStatus] = useState<string>(ticket.status || 'IN_PROGRESS');
-  const [statusNote, setStatusNote] = useState('');
-  const [statusStepId, setStatusStepId] = useState('');
 
   // 5. Evidence Form
   const [evidenceFiles, setEvidenceFiles] = useState<File[]>([]);
@@ -237,16 +466,101 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
     setEvidencePreviews((prev) => prev.filter((_, i) => i !== index));
   }
 
+  const isTicketCompleted = (ticket.status || '').toUpperCase() === 'COMPLETED';
+  const allSteps = sortStepsByWorkflowOrder(ticket.steps || []);
+
+  function getStepAccessState(st: any, stepIndex: number) {
+    const stepInstanceId = getStepInstanceId(st);
+    const readiness = checkStepReadiness(st, allSteps as any);
+    const isMyStep = isStepAssignedToCurrentUser(st, currentUser);
+    const statusUpper = (st?.status || 'PENDING').toUpperCase();
+    const isDone = isStepDoneStatus(statusUpper);
+    const isCompleted = statusUpper === 'COMPLETED';
+    const hasEvidence = Array.isArray(st?.evidences) && st.evidences.length > 0;
+
+    // 1. Khóa theo ràng buộc dependsOn (bước tiền đề chưa RESOLVED/COMPLETED)
+    const isLockedByDependency = !isDone && readiness.hasDependencies && !readiness.canDoNow;
+
+    // 2. Khóa tuần tự khi chính cán bộ này đang làm dở 1 bước khác (IN_PROGRESS và chưa hoàn thành)
+    const blockingActiveIndex = allSteps.findIndex((other) => {
+      if (!other || other === st) return false;
+      if (getStepInstanceId(other) === stepInstanceId) return false;
+      if (!isStepAssignedToCurrentUser(other, currentUser)) return false;
+      const otherStatus = (other.status || 'PENDING').toUpperCase();
+      return otherStatus === 'IN_PROGRESS';
+    });
+    const blockingActiveStep = blockingActiveIndex >= 0 ? allSteps[blockingActiveIndex] : null;
+    const isLockedByActiveStep =
+      !isDone &&
+      isMyStep &&
+      !isLockedByDependency &&
+      statusUpper !== 'IN_PROGRESS' &&
+      Boolean(blockingActiveStep);
+
+    const canOperate =
+      isMyStep && !isTicketCompleted && !isCompleted && !isLockedByDependency && !isLockedByActiveStep;
+    const canMarkResolved = canOperate && hasEvidence;
+
+    let lockReason = '';
+    if (!isMyStep) {
+      lockReason =
+        readiness.assigneeName && readiness.assigneeName !== 'Chưa phân công'
+          ? `Bước này do ${readiness.assigneeName} phụ trách — bạn chỉ có quyền xem`
+          : 'Bước này chưa được phân công cho bạn';
+    } else if (isLockedByDependency) {
+      lockReason = `Cần hoàn thành ${readiness.pendingDependencies.length} bước tiền đề trước để mở khóa thao tác`;
+    } else if (isLockedByActiveStep && blockingActiveStep) {
+      const blockingNo = blockingActiveIndex + 1;
+      lockReason = `Đang thực hiện Bước ${blockingNo} ("${getStepTitle(blockingActiveStep, blockingActiveIndex)}") — vui lòng hoàn thành & nộp minh chứng bước hiện tại trước`;
+    }
+
+    return {
+      stepInstanceId,
+      stepNumber: stepIndex + 1,
+      readiness,
+      isMyStep,
+      statusUpper,
+      isDone,
+      isCompleted,
+      hasEvidence,
+      isLockedByDependency,
+      isLockedByActiveStep,
+      blockingActiveStep,
+      blockingActiveIndex,
+      canOperate,
+      canMarkResolved,
+      lockReason,
+    };
+  }
+
+  const eligibleStepsForEvidence = allSteps.filter((st, idx) => getStepAccessState(st, idx).canOperate);
+
   function openEvidenceModal(preselectedStepId?: string) {
     if (typeof preselectedStepId === 'string' && preselectedStepId) {
+      const targetIdx = allSteps.findIndex((s) => getStepInstanceId(s) === preselectedStepId);
+      if (targetIdx >= 0) {
+        const access = getStepAccessState(allSteps[targetIdx], targetIdx);
+        if (!access.canOperate) {
+          setFeedback({
+            type: 'error',
+            message: access.lockReason || 'Bước này hiện đang bị khóa, chưa thể tải minh chứng.',
+          });
+          return;
+        }
+      }
       setSelectedStepId(preselectedStepId);
     } else {
       const defaultStep =
-        ticket.steps?.find((s) => s.status === 'IN_PROGRESS' || s.status === 'ASSIGNED' || s.status === 'PENDING') ||
-        ticket.steps?.[0];
-      if (defaultStep) {
-        setSelectedStepId(defaultStep.id || (defaultStep as any).ticketStepId || defaultStep.stepId || '');
+        eligibleStepsForEvidence.find((s) => (s.status || '').toUpperCase() === 'IN_PROGRESS') ||
+        eligibleStepsForEvidence[0];
+      if (!defaultStep) {
+        setFeedback({
+          type: 'error',
+          message: 'Hiện không có bước xử lý nào của bạn đang mở khóa để tải minh chứng.',
+        });
+        return;
       }
+      setSelectedStepId(getStepInstanceId(defaultStep));
     }
     setModalType('evidence');
   }
@@ -299,78 +613,62 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
   }
 
   function openRequestModal(stepId?: string, defaultTitle?: string) {
-    if (stepId) setRequestStepId(stepId);
-    else setRequestStepId('');
+    if (stepId) {
+      const targetIdx = allSteps.findIndex((s) => getStepInstanceId(s) === stepId);
+      if (targetIdx >= 0) {
+        const access = getStepAccessState(allSteps[targetIdx], targetIdx);
+        if (!access.canOperate) {
+          setFeedback({
+            type: 'error',
+            message: access.lockReason || 'Bước này hiện đang bị khóa, chưa thể thao tác.',
+          });
+          return;
+        }
+      }
+      setRequestStepId(stepId);
+    } else {
+      setRequestStepId('');
+    }
     if (defaultTitle) setRequestTitle(defaultTitle);
     else setRequestTitle('');
     setRequestContent('');
     setModalType('request');
   }
 
-  function openStatusModal(target?: string, stepId?: string) {
-    if (target) {
-      setNewStatus(target);
-    }
-    if (stepId) {
-      setStatusStepId(stepId);
-    } else {
-      const activeStep =
-        ticket.steps?.find((s) => s.status === 'IN_PROGRESS' || s.status === 'ASSIGNED' || s.status === 'PENDING') ||
-        ticket.steps?.[0];
-      if (activeStep) {
-        setStatusStepId(activeStep.id || (activeStep as any).ticketStepId || activeStep.stepId || '');
-      }
-    }
-    setModalType('status');
-  }
-
-  // API 4: Cập nhật trạng thái tổng thể vé
-  async function handleStatusSubmit(target?: string) {
-    const statusToSet = target || newStatus;
-    setSubmitting(true);
-    setFeedback(null);
-    try {
-      const activeStepId =
-        statusStepId ||
-        ticket.steps?.find((s) => s.status === 'IN_PROGRESS' || s.status === 'ASSIGNED' || s.status === 'PENDING')?.id ||
-        (ticket.steps?.[0] as any)?.id ||
-        (ticket.steps?.[0] as any)?.ticketStepId ||
-        ticket.steps?.[0]?.stepId;
-
-      const updated = await updateStaffTicketStatus(ticketId, statusToSet, statusNote, activeStepId);
-      setTicket((prev) => ({
-        ...prev,
-        ...updated,
-        steps: mergeTicketStepsList(prev.steps, updated?.steps),
-        status: statusToSet,
-      }));
-      await refreshAllTicketSteps();
-      setFeedback({ type: 'success', message: `Đã cập nhật trạng thái hồ sơ sang "${statusInfo(statusToSet).label}".` });
-      setModalType(null);
-      setStatusNote('');
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : 'Cập nhật trạng thái thất bại.';
-      setFeedback({ type: 'error', message: msg });
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
-  // Cập nhật trạng thái cho từng bước cụ thể (Item 3)
+  // Cập nhật trạng thái cho từng bước cụ thể
   async function handleStepStatusChange(stepInstanceId: string, targetStatus: string) {
     if (!stepInstanceId) return;
+    const stepIdx = allSteps.findIndex((s) => getStepInstanceId(s) === stepInstanceId);
+    if (stepIdx < 0) return;
+
+    const activeStep = allSteps[stepIdx];
+    const access = getStepAccessState(activeStep, stepIdx);
+
+    if (!access.canOperate) {
+      setFeedback({
+        type: 'error',
+        message: access.lockReason || 'Bạn không thể thao tác trên bước này lúc này.',
+      });
+      return;
+    }
+
+    if (targetStatus.toUpperCase() === 'RESOLVED' && !access.hasEvidence) {
+      setFeedback({
+        type: 'error',
+        message: 'Vui lòng tải lên ít nhất 1 minh chứng cho bước này trước khi chuyển sang "Đã giải quyết".',
+      });
+      return;
+    }
+
     setSubmitting(true);
     setFeedback(null);
     try {
-      const activeStep = ticket.steps?.find(
-        (s) => (s.id || (s as any).ticketStepId || s.stepId) === stepInstanceId
-      );
-      const note = `Cập nhật bước "${getStepTitle(activeStep, 0)}" sang ${statusInfo(targetStatus).label}`;
+      const note = `Cập nhật bước "${getStepTitle(activeStep, stepIdx)}" sang ${statusInfo(targetStatus).label}`;
       const updated = await updateStaffTicketStatus(ticketId, targetStatus, note, stepInstanceId);
 
       setTicket((prev) => {
         const updatedSteps = (prev.steps || []).map((st) => {
-          const sId = st.id || (st as any).ticketStepId || st.stepId;
+          const sId = getStepInstanceId(st);
           if (sId === stepInstanceId) {
             return { ...st, status: targetStatus };
           }
@@ -379,7 +677,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
 
         const allStepsResolved =
           updatedSteps.length > 0 &&
-          updatedSteps.every((s) => s.status === 'RESOLVED' || s.status === 'COMPLETED');
+          updatedSteps.every((s) => isStepDoneStatus(s.status));
 
         return {
           ...prev,
@@ -406,24 +704,34 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
     }
   }
 
-  // API 5: Upload bằng chứng xử lý
+  // API 5: Upload minh chứng xử lý
   async function handleEvidenceSubmit() {
     if (evidenceFiles.length === 0) {
       setFeedback({ type: 'error', message: 'Vui lòng chọn ít nhất 1 tệp hình ảnh hoặc video minh chứng.' });
       return;
     }
-    setSubmitting(true);
-    setFeedback(null);
     const targetStepId =
       selectedStepId ||
-      (ticket.steps && ticket.steps.length > 0 ? (ticket.steps[0].id || ticket.steps[0].stepId) : undefined);
+      (eligibleStepsForEvidence.length > 0 ? getStepInstanceId(eligibleStepsForEvidence[0]) : undefined);
 
     if (!targetStepId) {
       setFeedback({
         type: 'error',
-        message: 'Hồ sơ chưa có bước xử lý để đính kèm minh chứng. Vui lòng kiểm tra lại danh sách bước.',
+        message: 'Không tìm thấy bước xử lý hợp lệ để đính kèm minh chứng.',
       });
       return;
+    }
+
+    const targetIdx = allSteps.findIndex((s) => getStepInstanceId(s) === targetStepId);
+    if (targetIdx >= 0) {
+      const access = getStepAccessState(allSteps[targetIdx], targetIdx);
+      if (!access.canOperate) {
+        setFeedback({
+          type: 'error',
+          message: access.lockReason || 'Bước này hiện đang bị khóa, không thể tải minh chứng.',
+        });
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -439,10 +747,9 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
         setEvidencesList((prev) => [...uploaded, ...prev]);
       }
 
-      // Cập nhật bằng chứng mới mà KHÔNG tự động chuyển trạng thái sang RESOLVED
       setTicket((prev) => {
         const updatedSteps = prev.steps?.map((st) => {
-          const sId = st.id || st.stepId;
+          const sId = getStepInstanceId(st);
           if (sId === targetStepId) {
             return {
               ...st,
@@ -458,23 +765,24 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
         };
       });
 
+      await refreshAllTicketSteps();
+
       setFeedback({
         type: 'success',
-        message: 'Đã tải lên bằng chứng thành công! Bạn có thể chuyển đổi trạng thái bước sang "Đã giải quyết" khi đã hoàn tất.',
+        message: 'Đã tải lên minh chứng thành công! Bước kế tiếp sẽ tự động mở khóa khi bước hiện tại hoàn tất.',
       });
       setEvidenceFiles([]);
       setEvidencePreviews([]);
       setResolutionNote('');
       setModalType(null);
     } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : 'Tải bằng chứng thất bại.';
+      const msg = err instanceof ApiError ? err.message : 'Tải minh chứng thất bại.';
       setFeedback({ type: 'error', message: msg });
     } finally {
       setSubmitting(false);
     }
   }
 
-  const isTicketCompleted = (ticket.status || '').toUpperCase() === 'COMPLETED';
   const si = statusInfo(ticket.status);
   const sv = sevInfo(ticket.severity || 'LOW');
   const pi = priorityInfo(ticket.priority || ticket.subCategories?.[0]?.priority);
@@ -483,7 +791,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
 
   return (
     <div className={PAGE_CONTAINER}>
-      {/* Thanh Điều hướng & Thao tác Đầu trang */}
+      {/* Thanh Điều hướng Đầu trang */}
       <PageHeader
         leading={<PageBackButton onClick={onBack} label="Quay lại" />}
         title="Chi tiết hồ sơ"
@@ -506,48 +814,6 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
           <span className="inline-flex items-center gap-1 truncate max-w-xl">
             <MapPinIcon className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" /> {ticket.address || 'Chưa xác định địa chỉ hiện trường'}
           </span>
-        }
-        actions={
-        !isTicketCompleted ? (
-        <>
-          {ticket.status === 'ASSIGNED' && (
-            <button
-              type="button"
-              onClick={() => handleStatusSubmit('IN_PROGRESS')}
-              disabled={submitting}
-              className="h-9 px-3.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
-            >
-              <PlayIcon className="w-3.5 h-3.5 text-white" /> Bắt đầu xử lý
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={() => openEvidenceModal()}
-            className="h-9 px-3.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
-          >
-            <CameraIcon className="w-3.5 h-3.5 text-white" /> Gửi minh chứng
-          </button>
-
-          <button
-            type="button"
-            onClick={() => openStatusModal()}
-            className="h-9 px-3.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
-          >
-            <SlidersIcon className="w-3.5 h-3.5 text-slate-700" /> Đổi trạng thái
-          </button>
-
-          {/* Nút gửi yêu cầu tới Quản lý (thay thế chuyển giao & từ chối) */}
-          <button
-            type="button"
-            onClick={() => openRequestModal()}
-            className="h-9 px-3.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700 font-semibold text-[12px] transition-all shadow-xs active:scale-95 cursor-pointer flex items-center gap-1.5"
-            title="Cán bộ kỹ thuật tạo yêu cầu gửi tới Quản lý điều phối"
-          >
-            <SendIcon className="w-3.5 h-3.5 text-orange-600" /> Gửi yêu cầu tới Quản lý điều phối
-          </button>
-        </>
-        ) : undefined
         }
       />
 
@@ -702,207 +968,430 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
 
         {/* CỘT PHẢI (7/12): QUY TRÌNH TỪNG BƯỚC & BẰNG CHỨNG XỬ LÝ */}
         <div className="lg:col-span-7 space-y-4">
-          {/* 1. KHỐI QUY TRÌNH CÁC BƯỚC XỬ LÝ (TÍCH HỢP ĐỔI TRẠNG THÁI & TẢI BẰNG CHỨNG TỪNG BƯỚC) */}
-          <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
-              <div>
-                <h3 className={SECTION_TITLE}>
-                  Quy trình xử lý theo từng bước ({ticket.steps?.length || 0})
-                </h3>
-                <p className="text-[12px] text-slate-500 mt-0.5">
-                  Cập nhật trạng thái tiến độ và đính kèm bằng chứng nghiệm thu cho từng bước
-                </p>
+          {/* 1. KHỐI QUY TRÌNH CÁC BƯỚC XỬ LÝ */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-5 shadow-xs">
+            {/* Header + Thanh tiến độ + Sơ đồ luồng tổng quan */}
+            <div className="space-y-3.5 pb-4 border-b border-slate-100">
+              <div className="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                  <h3 className={SECTION_TITLE}>Quy trình xử lý</h3>
+                  <p className="text-[12px] text-slate-500 mt-0.5">
+                    {allSteps.length > 0
+                      ? `Bạn phụ trách ${
+                          allSteps.filter((s) => isStepAssignedToCurrentUser(s, currentUser)).length
+                        }/${allSteps.length} bước`
+                      : 'Chưa có bước xử lý'}
+                  </p>
+                </div>
+                {allSteps.length > 0 && (
+                  <span className="text-[12px] font-semibold text-slate-600 tabular-nums">
+                    <span className="text-orange-600 font-bold">
+                      {allSteps.filter((s) => isStepDoneStatus(s.status)).length}
+                    </span>
+                    /{allSteps.length} xong
+                  </span>
+                )}
               </div>
-              {ticket.steps && ticket.steps.length > 0 && (
-                <span className="text-[11px] font-bold px-2.5 py-1 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
-                  {ticket.steps.filter((s) => s.status === 'RESOLVED' || s.status === 'COMPLETED').length}/{ticket.steps.length} bước xong
-                </span>
+
+              {allSteps.length > 0 && (
+                <div className="h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-orange-500 transition-all duration-300"
+                    style={{
+                      width: `${Math.round(
+                        (allSteps.filter((s) => isStepDoneStatus(s.status)).length / allSteps.length) * 100
+                      )}%`,
+                    }}
+                  />
+                </div>
               )}
-            </div>
 
-            {(!ticket.steps || ticket.steps.length === 0) ? (
-              <div className="p-6 text-center border border-dashed border-gray-200 rounded-2xl bg-gray-50/50 space-y-2">
-                <p className="text-[13px] font-bold text-gray-600">Hồ sơ chưa có danh sách quy trình các bước cụ thể</p>
-                <p className="text-[11px] text-gray-400">
-                  Cán bộ có thể sử dụng các nút "Bắt đầu xử lý", "Gửi bằng chứng" hoặc "Đổi trạng thái" ở thanh công cụ phía trên.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {ticket.steps.map((st, i) => {
-                  const stepInstanceId = st.id || (st as any).ticketStepId || st.stepId || '';
-                  const stInfo = statusInfo(st.status || 'PENDING');
-                  const isDone = st.status === 'RESOLVED' || st.status === 'COMPLETED';
-                  const readiness = checkStepReadiness(st, (ticket.steps || []) as any);
-
-                  return (
-                    <div
-                      key={stepInstanceId || i}
-                      className={`p-4 rounded-2xl border transition-all space-y-3 ${
-                        st.status === 'COMPLETED'
-                          ? 'bg-slate-50/90 border-slate-200'
-                          : st.status === 'RESOLVED'
-                          ? 'bg-orange-50/60 border-orange-300'
-                          : st.status === 'IN_PROGRESS'
-                          ? 'bg-orange-50/30 border-orange-200'
-                          : 'bg-white border-slate-200'
-                      }`}
-                    >
-                      {/* Tiêu đề bước & Hành động */}
-                      <div className="flex items-start justify-between gap-3 flex-wrap">
-                        <div className="flex items-start gap-2.5 min-w-[200px] flex-1">
+              {/* Sơ đồ luồng tổng quan (giống nhau 100% giữa mọi cán bộ) */}
+              {allSteps.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin">
+                  {allSteps.map((st, idx) => {
+                    const acc = getStepAccessState(st, idx);
+                    const isFlowLocked =
+                      acc.isMyStep && !acc.isDone && (acc.isLockedByDependency || acc.isLockedByActiveStep);
+                    return (
+                      <div key={acc.stepInstanceId || idx} className="flex items-center gap-1.5 flex-shrink-0">
+                        {idx > 0 && (
                           <span
-                            className={`w-6 h-6 rounded-lg font-bold text-xs flex items-center justify-center flex-shrink-0 mt-0.5 shadow-2xs ${
-                              st.status === 'COMPLETED'
-                                ? 'bg-slate-800 text-white'
-                                : st.status === 'RESOLVED'
-                                ? 'bg-orange-500 text-white'
-                                : st.status === 'IN_PROGRESS'
+                            className={`text-[11px] font-bold select-none ${
+                              acc.readiness.hasDependencies ? 'text-orange-400' : 'text-slate-300'
+                            }`}
+                            title={
+                              acc.readiness.hasDependencies
+                                ? 'Bước sau phụ thuộc bước trước'
+                                : 'Bước tiếp theo trong quy trình'
+                            }
+                          >
+                            {acc.readiness.hasDependencies ? '→' : '·'}
+                          </span>
+                        )}
+                        <div
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] transition-colors ${
+                            acc.isDone
+                              ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
+                              : acc.isMyStep && acc.canOperate
+                              ? 'bg-orange-50 border-orange-300 text-orange-900 font-semibold'
+                              : acc.isMyStep
+                              ? 'bg-white border-slate-200 text-slate-600'
+                              : 'bg-slate-50 border-slate-200/80 text-slate-500'
+                          }`}
+                        >
+                          <span
+                            className={`w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center flex-shrink-0 ${
+                              acc.isDone
+                                ? 'bg-emerald-600 text-white'
+                                : acc.isMyStep && acc.canOperate
                                 ? 'bg-orange-600 text-white'
-                                : 'bg-slate-200 text-slate-700'
+                                : isFlowLocked
+                                ? 'bg-slate-200 text-slate-500'
+                                : 'bg-slate-200 text-slate-600'
                             }`}
                           >
-                            {st.orderIndex !== undefined ? st.orderIndex + 1 : i + 1}
+                            {acc.isDone ? '✓' : acc.stepNumber}
                           </span>
-                          <div className="flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <h4 className="text-[13px] font-bold text-gray-900 leading-tight">
-                                {getStepTitle(st, i)}
-                              </h4>
-                              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${stInfo.cls}`}>
-                                {stInfo.label}
-                              </span>
-                            </div>
-
-                            {/* Người giải quyết & Khả năng làm ngay tức thì / Chờ bước phụ thuộc */}
-                            <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg bg-white border border-gray-200 text-[10px] shadow-2xs">
-                                <span className="text-gray-500 font-medium">Cán bộ kỹ thuật:</span>
-                                <span className="font-extrabold text-gray-900">
-                                  {readiness.assigneeName}
-                                </span>
-                              </div>
-
-                              {/* Huy hiệu: Có thể làm ngay tức thì hay Phải chờ */}
-                              {!isDone && (
-                                readiness.canDoNow ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-orange-50 text-orange-800 border border-orange-200 text-[10px] font-bold shadow-2xs">
-                                    <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-orange-500" /> Có thể làm ngay tức thì</span>
-                                    <span className="font-normal opacity-85">
-                                      ({readiness.hasDependencies ? 'Các bước tiền đề đã xong' : 'Bước độc lập'})
-                                    </span>
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold shadow-2xs">
-                                    <span className="inline-flex items-center gap-1"><span className="w-1.5 h-1.5 rounded-full bg-slate-400" /> Phải chờ bước phụ thuộc</span>
-                                    <span className="font-normal opacity-85">
-                                      ({readiness.pendingDependencies.length} bước chưa xong)
-                                    </span>
-                                  </span>
-                                )
-                              )}
-                            </div>
-
-                            {/* Chi tiết các bước phụ thuộc cần chờ */}
-                            {!isDone && !readiness.canDoNow && readiness.pendingDependencies.length > 0 && (
-                              <div className="mt-1.5 p-2 bg-slate-50 border border-slate-200 rounded-xl text-[10px] text-slate-700 flex items-center gap-1.5 flex-wrap">
-                                <span className="font-bold text-slate-800 flex items-center gap-1">
-                                  <span className="inline-flex items-center gap-1"><AlertTriangleIcon className="w-3 h-3 text-slate-500 flex-shrink-0" /> Phải chờ hoàn tất bước:</span>
-                                </span>
-                                {readiness.pendingDependencies.map((pd, pidx) => (
-                                  <span
-                                    key={pd.id || pidx}
-                                    className="px-2 py-0.5 rounded-md bg-white border border-slate-200 text-slate-800 text-[9px] font-semibold shadow-2xs inline-flex items-center gap-1"
-                                  >
-                                    <span>{pd.name}</span>
-                                    <span className="text-[8px] px-1 py-0.2 rounded bg-slate-100 text-slate-600 font-normal">
-                                      {pd.status === 'IN_PROGRESS' ? 'Đang xử lý' : 'Chưa xử lý'}
-                                    </span>
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-
-                            <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
-                              {st.notes || 'Thực hiện theo chỉ đạo của đơn vị quản lý chuyên trách.'}
-                            </p>
-                          </div>
-                        </div>
-
-                        {/* Các thao tác trực tiếp trên bước */}
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {/* Đổi trạng thái bước */}
-                          <div className="flex items-center gap-1.5 bg-white border border-gray-300 rounded-xl px-2.5 py-1.5 shadow-2xs">
-                            <span className="text-[11px] font-semibold text-slate-500">Trạng thái:</span>
-                            <select
-                              value={st.status || 'PENDING'}
-                              disabled={submitting || isTicketCompleted || st.status === 'COMPLETED'}
-                              onChange={(e) => handleStepStatusChange(stepInstanceId, e.target.value)}
-                              className="text-[11px] font-bold text-gray-800 bg-transparent outline-none cursor-pointer"
-                              title="Chọn để cập nhật trạng thái bước này"
-                            >
-                              <option value="PENDING">Chờ xử lý</option>
-                              <option value="IN_PROGRESS">Đang xử lý</option>
-                              <option value="RESOLVED">Đã giải quyết</option>
-                              {st.status === 'COMPLETED' && <option value="COMPLETED">Đã hoàn thành</option>}
-                            </select>
-                          </div>
-
-                          {!isTicketCompleted && st.status !== 'COMPLETED' && (
-                            <>
-                              {/* Tải bằng chứng cho bước */}
-                              <button
-                                type="button"
-                                onClick={() => openEvidenceForStep(stepInstanceId)}
-                                className="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px] transition-all shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
-                                title="Tải ảnh/video kết quả xử lý cho riêng bước này"
-                              >
-                                <CameraIcon className="w-3.5 h-3.5 text-white" />
-                                <span>Tải minh chứng</span>
-                              </button>
-
-                              {/* Báo cáo / Yêu cầu riêng cho bước */}
-                              <button
-                                type="button"
-                                onClick={() => openRequestModal(stepInstanceId, `Yêu cầu hỗ trợ bước: ${getStepTitle(st, i)}`)}
-                                className="px-2.5 py-1.5 rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-700 font-bold text-[11px] transition-all shadow-xs flex items-center gap-1 cursor-pointer active:scale-95"
-                                title="Gửi yêu cầu hoặc báo vướng mắc của bước này lên Quản lý điều phối"
-                              >
-                                <MessageSquareIcon className="w-3.5 h-3.5 text-orange-600" />
-                                <span>Báo vướng mắc</span>
-                              </button>
-                            </>
+                          <span className="max-w-[115px] truncate">{getStepTitle(st, idx)}</span>
+                          {acc.isMyStep && (
+                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-orange-100/90 text-orange-700">
+                              Bạn
+                            </span>
                           )}
                         </div>
                       </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
-                      {/* Danh sách ảnh bằng chứng đính kèm riêng cho bước này */}
-                      {st.evidences && st.evidences.length > 0 && (
-                        <div className="pt-2 border-t border-gray-200/60 space-y-1.5">
-                          <p className="text-[12px] font-semibold text-slate-600 flex items-center gap-1">
-                            <span className="inline-flex items-center gap-1"><PaperclipIcon className="w-3.5 h-3.5 text-gray-500" /> Minh chứng đã nộp cho bước</span> ({st.evidences.length}):
-                          </p>
-                          <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
-                            {st.evidences.map((ev, evIdx) => (
-                              <div
-                                key={ev.evidenceId || evIdx}
-                                onClick={() => setZoomUrl(ev.imageUrl)}
-                                className="group relative aspect-video rounded-lg overflow-hidden border border-gray-200 bg-gray-100 cursor-pointer shadow-2xs hover:shadow-xs"
-                                title="Nhấn để phóng to ảnh minh chứng"
-                              >
-                                <img
-                                  src={ev.imageUrl}
-                                  alt="Bằng chứng bước"
-                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                                />
-                                <div className="absolute inset-0 bg-black/20 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[9px] font-bold">
-                                  <span className="inline-flex items-center gap-1"><ZoomInIcon className="w-3 h-3 text-white" /> Xem</span>
-                                </div>
+            {allSteps.length === 0 ? (
+              <div className="py-8 px-4 text-center border border-dashed border-slate-200 rounded-xl bg-slate-50/50 space-y-1">
+                <p className="text-[13px] font-semibold text-slate-700">Hồ sơ chưa có danh sách bước xử lý</p>
+                <p className="text-[12px] text-slate-400">
+                  Vui lòng liên hệ Quản lý điều phối để thiết lập quy trình cho hồ sơ này.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-0">
+                {allSteps.map((st, i) => {
+                  const isLast = i === allSteps.length - 1;
+                  const access = getStepAccessState(st, i);
+                  const {
+                    stepInstanceId,
+                    stepNumber,
+                    readiness,
+                    isMyStep,
+                    statusUpper,
+                    isDone,
+                    isCompleted,
+                    hasEvidence,
+                    isLockedByDependency,
+                    isLockedByActiveStep,
+                    blockingActiveStep,
+                    blockingActiveIndex,
+                    canOperate,
+                    canMarkResolved,
+                    lockReason,
+                  } = access;
+                  const stInfo = statusInfo(st.status || 'PENDING');
+                  const isLockedForMe =
+                    isMyStep && !isDone && !isCompleted && (isLockedByDependency || isLockedByActiveStep);
+                  const needsEvidenceHint =
+                    canOperate && !isDone && !hasEvidence && statusUpper === 'IN_PROGRESS';
+
+                  const nodeClass = isDone
+                    ? 'bg-emerald-600 text-white border-emerald-600'
+                    : isMyStep && canOperate && statusUpper === 'IN_PROGRESS'
+                    ? 'bg-orange-600 text-white border-orange-600 ring-4 ring-orange-100'
+                    : isMyStep && canOperate
+                    ? 'bg-orange-50 text-orange-700 border-orange-300'
+                    : isLockedForMe
+                    ? 'bg-white text-slate-400 border-slate-300'
+                    : 'bg-slate-100 text-slate-500 border-slate-200';
+
+                  const connectorClass = isDone
+                    ? 'bg-emerald-300'
+                    : statusUpper === 'IN_PROGRESS'
+                    ? 'bg-orange-200'
+                    : 'bg-slate-200';
+
+                  const cardClass = !isMyStep
+                    ? 'bg-slate-50/60 border-slate-200/80'
+                    : isLockedForMe
+                    ? 'bg-slate-50/80 border-slate-200'
+                    : statusUpper === 'IN_PROGRESS'
+                    ? 'bg-white border-orange-300 shadow-xs'
+                    : 'bg-white border-slate-200 hover:border-slate-300';
+
+                  const shortLockMessage = isLockedByDependency
+                    ? `Chờ ${readiness.pendingDependencies
+                        .map((pd) => {
+                          const depInfo = readiness.dependencies.find((d) => d.id === pd.id);
+                          return typeof depInfo?.orderIndex === 'number'
+                            ? `B${depInfo.orderIndex + 1}`
+                            : pd.name;
+                        })
+                        .join(', ')}`
+                    : isLockedByActiveStep && blockingActiveStep
+                    ? `Chờ xong B${blockingActiveIndex + 1}`
+                    : '';
+
+                  return (
+                    <div key={stepInstanceId || i} className="flex gap-3.5">
+                      {/* CỘT TRÁI: Trục timeline nối liên tục Bước 1 -> 2 -> 3 */}
+                      <div className="flex flex-col items-center flex-shrink-0 w-7">
+                        <span
+                          className={`w-7 h-7 rounded-full border text-[11px] font-bold flex items-center justify-center flex-shrink-0 transition-all ${nodeClass}`}
+                          title={isLockedForMe ? lockReason : `Bước ${stepNumber}`}
+                        >
+                          {isDone ? (
+                            <CheckIcon className="w-3.5 h-3.5" />
+                          ) : isLockedForMe ? (
+                            <LockIcon className="w-3 h-3" />
+                          ) : (
+                            stepNumber
+                          )}
+                        </span>
+                        {!isLast && (
+                          <div className={`w-[2px] flex-1 my-1.5 rounded-full min-h-[20px] ${connectorClass}`} />
+                        )}
+                      </div>
+
+                      {/* CỘT PHẢI: Thẻ bước */}
+                      <div className={`flex-1 min-w-0 ${isLast ? '' : 'pb-4'}`}>
+                        <div className={`rounded-xl border transition-colors p-4 space-y-3 ${cardClass}`}>
+                          {/* Hàng tiêu đề & trạng thái */}
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0 space-y-1.5">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <h4
+                                  className={`text-[14px] font-bold leading-snug ${
+                                    !isMyStep || isLockedForMe ? 'text-slate-600' : 'text-slate-900'
+                                  }`}
+                                >
+                                  Bước {stepNumber}: {getStepTitle(st, i)}
+                                </h4>
+                                {isMyStep && (
+                                  <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
+                                    Của bạn
+                                  </span>
+                                )}
                               </div>
-                            ))}
+
+                              {/* Hàng ngữ cảnh: Người phụ trách + Ràng buộc dependsOn trực quan bằng icon & chip */}
+                              <div className="flex items-center gap-x-2.5 gap-y-1.5 text-[12px] text-slate-500 flex-wrap">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <UserIcon className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                                  <span className={isMyStep ? 'font-medium text-slate-700' : 'text-slate-500'}>
+                                    {readiness.assigneeName}
+                                  </span>
+                                </span>
+
+                                {!isMyStep && (
+                                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                                    <span>·</span>
+                                    <LockIcon className="w-3 h-3" />
+                                    <span>Chỉ xem</span>
+                                  </span>
+                                )}
+
+                                {readiness.hasDependencies && readiness.dependencies.length > 0 && (
+                                  <div className="inline-flex items-center gap-1.5 flex-wrap">
+                                    <span className="text-slate-300">|</span>
+                                    <LinkIcon
+                                      className={`w-3.5 h-3.5 flex-shrink-0 ${
+                                        readiness.canDoNow ? 'text-emerald-500' : 'text-amber-500'
+                                      }`}
+                                    />
+                                    {readiness.dependencies.map((dep, depIdx) => {
+                                      const depNum =
+                                        typeof dep.orderIndex === 'number' ? dep.orderIndex + 1 : null;
+                                      const isDepInProgress = !dep.isDone && dep.status === 'IN_PROGRESS';
+                                      return (
+                                        <span
+                                          key={dep.id || depIdx}
+                                          title={
+                                            dep.isDone
+                                              ? `Bước tiền đề ${depNum ? `B${depNum} · ` : ''}${dep.name} đã xong`
+                                              : `Cần hoàn thành ${depNum ? `B${depNum} · ` : ''}${dep.name} trước${
+                                                  isDepInProgress && !dep.hasEvidence
+                                                    ? ' (chưa nộp minh chứng)'
+                                                    : ''
+                                                }`
+                                          }
+                                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border text-[11px] font-medium ${
+                                            dep.isDone
+                                              ? 'bg-emerald-50/70 border-emerald-200 text-emerald-700'
+                                              : 'bg-amber-50/80 border-amber-200 text-amber-900'
+                                          }`}
+                                        >
+                                          {dep.isDone ? (
+                                            <CheckIcon className="w-3 h-3 text-emerald-600 flex-shrink-0" />
+                                          ) : (
+                                            <LockIcon
+                                              className={`w-3 h-3 flex-shrink-0 ${
+                                                isDepInProgress ? 'text-orange-500' : 'text-amber-600'
+                                              }`}
+                                            />
+                                          )}
+                                          {depNum !== null && (
+                                            <span className="font-mono-cf text-[10px] font-bold opacity-80">
+                                              B{depNum}
+                                            </span>
+                                          )}
+                                          <span className="truncate max-w-[140px]">{dep.name}</span>
+                                        </span>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+
+                              {st.notes && st.notes.trim() && (
+                                <p className="text-[12px] text-slate-500 leading-relaxed pt-0.5">
+                                  {st.notes}
+                                </p>
+                              )}
+                            </div>
+
+                            <span
+                              className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border whitespace-nowrap flex-shrink-0 ${stInfo.cls}`}
+                            >
+                              {stInfo.label}
+                            </span>
                           </div>
+
+                          {/* Minh chứng đã nộp của riêng bước này */}
+                          {st.evidences && st.evidences.length > 0 && (
+                            <div className="space-y-1.5 pt-1">
+                              <p className="text-[11px] font-semibold text-slate-500 inline-flex items-center gap-1">
+                                <PaperclipIcon className="w-3 h-3 text-slate-400" />
+                                <span>Minh chứng ({st.evidences.length})</span>
+                              </p>
+                              <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-2">
+                                {st.evidences.map((ev, evIdx) => (
+                                  <div
+                                    key={ev.evidenceId || evIdx}
+                                    onClick={() => setZoomUrl(ev.imageUrl)}
+                                    className="group relative aspect-video rounded-lg overflow-hidden border border-slate-200 bg-slate-100 cursor-pointer"
+                                    title="Nhấn để phóng to ảnh minh chứng"
+                                  >
+                                    <img
+                                      src={ev.imageUrl}
+                                      alt="Minh chứng bước"
+                                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                                    />
+                                    <div className="absolute inset-0 bg-black/25 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white text-[10px] font-semibold">
+                                      <ZoomInIcon className="w-3.5 h-3.5 text-white" />
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Thanh thao tác — chỉ hiện trên bước thuộc bạn khi đã mở khóa (hoặc đã duyệt hoàn thành) */}
+                          {isMyStep && (
+                            isCompleted ? (
+                              <div className="pt-3 border-t border-slate-100 inline-flex items-center gap-1.5 text-[12px] font-medium text-emerald-700 w-full">
+                                <CheckIcon className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                                <span>Đã duyệt hoàn thành</span>
+                              </div>
+                            ) : isLockedForMe ? (
+                              /* Bước chưa mở khóa: ẩn toàn bộ nút/dropdown thừa để thẻ gọn đẹp; chỉ hiện 1 dòng gọn nếu khóa do bước đang làm khác */
+                              isLockedByActiveStep && shortLockMessage ? (
+                                <div
+                                  className="pt-2.5 border-t border-slate-100 inline-flex items-center gap-1.5 text-[11.5px] font-medium text-slate-500 w-full"
+                                  title={lockReason}
+                                >
+                                  <LockIcon className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                                  <span>{shortLockMessage}</span>
+                                </div>
+                              ) : null
+                            ) : (
+                              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2.5 flex-wrap">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <div
+                                    className={`h-8 inline-flex items-center gap-1.5 rounded-lg px-2.5 border text-[12px] ${
+                                      !canOperate || submitting
+                                        ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                                        : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
+                                    }`}
+                                    title="Cập nhật trạng thái bước này"
+                                  >
+                                    <select
+                                      value={st.status || 'PENDING'}
+                                      disabled={submitting || !canOperate}
+                                      onChange={(e) => handleStepStatusChange(stepInstanceId, e.target.value)}
+                                      className={`text-[12px] font-semibold bg-transparent outline-none ${
+                                        !canOperate || submitting
+                                          ? 'text-slate-400 cursor-not-allowed'
+                                          : 'text-slate-800 cursor-pointer'
+                                      }`}
+                                    >
+                                      {statusUpper === 'ASSIGNED' && (
+                                        <option value="ASSIGNED">Đã phân công</option>
+                                      )}
+                                      <option value="PENDING">Chờ xử lý</option>
+                                      <option value="IN_PROGRESS">Đang xử lý</option>
+                                      <option
+                                        value="RESOLVED"
+                                        disabled={!canMarkResolved && statusUpper !== 'RESOLVED'}
+                                      >
+                                        Đã giải quyết
+                                      </option>
+                                    </select>
+                                  </div>
+
+                                  {needsEvidenceHint && (
+                                    <span
+                                      className="inline-flex items-center gap-1.5 text-[11px] text-orange-600 font-medium"
+                                      title="Tải minh chứng trước khi chuyển sang Đã giải quyết"
+                                    >
+                                      <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
+                                      <span>Thiếu minh chứng</span>
+                                    </span>
+                                  )}
+                                </div>
+
+                                {!isTicketCompleted && (
+                                  <div className="flex items-center gap-2">
+                                    <button
+                                      type="button"
+                                      disabled={submitting || !canOperate}
+                                      onClick={() =>
+                                        openRequestModal(
+                                          stepInstanceId,
+                                          `Yêu cầu hỗ trợ bước: ${getStepTitle(st, i)}`
+                                        )
+                                      }
+                                      className="h-8 px-3 rounded-lg text-[12px] font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                      title="Báo vướng mắc cho Quản lý điều phối"
+                                    >
+                                      <MessageSquareIcon className="w-3.5 h-3.5 text-slate-500" />
+                                      <span>Báo vướng mắc</span>
+                                    </button>
+
+                                    <button
+                                      type="button"
+                                      disabled={submitting || !canOperate}
+                                      onClick={() => openEvidenceForStep(stepInstanceId)}
+                                      className="h-8 px-3 rounded-lg text-[12px] font-semibold bg-orange-600 hover:bg-orange-700 text-white shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                      title="Tải ảnh/video minh chứng cho bước này"
+                                    >
+                                      <CameraIcon className="w-3.5 h-3.5 text-white" />
+                                      <span>Tải minh chứng</span>
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          )}
                         </div>
-                      )}
+                      </div>
                     </div>
                   );
                 })}
@@ -911,21 +1400,21 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
           </div>
 
           {/* 2. TỔNG HỢP TOÀN BỘ MINH CHỨNG HIỆN TRƯỜNG */}
-          <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4 shadow-xs">
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-xs">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100 flex-wrap gap-2">
               <div>
                 <h3 className={SECTION_TITLE}>
-                  Kho minh chứng & hình ảnh tổng hợp ({evidencesList.length})
+                  Kho minh chứng tổng hợp ({evidencesList.length})
                 </h3>
                 <p className="text-[12px] text-slate-500 mt-0.5">
                   Toàn bộ hình ảnh, video nghiệm thu đã tải lên của hồ sơ
                 </p>
               </div>
-              {!isTicketCompleted && (
+              {!isTicketCompleted && eligibleStepsForEvidence.length > 0 && (
                 <button
                   type="button"
                   onClick={() => openEvidenceModal()}
-                  className="px-3 py-1.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-[11px] transition-all shadow-xs cursor-pointer active:scale-95"
+                  className="h-8 px-3 rounded-lg bg-orange-600 hover:bg-orange-700 text-white font-semibold text-[12px] transition-colors shadow-2xs cursor-pointer"
                 >
                   + Tải thêm minh chứng
                 </button>
@@ -1041,7 +1530,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
             </div>
 
             {/* Bước liên quan (tùy chọn) */}
-            {ticket.steps && ticket.steps.length > 0 && (
+            {allSteps.length > 0 && (
               <div>
                 <label className="text-[11px] font-bold text-gray-600 block mb-1">
                   Bước xử lý liên quan (tùy chọn):
@@ -1052,11 +1541,20 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                   className="w-full bg-gray-50 border border-gray-300 rounded-xl p-2.5 text-xs text-gray-800 font-medium outline-none focus:border-orange-500"
                 >
                   <option value="">-- Toàn bộ hồ sơ (Không gắn riêng bước cụ thể) --</option>
-                  {ticket.steps.map((st, i) => {
-                    const stId = st.id || (st as any).ticketStepId || st.stepId || '';
+                  {allSteps.map((st, i) => {
+                    const access = getStepAccessState(st, i);
                     return (
-                      <option key={stId || i} value={stId}>
-                        Bước {st.orderIndex !== undefined ? st.orderIndex + 1 : i + 1}: {getStepTitle(st, i)} ({statusInfo(st.status || 'PENDING').label})
+                      <option
+                        key={access.stepInstanceId || i}
+                        value={access.stepInstanceId}
+                        disabled={!access.canOperate}
+                      >
+                        Bước {access.stepNumber}: {getStepTitle(st, i)} ({statusInfo(st.status || 'PENDING').label})
+                        {!access.isMyStep
+                          ? ' — Cán bộ khác'
+                          : !access.canOperate
+                          ? ' — Đang khóa'
+                          : ''}
                       </option>
                     );
                   })}
@@ -1126,76 +1624,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
         </div>
       )}
 
-      {/* ================= MODAL 4: ĐỔI TRẠNG THÁI (API 4) ================= */}
-      {modalType === 'status' && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-gray-200 max-w-md w-full p-6 space-y-4 shadow-xl">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-              <h3 className="text-base font-bold text-gray-900 flex items-center gap-1.5"><SlidersIcon className="w-4 h-4 text-gray-700" /> Cập nhật trạng thái hồ sơ</h3>
-              <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-gray-700 cursor-pointer">✕</button>
-            </div>
-            {/* Chọn bước áp dụng nếu vé có steps */}
-            {ticket.steps && ticket.steps.length > 0 && (
-              <div>
-                <label className="text-[11px] font-bold text-gray-500 block mb-1.5">Bước quy trình áp dụng:</label>
-                <select
-                  value={statusStepId}
-                  onChange={(e) => setStatusStepId(e.target.value)}
-                  className="w-full bg-gray-50 border border-gray-300 rounded-xl p-2.5 text-xs text-gray-800 font-semibold outline-none focus:border-orange-500 cursor-pointer"
-                >
-                  {ticket.steps.map((st, i) => (
-                    <option key={st.id || (st as any).ticketStepId || st.stepId || i} value={st.id || (st as any).ticketStepId || st.stepId || ''}>
-                      {getStepTitle(st, i)} ({statusInfo(st.status || 'PENDING').label})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-            <div>
-              <label className="text-[11px] font-bold text-gray-500 block mb-1.5">Trạng thái mới:</label>
-              <select
-                value={newStatus}
-                onChange={(e) => setNewStatus(e.target.value)}
-                className="w-full bg-gray-50 border border-gray-300 rounded-xl p-2.5 text-xs text-gray-800 font-semibold outline-none focus:border-orange-500"
-              >
-                <option value="ASSIGNED">Đã phân công</option>
-                <option value="IN_PROGRESS">Đang xử lý</option>
-                <option value="RESOLVED">Đã giải quyết</option>
-                <option value="CANCELLED">Đã hủy</option>
-              </select>
-            </div>
-            <div>
-              <label className="text-[11px] font-bold text-gray-500 block mb-1.5">Ghi chú trạng thái:</label>
-              <textarea
-                value={statusNote}
-                onChange={(e) => setStatusNote(e.target.value)}
-                rows={3}
-                placeholder="Nhập ghi chú cập nhật tiến độ (tùy chọn)..."
-                className="w-full bg-gray-50 border border-gray-300 rounded-xl p-2.5 text-xs text-gray-800 outline-none focus:border-orange-500 resize-none font-medium"
-              />
-            </div>
-            <div className="flex gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setModalType(null)}
-                className="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-600 font-semibold text-xs hover:bg-gray-50 cursor-pointer"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                onClick={() => handleStatusSubmit()}
-                disabled={submitting}
-                className="flex-1 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs cursor-pointer disabled:opacity-50"
-              >
-                {submitting ? 'Đang lưu...' : 'Lưu trạng thái'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ================= MODAL 5: GỬI BẰNG CHỨNG XỬ LÝ (API 5) ================= */}
+      {/* ================= MODAL: GỬI MINH CHỨNG XỬ LÝ (API 5) ================= */}
       {modalType === 'evidence' && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl border border-gray-200 max-w-lg w-full p-6 space-y-4 shadow-xl">
@@ -1205,7 +1634,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
             </div>
 
             {/* Chọn bước nếu hồ sơ có nhiều bước */}
-            {ticket.steps && ticket.steps.length > 0 ? (
+            {allSteps.length > 0 ? (
               <div>
                 <label className="text-[11px] font-bold text-gray-500 block mb-1.5">
                   Bước xử lý áp dụng:
@@ -1215,11 +1644,23 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                   onChange={(e) => setSelectedStepId(e.target.value)}
                   className="w-full bg-gray-50 border border-gray-300 rounded-xl p-2.5 text-xs text-gray-800 font-semibold outline-none focus:border-orange-500 cursor-pointer"
                 >
-                  {ticket.steps.map((st, i) => (
-                    <option key={st.id || (st as any).ticketStepId || st.stepId || i} value={st.id || (st as any).ticketStepId || st.stepId || ''}>
-                      {getStepTitle(st, i)} ({statusInfo(st.status || 'PENDING').label})
-                    </option>
-                  ))}
+                  {allSteps.map((st, i) => {
+                    const access = getStepAccessState(st, i);
+                    return (
+                      <option
+                        key={access.stepInstanceId || i}
+                        value={access.stepInstanceId}
+                        disabled={!access.canOperate}
+                      >
+                        Bước {access.stepNumber}: {getStepTitle(st, i)} ({statusInfo(st.status || 'PENDING').label})
+                        {!access.isMyStep
+                          ? ' — Cán bộ khác phụ trách'
+                          : !access.canOperate
+                          ? ' — Đang khóa'
+                          : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             ) : (

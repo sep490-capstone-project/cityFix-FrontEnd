@@ -20,6 +20,8 @@ export interface StaffTicketStep {
   assigneeName?: string;
   status?: string;
   orderIndex?: number;
+  dependsOnStepIds?: string[];
+  dependsOn?: string[];
   startedAt?: string;
   completedAt?: string;
   deadline?: string | null;
