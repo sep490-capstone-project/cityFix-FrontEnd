@@ -15,7 +15,18 @@ import StaffApp from './staff/StaffApp';
 import ManagerApp from './manager/ManagerApp';
 import { Ticket } from './data';
 import cityfixLogo from './assets/cityfix-logo.png';
-import { logout, getAccessToken, getRefreshToken, refreshAccessToken, decodeJwt, getProfile, SESSION_EXPIRED_EVENT } from './services';
+import {
+  logout,
+  getAccessToken,
+  getRefreshToken,
+  refreshAccessToken,
+  decodeJwt,
+  getProfile,
+  SESSION_EXPIRED_EVENT,
+  connectWebSocket,
+  disconnectWebSocket,
+  subscribeWebSocketNotification,
+} from './services';
 import { NotificationBell } from './components';
 import { setDocumentTitle } from './components/PageHeader';
 
@@ -66,7 +77,7 @@ function MainApp() {
   const [settingsOpen, setSettingsOpen] = useState<boolean>(() => reduxState.currentPage === 'settings');
   const [previousAdminPage, setPreviousAdminPage] = useState<Page>('dashboard');
   const [selectedTicketObj, setSelectedTicketObj] = useState<Ticket | null>(null);
-  const { message: messageApi, modal } = AntdApp.useApp();
+  const { message: messageApi, modal, notification: notificationApi } = AntdApp.useApp();
   const authPageRef = useRef<AuthPage>(authPage);
   const isManualLogoutRef = useRef<boolean>(false);
 
@@ -190,6 +201,7 @@ function MainApp() {
       if (isManualLogoutRef.current || authPageRef.current !== 'app') {
         return;
       }
+      disconnectWebSocket();
       dispatch(resetUser());
       setAuthPage('login');
       messageApi.warning('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
@@ -200,6 +212,43 @@ function MainApp() {
       window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
     };
   }, [dispatch, messageApi]);
+
+  // Quản lý kết nối STOMP WebSocket real-time theo phiên đăng nhập của từng tab
+  useEffect(() => {
+    if (authPage !== 'app') {
+      disconnectWebSocket();
+      return;
+    }
+
+    const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    let active = true;
+
+    if (userId && UUID_REGEX.test(userId)) {
+      connectWebSocket(userId);
+    } else if (getAccessToken()) {
+      getProfile()
+        .then((p) => {
+          if (active && p?.userId && UUID_REGEX.test(p.userId)) {
+            connectWebSocket(p.userId);
+          }
+        })
+        .catch(() => {});
+    }
+
+    const unsubscribe = subscribeWebSocketNotification((item) => {
+      notificationApi.info({
+        message: item.title || 'Thông báo mới',
+        description: item.content || 'Bạn có cập nhật mới từ hệ thống CityFix.',
+        placement: 'topRight',
+        duration: 5,
+      });
+    });
+
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [authPage, userId, notificationApi]);
 
   function showToast(msg: string) {
     messageApi.open({
@@ -225,6 +274,7 @@ function MainApp() {
       okButtonProps: { danger: true },
       onOk: async () => {
         isManualLogoutRef.current = true;
+        disconnectWebSocket();
         try {
           await logout();
         } catch (e) {
@@ -513,7 +563,7 @@ function MainApp() {
           {page === 'dashboard' && <Dashboard onOpenTicket={(id, tObj) => navigate('ticket-detail', id, tObj)} onViewAll={() => navigate('tickets')} />}
           {page === 'tickets' && <TicketList onOpenTicket={(id, tObj) => navigate('ticket-detail', id, tObj)} />}
           {page === 'ticket-detail' && <TicketDetail ticket={ticket} ticketId={selectedId || selectedTicketObj?.ticketId} onBack={() => navigate(previousAdminPage || 'dashboard')} />}
-          {page === 'analytics' && <Analytics />}
+          {page === 'analytics' && <Analytics onOpenTicket={(id) => navigate('ticket-detail', id)} />}
           {page === 'users' && <UserManagement />}
           {page === 'steps' && <AdminSteps />}
           {page === 'ai-prompts' && <AdminAiPrompts />}

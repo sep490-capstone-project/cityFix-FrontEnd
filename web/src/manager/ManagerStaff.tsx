@@ -12,6 +12,12 @@ import {
   ManagerTicketItem,
   ApiError,
   matchesSearch,
+  getStaffDeadlineViolations,
+  getStaffDeadlineViolationByStaffId,
+  StaffDeadlineViolationSummary,
+  formatViolationDateTime,
+  formatOverdueDuration,
+  getViolationCompletionDisplay,
 } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
 import PageHeader, {
@@ -173,6 +179,27 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
   const [selectedUser, setSelectedUser] = useState<EnrichedStaffMember | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+  // Thống kê trễ deadline theo tháng (GET /api/v1/staff/deadline-violations & /{staffId})
+  const nowDate = useMemo(() => new Date(), []);
+  const [violationMonth, setViolationMonth] = useState<number>(nowDate.getMonth() + 1);
+  const [violationYear, setViolationYear] = useState<number>(nowDate.getFullYear());
+  const [violationsByStaffId, setViolationsByStaffId] = useState<Record<string, StaffDeadlineViolationSummary>>({});
+  const [loadingViolations, setLoadingViolations] = useState<boolean>(false);
+
+  // Chi tiết trễ deadline của nhân sự đang mở trong Modal
+  const [modalMonth, setModalMonth] = useState<number>(nowDate.getMonth() + 1);
+  const [modalYear, setModalYear] = useState<number>(nowDate.getFullYear());
+  const [selectedUserViolation, setSelectedUserViolation] = useState<StaffDeadlineViolationSummary | null>(null);
+  const [loadingSelectedViolation, setLoadingSelectedViolation] = useState<boolean>(false);
+
+  const yearOptions = useMemo(() => {
+    const base = nowDate.getFullYear();
+    const set = new Set<number>([base - 2, base - 1, base, base + 1, violationYear, modalYear]);
+    return Array.from(set)
+      .filter((y) => y >= 2000 && y <= 2100)
+      .sort((a, b) => b - a);
+  }, [nowDate, violationYear, modalYear]);
+
   const loggedInManager: DepartmentStaffUser | null = useMemo(() => {
     if (!currentUser?.userId && !currentUser?.fullName) return null;
     return {
@@ -302,6 +329,79 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
   useEffect(() => {
     loadDepartments();
   }, [loadDepartments]);
+
+  const loadViolationsList = useCallback(async () => {
+    setLoadingViolations(true);
+    try {
+      const list = await getStaffDeadlineViolations({
+        departmentId: selectedDeptId !== 'all' ? selectedDeptId : undefined,
+        month: violationMonth,
+        year: violationYear,
+      });
+      const map: Record<string, StaffDeadlineViolationSummary> = {};
+      list.forEach((item) => {
+        if (item.staffId) map[item.staffId] = item;
+        if (item.staffEmail) map[item.staffEmail.toLowerCase()] = item;
+      });
+      setViolationsByStaffId(map);
+    } catch (err) {
+      console.warn('Lỗi tải thống kê trễ deadline nhân viên:', err);
+    } finally {
+      setLoadingViolations(false);
+    }
+  }, [selectedDeptId, violationMonth, violationYear]);
+
+  useEffect(() => {
+    loadViolationsList();
+  }, [loadViolationsList]);
+
+  const getStaffViolationSummary = useCallback(
+    (staff: { userId?: string; email?: string }): StaffDeadlineViolationSummary | undefined => {
+      if (staff.userId && violationsByStaffId[staff.userId]) {
+        return violationsByStaffId[staff.userId];
+      }
+      if (staff.email && violationsByStaffId[staff.email.toLowerCase()]) {
+        return violationsByStaffId[staff.email.toLowerCase()];
+      }
+      return undefined;
+    },
+    [violationsByStaffId]
+  );
+
+  useEffect(() => {
+    if (selectedUser) {
+      setModalMonth(violationMonth);
+      setModalYear(violationYear);
+    } else {
+      setSelectedUserViolation(null);
+    }
+  }, [selectedUser, violationMonth, violationYear]);
+
+  useEffect(() => {
+    if (!selectedUser || selectedUser.role === 'MANAGER' || !selectedUser.userId) {
+      setSelectedUserViolation(null);
+      return;
+    }
+    let active = true;
+    setLoadingSelectedViolation(true);
+    getStaffDeadlineViolationByStaffId(selectedUser.userId, {
+      month: modalMonth,
+      year: modalYear,
+    })
+      .then((res) => {
+        if (active) setSelectedUserViolation(res);
+      })
+      .catch((err) => {
+        console.warn('Lỗi tải chi tiết trễ deadline của nhân viên:', err);
+        if (active) setSelectedUserViolation(null);
+      })
+      .finally(() => {
+        if (active) setLoadingSelectedViolation(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedUser, modalMonth, modalYear]);
 
   // Tính chính xác khối lượng hồ sơ đang xử lý và đã hoàn tất cho từng cán bộ (tránh đếm trùng hoặc đếm nhầm bước COMPLETED là đang làm)
   const staffWorkload = useMemo(() => {
@@ -977,6 +1077,37 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
             </select>
           </div>
 
+          {/* Bộ lọc Tháng/Năm thống kê trễ deadline */}
+          <div className="flex items-center gap-1.5 flex-shrink-0 w-full lg:w-auto">
+            <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+              Trễ hạn:
+            </span>
+            <select
+              value={violationMonth}
+              onChange={(e) => setViolationMonth(Number(e.target.value))}
+              className="h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[12px] font-semibold text-slate-700 outline-none focus:border-orange-500 focus:bg-white transition-colors cursor-pointer"
+              title="Tháng thống kê trễ deadline"
+            >
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                <option key={m} value={m}>
+                  Tháng {m}
+                </option>
+              ))}
+            </select>
+            <select
+              value={violationYear}
+              onChange={(e) => setViolationYear(Number(e.target.value))}
+              className="h-9 px-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[12px] font-semibold text-slate-700 outline-none focus:border-orange-500 focus:bg-white transition-colors cursor-pointer"
+              title="Năm thống kê trễ deadline"
+            >
+              {yearOptions.map((y) => (
+                <option key={y} value={y}>
+                  {y}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {hasActiveFilter && (
             <button
               type="button"
@@ -1278,29 +1409,43 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                                 </div>
 
                                 {/* Thanh tải công việc trực quan (chỉ dùng tông Cam & Slate) */}
-                                {!isManager && (
-                                  <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5">
-                                    <div className="flex items-center justify-between text-[11px]">
-                                      <span className="text-slate-500">
-                                        Đang làm: <strong className="text-orange-600">{activeTasks}</strong>
-                                      </span>
-                                      <span className="text-slate-500">
-                                        Hoàn thành: <strong className="text-slate-800">{completedTasks}</strong>
-                                      </span>
+                                {!isManager && (() => {
+                                  const vSummary = getStaffViolationSummary(staff);
+                                  const vCount = vSummary?.totalViolations ?? 0;
+                                  return (
+                                    <div className="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5">
+                                      <div className="flex items-center justify-between text-[11px] gap-2 flex-wrap">
+                                        <span className="text-slate-500">
+                                          Đang làm: <strong className="text-orange-600">{activeTasks}</strong>
+                                        </span>
+                                        <span className="text-slate-500">
+                                          Hoàn thành: <strong className="text-slate-800">{completedTasks}</strong>
+                                        </span>
+                                        <span
+                                          className={`px-1.5 py-0.5 rounded-md font-semibold border ${
+                                            vCount > 0
+                                              ? 'bg-red-50 text-red-700 border-red-200'
+                                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                          }`}
+                                          title={`Số lần trễ deadline trong tháng ${violationMonth}/${violationYear}`}
+                                        >
+                                          Trễ T{violationMonth}: {loadingViolations ? '…' : vCount}
+                                        </span>
+                                      </div>
+                                      <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                        <div
+                                          className="h-full bg-orange-500 rounded-full transition-all duration-300"
+                                          style={{
+                                            width:
+                                              totalTasks === 0
+                                                ? '0%'
+                                                : `${Math.max(activeTasks > 0 ? 18 : 0, doneRatio)}%`,
+                                          }}
+                                        />
+                                      </div>
                                     </div>
-                                    <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                      <div
-                                        className="h-full bg-orange-500 rounded-full transition-all duration-300"
-                                        style={{
-                                          width:
-                                            totalTasks === 0
-                                              ? '0%'
-                                              : `${Math.max(activeTasks > 0 ? 18 : 0, doneRatio)}%`,
-                                        }}
-                                      />
-                                    </div>
-                                  </div>
-                                )}
+                                  );
+                                })()}
                               </div>
 
                               {/* Hàng thao tác dưới cùng */}
@@ -1368,6 +1513,9 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                   <th className="py-3.5 px-4">Cơ quan phụ trách</th>
                   <th className="py-3.5 px-4">Thông tin liên hệ</th>
                   <th className="py-3.5 px-4">Khối lượng công việc</th>
+                  <th className="py-3.5 px-4 whitespace-nowrap">
+                    Trễ hạn T{String(violationMonth).padStart(2, '0')}/{violationYear}
+                  </th>
                   <th className="py-3.5 px-4">Mã nhân sự</th>
                   <th className="py-3.5 px-4 text-right">Thao tác</th>
                 </tr>
@@ -1375,7 +1523,7 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
               <tbody className="divide-y divide-slate-100 text-[13px]">
                 {filteredStaffList.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-14 text-center text-slate-400">
+                    <td colSpan={8} className="py-14 text-center text-slate-400">
                       Không có nhân sự nào khớp với bộ lọc hiện tại
                     </td>
                   </tr>
@@ -1470,6 +1618,25 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                           )}
                         </td>
 
+                        <td className="py-3.5 px-4">
+                          {isManager ? (
+                            <span className="text-[12px] text-slate-400">—</span>
+                          ) : (() => {
+                            const vCount = getStaffViolationSummary(st)?.totalViolations ?? 0;
+                            return (
+                              <span
+                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                  vCount > 0
+                                    ? 'bg-red-50 text-red-700 border-red-200'
+                                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                }`}
+                              >
+                                {loadingViolations ? '…' : `${vCount} lần`}
+                              </span>
+                            );
+                          })()}
+                        </td>
+
                         <td
                           className="py-3.5 px-4 font-mono-cf text-[11px] text-slate-600"
                           onClick={(e) => e.stopPropagation()}
@@ -1531,7 +1698,7 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="relative bg-white border border-slate-200 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl max-h-[88vh] flex flex-col screen-enter"
+              className="relative bg-white border border-slate-200 rounded-2xl max-w-2xl w-full overflow-hidden shadow-2xl max-h-[88vh] flex flex-col screen-enter"
             >
               <div className="h-1 bg-orange-500 w-full flex-shrink-0" />
 
@@ -1570,26 +1737,51 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
               {/* Modal Body */}
               <div className="p-6 space-y-4 overflow-y-auto text-[13px]">
                 {/* Thống kê công việc đồng bộ tông Cam - Slate */}
-                {selectedUser.role !== 'MANAGER' && (
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="p-3.5 rounded-xl bg-orange-50/70 border border-orange-200 text-center">
-                      <p className="font-display text-2xl font-extrabold text-orange-600 tabular-nums">
-                        {getActiveTaskCount(selectedUser.userId)}
-                      </p>
-                      <p className="text-[12px] font-semibold text-orange-900 mt-0.5">
-                        Hồ sơ đang xử lý
-                      </p>
+                {selectedUser.role !== 'MANAGER' && (() => {
+                  const modalViolationCount = selectedUserViolation?.totalViolations ?? 0;
+                  return (
+                    <div className="grid grid-cols-3 gap-3">
+                      <div className="p-3.5 rounded-xl bg-orange-50/70 border border-orange-200 text-center">
+                        <p className="font-display text-2xl font-extrabold text-orange-600 tabular-nums">
+                          {getActiveTaskCount(selectedUser.userId)}
+                        </p>
+                        <p className="text-[11px] font-semibold text-orange-900 mt-0.5">
+                          Hồ sơ đang xử lý
+                        </p>
+                      </div>
+                      <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-center">
+                        <p className="font-display text-2xl font-extrabold text-slate-900 tabular-nums">
+                          {getCompletedTaskCount(selectedUser.userId)}
+                        </p>
+                        <p className="text-[11px] font-semibold text-slate-600 mt-0.5">
+                          Hồ sơ đã hoàn thành
+                        </p>
+                      </div>
+                      <div
+                        className={`p-3.5 rounded-xl border text-center ${
+                          modalViolationCount > 0
+                            ? 'bg-red-50/80 border-red-200'
+                            : 'bg-emerald-50/70 border-emerald-200'
+                        }`}
+                      >
+                        <p
+                          className={`font-display text-2xl font-extrabold tabular-nums ${
+                            modalViolationCount > 0 ? 'text-red-600' : 'text-emerald-600'
+                          }`}
+                        >
+                          {loadingSelectedViolation ? '…' : modalViolationCount}
+                        </p>
+                        <p
+                          className={`text-[11px] font-semibold mt-0.5 ${
+                            modalViolationCount > 0 ? 'text-red-800' : 'text-emerald-800'
+                          }`}
+                        >
+                          Trễ hạn T{String(modalMonth).padStart(2, '0')}/{modalYear}
+                        </p>
+                      </div>
                     </div>
-                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-center">
-                      <p className="font-display text-2xl font-extrabold text-slate-900 tabular-nums">
-                        {getCompletedTaskCount(selectedUser.userId)}
-                      </p>
-                      <p className="text-[12px] font-semibold text-slate-600 mt-0.5">
-                        Hồ sơ đã hoàn thành
-                      </p>
-                    </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Thông tin liên hệ & cơ quan */}
                 <div className="p-4 bg-slate-50/80 rounded-xl space-y-2.5 border border-slate-200/80 text-[12px]">
@@ -1666,6 +1858,122 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                     </div>
                   );
                 })()}
+
+                {/* Lịch sử trễ deadline theo tháng (GET /api/v1/staff/deadline-violations/{staffId}) */}
+                {selectedUser.role !== 'MANAGER' && selectedUser.userId && (
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-[12px] font-bold text-slate-800">
+                        Thống kê trễ deadline theo tháng
+                      </p>
+                      <div className="flex items-center gap-1.5">
+                        <select
+                          value={modalMonth}
+                          onChange={(e) => setModalMonth(Number(e.target.value))}
+                          className="h-7 px-2 text-[11px] font-semibold bg-white border border-slate-200 rounded-lg text-slate-700 outline-none focus:border-orange-500 cursor-pointer"
+                        >
+                          {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                            <option key={m} value={m}>
+                              Tháng {m}
+                            </option>
+                          ))}
+                        </select>
+                        <select
+                          value={modalYear}
+                          onChange={(e) => setModalYear(Number(e.target.value))}
+                          className="h-7 px-2 text-[11px] font-semibold bg-white border border-slate-200 rounded-lg text-slate-700 outline-none focus:border-orange-500 cursor-pointer"
+                        >
+                          {yearOptions.map((y) => (
+                            <option key={y} value={y}>
+                              {y}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+
+                    {loadingSelectedViolation ? (
+                      <div className="p-4 text-center rounded-xl border border-slate-200 bg-slate-50/60 text-[12px] text-slate-400">
+                        Đang tải thống kê trễ deadline...
+                      </div>
+                    ) : !selectedUserViolation || selectedUserViolation.violations.length === 0 ? (
+                      <div className="p-3.5 rounded-xl border border-emerald-200 bg-emerald-50/50 text-[12px] text-emerald-700 font-medium">
+                        Không có lần trễ deadline nào trong tháng {String(modalMonth).padStart(2, '0')}/{modalYear}.
+                      </div>
+                    ) : (
+                      <div className="space-y-2 max-h-56 overflow-y-auto pr-0.5">
+                        {selectedUserViolation.violations.map((v, idx) => {
+                          const vSt = statusInfo(v.stepStatus as any);
+                          const overdueText = formatOverdueDuration(
+                            v.deadline,
+                            v.completedAt || v.missedAt
+                          );
+                          return (
+                            <div
+                              key={v.id || `${v.ticketStepId}-${idx}`}
+                              className="p-3 rounded-xl border border-red-200/80 bg-red-50/30 space-y-2 text-[11px]"
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="font-bold text-slate-900 text-[12px]">
+                                      {v.stepName || 'Bước xử lý'}
+                                    </span>
+                                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${vSt.cls}`}>
+                                      {vSt.label}
+                                    </span>
+                                    {overdueText && (
+                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200">
+                                        {overdueText}
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                                {v.ticketId && onOpenTicket && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setSelectedUser(null);
+                                      onOpenTicket(v.ticketId);
+                                    }}
+                                    className="font-mono-cf font-bold text-orange-600 hover:text-orange-700 hover:underline flex-shrink-0 cursor-pointer"
+                                  >
+                                    #{v.ticketId.slice(0, 8)} →
+                                  </button>
+                                )}
+                              </div>
+                              <div className="grid grid-cols-3 gap-2 pt-1.5 border-t border-red-100">
+                                <div>
+                                  <span className="text-slate-400 block text-[10px]">Hạn xử lý</span>
+                                  <span className="font-mono-cf font-semibold text-slate-800">
+                                    {formatViolationDateTime(v.deadline)}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-red-500 block text-[10px]">Ghi nhận trễ</span>
+                                  <span className="font-mono-cf font-semibold text-red-700">
+                                    {formatViolationDateTime(v.missedAt)}
+                                  </span>
+                                </div>
+                                <div>
+                                  <span className="text-slate-400 block text-[10px]">Hoàn thành</span>
+                                  {(() => {
+                                    const comp = getViolationCompletionDisplay(v);
+                                    return (
+                                      <span className={`font-mono-cf font-semibold ${comp.toneClass}`}>
+                                        {comp.text}
+                                      </span>
+                                    );
+                                  })()}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {/* Mã định danh cán bộ */}
                 {selectedUser.userId && (

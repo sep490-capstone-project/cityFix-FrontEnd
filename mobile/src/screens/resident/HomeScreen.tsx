@@ -32,6 +32,7 @@ import {
 } from '../../api';
 import ResidentChatModal from './ResidentChatModal';
 import SOSTicketDetailModal from './SOSTicketDetailModal';
+import { subscribeMobileNotifications } from '../../services/websocket';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -299,6 +300,23 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
     setSelectedDetailIsSos(isSos);
     setSosDetailVisible(true);
   }, []);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeMobileNotifications((incoming) => {
+      if (!incoming.read) {
+        setUnreadCount((prev) => prev + 1);
+      }
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        loadHomeData(false);
+      }, 1200);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [loadHomeData]);
 
   const handleUpvoteCommunityTicket = useCallback(
     async (ticketId: string) => {

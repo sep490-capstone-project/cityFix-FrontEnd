@@ -22,6 +22,7 @@ import {
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { AuthUser } from '../LoginScreen';
 import { Haptics } from '../../utils/haptics';
+import { subscribeMobileNotifications } from '../../services/websocket';
 import {
   getMyReportedTickets,
   getMyUpvotedTickets,
@@ -250,6 +251,20 @@ export default function MyReportsScreen({ navigate, authUser, openTicket, filter
 
   useEffect(() => {
     fetchTickets();
+  }, [fetchTickets]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeMobileNotifications(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        fetchTickets(false);
+      }, 1200);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
   }, [fetchTickets]);
 
   useEffect(() => {

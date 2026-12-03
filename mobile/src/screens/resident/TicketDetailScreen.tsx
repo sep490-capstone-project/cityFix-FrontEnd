@@ -19,6 +19,7 @@ import {
   Dimensions,
 } from 'react-native';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import { subscribeMobileNotifications } from '../../services/websocket';
 import {
   ReportedTicket,
   mapBackendStatus,
@@ -212,6 +213,28 @@ export default function TicketDetailScreen({
       };
     }
   }, [ticketId, initialTicketData]);
+
+  // Tự động cập nhật chi tiết hồ sơ khi nhận thông báo STOMP liên quan đến đúng ticketId này
+  useEffect(() => {
+    const activeId = ticketData?.id || ticketId;
+    if (!activeId) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeMobileNotifications((incoming) => {
+      if (incoming.ticketId && incoming.ticketId !== activeId) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        getTicketById(activeId)
+          .then((fetched) => {
+            if (fetched) setTicketData(fetched);
+          })
+          .catch(() => {});
+      }, 800);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [ticketData?.id, ticketId]);
 
   let ticket: Ticket;
   if (ticketData) {

@@ -235,7 +235,7 @@ export default function StaffApp({ userId, onLogout }: Props) {
       {/* Main Container */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Header trên cùng */}
-        <header className="h-14 bg-white border-b border-slate-200 flex items-center px-6 gap-3 flex-shrink-0">
+        <header className="relative z-30 h-14 bg-white border-b border-slate-200 flex items-center px-6 gap-3 flex-shrink-0">
           <div className="flex-1 min-w-0">
             <h1 className="font-display text-[15px] font-bold text-slate-900 tracking-tight truncate">
               {staffTopTitle}

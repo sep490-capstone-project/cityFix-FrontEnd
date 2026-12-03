@@ -17,6 +17,7 @@ import {
   getAdminDashboardSummary,
   fetchAllAdminTicketsComplete,
   AdminDashboardSummaryResponse,
+  subscribeWebSocketNotification,
 } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
 import PageHeader, {
@@ -128,6 +129,20 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
 
   useEffect(() => {
     loadDashboardData();
+  }, [loadDashboardData]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeWebSocketNotification(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        loadDashboardData();
+      }, 1500);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
   }, [loadDashboardData]);
 
   // ── Phân tách đủ 7 trạng thái thực tế không giao nhau (Tổng = tổng 7 trạng thái 100%) ─────

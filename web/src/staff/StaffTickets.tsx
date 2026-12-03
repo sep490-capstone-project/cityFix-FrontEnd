@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { message } from 'antd';
 import { User, statusInfo, sevInfo, priorityInfo } from '../data';
-import { fetchAllStaffTicketsComplete, StaffTicketItem, ApiError, matchesSearch } from '../services';
+import { fetchAllStaffTicketsComplete, StaffTicketItem, ApiError, matchesSearch, subscribeWebSocketNotification } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
 import PageHeader, {
   PAGE_CONTAINER,
@@ -59,6 +59,20 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
 
   useEffect(() => {
     fetchAssignedTickets();
+  }, []);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeWebSocketNotification(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        fetchAssignedTickets();
+      }, 1200);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
   }, []);
 
   const normSt = (s?: string) => (s || '').trim().toUpperCase();
