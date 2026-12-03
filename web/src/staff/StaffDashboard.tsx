@@ -1,7 +1,18 @@
 import { useState, useEffect, useMemo } from 'react';
 import { message } from 'antd';
 import { User, statusInfo, priorityInfo, DEPARTMENTS } from '../data';
-import { fetchAllStaffTicketsComplete, getStaffTicketSteps, StaffTicketItem, StaffTicketStep, matchesSearch } from '../services';
+import {
+  fetchAllStaffTicketsComplete,
+  getStaffTicketSteps,
+  StaffTicketItem,
+  StaffTicketStep,
+  matchesSearch,
+  subscribeWebSocketNotification,
+  getMyDeadlineViolations,
+  StaffDeadlineViolationSummary,
+  formatViolationDateTime,
+} from '../services';
+import { DeadlineViolationsModal } from '../components';
 import {
   BuildingIcon,
   CheckCircleIcon,
@@ -55,9 +66,25 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
   const [filterTab, setFilterTab] = useState<FilterTab>('all');
   const [activeSteps, setActiveSteps] = useState<Array<{ ticket: StaffTicketItem; step: StaffTicketStep }>>([]);
   const [lastRefreshed, setLastRefreshed] = useState<string>('Vừa xong');
+  const [myViolations, setMyViolations] = useState<StaffDeadlineViolationSummary | null>(null);
+  const [loadingViolations, setLoadingViolations] = useState<boolean>(false);
+  const [showViolationsModal, setShowViolationsModal] = useState<boolean>(false);
+
+  async function loadMyViolations() {
+    setLoadingViolations(true);
+    try {
+      const res = await getMyDeadlineViolations();
+      setMyViolations(res);
+    } catch (err) {
+      console.warn('Lỗi tải thống kê trễ deadline cá nhân:', err);
+    } finally {
+      setLoadingViolations(false);
+    }
+  }
 
   async function loadDashboardTickets() {
     setLoading(true);
+    loadMyViolations();
     try {
       const list = await fetchAllStaffTicketsComplete();
       setTickets(list);
@@ -93,6 +120,20 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
 
   useEffect(() => {
     loadDashboardTickets();
+  }, [currentUser.userId]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeWebSocketNotification(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        loadDashboardTickets();
+      }, 1200);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
   }, [currentUser.userId]);
 
   const normSt = (s?: string) => (s || '').trim().toUpperCase();
@@ -533,6 +574,91 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
             </span>
           </div>
         </div>
+
+        {/* Thẻ Thống kê trễ deadline cá nhân trong tháng (GET /api/v1/staff/deadline-violations/me) */}
+        {(() => {
+          const now = new Date();
+          const vMonth = myViolations?.month || now.getMonth() + 1;
+          const vYear = myViolations?.year || now.getFullYear();
+          const vCount = myViolations?.totalViolations ?? 0;
+          const latestV = myViolations?.violations?.[0];
+
+          return (
+            <div
+              className={`rounded-2xl border px-5 py-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                vCount > 0
+                  ? 'bg-red-50/60 border-red-200'
+                  : 'bg-white border-slate-200'
+              }`}
+            >
+              <div className="flex items-start sm:items-center gap-3 min-w-0">
+                <div
+                  className={`w-10 h-10 rounded-xl border flex flex-col items-center justify-center flex-shrink-0 ${
+                    vCount > 0
+                      ? 'bg-white border-red-200 text-red-600'
+                      : 'bg-emerald-50 border-emerald-200 text-emerald-600'
+                  }`}
+                >
+                  <span className="font-display text-base font-extrabold leading-none tabular-nums">
+                    {loadingViolations ? '…' : vCount}
+                  </span>
+                  <span className="text-[9px] font-bold uppercase tracking-tight mt-0.5">
+                    trễ hạn
+                  </span>
+                </div>
+
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[13px] font-bold text-slate-900">
+                      Thống kê trễ deadline cá nhân (Tháng {String(vMonth).padStart(2, '0')}/{vYear})
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                        vCount > 0
+                          ? 'bg-red-100 text-red-700 border-red-200'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      }`}
+                    >
+                      {vCount > 0 ? `${vCount} lần trễ` : 'Đúng hạn 100%'}
+                    </span>
+                  </div>
+                  <p className="text-[12px] text-slate-600 mt-0.5 truncate">
+                    {loadingViolations
+                      ? 'Đang tải thống kê trễ deadline trong tháng...'
+                      : vCount === 0
+                      ? 'Bạn chưa có bước xử lý nào bị trễ deadline trong tháng này.'
+                      : latestV
+                      ? `Gần nhất: "${latestV.stepName}" — ghi nhận trễ lúc ${formatViolationDateTime(latestV.missedAt || latestV.deadline)}`
+                      : `Ghi nhận ${vCount} lần trễ deadline trong tháng này.`}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {latestV?.ticketId && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenTicket(latestV.ticketId)}
+                    className="h-8 px-3 rounded-xl bg-white border border-red-200 hover:bg-red-50 text-red-700 text-[12px] font-semibold transition-colors cursor-pointer"
+                  >
+                    Mở hồ sơ #{latestV.ticketId.slice(0, 8)}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setShowViolationsModal(true)}
+                  className={`h-8 px-3.5 rounded-xl text-[12px] font-semibold transition-colors cursor-pointer ${
+                    vCount > 0
+                      ? 'bg-red-600 hover:bg-red-700 text-white'
+                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
+                  }`}
+                >
+                  Xem lịch sử & chi tiết →
+                </button>
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* =========================================================================
@@ -848,6 +974,18 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
           </div>
         </div>
       </div>
+
+      {showViolationsModal && (
+        <DeadlineViolationsModal
+          mode="me"
+          staffName={currentUser.fullName}
+          staffEmail={currentUser.email}
+          initialMonth={myViolations?.month}
+          initialYear={myViolations?.year}
+          onClose={() => setShowViolationsModal(false)}
+          onOpenTicket={(ticketId) => onOpenTicket(ticketId)}
+        />
+      )}
     </div>
   );
 }

@@ -26,6 +26,7 @@ import {
   TicketStepEvidence,
   ManagerTicketItem,
   ApiError,
+  subscribeWebSocketNotification,
 } from '../services';
 
 interface Props {
@@ -102,6 +103,22 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
       }
     }
     loadData();
+  }, [actualTicketId]);
+
+  useEffect(() => {
+    if (!actualTicketId) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeWebSocketNotification((item) => {
+      if (item.ticketId && item.ticketId !== actualTicketId) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        loadData();
+      }, 800);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
   }, [actualTicketId]);
 
   // Xử lý chọn file ảnh bằng chứng

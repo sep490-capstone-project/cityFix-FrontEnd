@@ -8,4 +8,6 @@ export * from './tickets';
 export * from './manager';
 export * from './adminService';
 export * from './staff';
-export * from './notifications';
+export * from './notifications';
+export * from './websocket';
+export * from './deadlineViolations';

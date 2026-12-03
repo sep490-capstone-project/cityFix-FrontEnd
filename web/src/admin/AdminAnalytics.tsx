@@ -15,7 +15,11 @@ import {
   exportAdminAnalyticsCsv,
   AdminAnalyticsResponse,
   AdminAnalyticsParams,
+  getStaffDeadlineViolations,
+  StaffDeadlineViolationSummary,
+  formatViolationDateTime,
 } from '../services';
+import { DeadlineViolationsModal } from '../components';
 import { downloadExcelReport } from '../utils/exportFile';
 import PageHeader, {
   PAGE_CONTAINER,
@@ -72,7 +76,11 @@ function buildDateRangeParams(range: TimeRange): { fromDate?: string; toDate?: s
   };
 }
 
-export default function AdminAnalytics() {
+interface AdminAnalyticsProps {
+  onOpenTicket?: (ticketId: string) => void;
+}
+
+export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {}) {
   const [timeRange, setTimeRange] = useState<TimeRange>('all');
   const [provinceFilter, setProvinceFilter] = useState<string>('ALL');
   const [wardFilter, setWardFilter] = useState<string>('ALL');
@@ -88,6 +96,78 @@ export default function AdminAnalytics() {
   const [areaSearch, setAreaSearch] = useState<string>('');
   const [deptTableSearch, setDeptTableSearch] = useState<string>('');
   const [deptTableLevel, setDeptTableLevel] = useState<'ALL' | 'CITY' | 'WARD'>('ALL');
+
+  // Thống kê trễ deadline nhân viên theo tháng (GET /api/v1/staff/deadline-violations)
+  const nowDate = useMemo(() => new Date(), []);
+  const [violationMonth, setViolationMonth] = useState<number>(nowDate.getMonth() + 1);
+  const [violationYear, setViolationYear] = useState<number>(nowDate.getFullYear());
+  const [violationDeptId, setViolationDeptId] = useState<string>('ALL');
+  const [violationSearch, setViolationSearch] = useState<string>('');
+  const [onlyWithViolations, setOnlyWithViolations] = useState<boolean>(false);
+  const [staffViolations, setStaffViolations] = useState<StaffDeadlineViolationSummary[]>([]);
+  const [loadingViolations, setLoadingViolations] = useState<boolean>(false);
+  const [violationsError, setViolationsError] = useState<string | null>(null);
+  const [selectedViolationStaff, setSelectedViolationStaff] =
+    useState<StaffDeadlineViolationSummary | null>(null);
+
+  const violationYearOptions = useMemo(() => {
+    const base = nowDate.getFullYear();
+    const set = new Set<number>([base - 2, base - 1, base, base + 1, violationYear]);
+    return Array.from(set)
+      .filter((y) => y >= 2000 && y <= 2100)
+      .sort((a, b) => b - a);
+  }, [nowDate, violationYear]);
+
+  useEffect(() => {
+    setViolationDeptId(deptFilter);
+  }, [deptFilter]);
+
+  const loadStaffViolations = useCallback(async () => {
+    const token = getAccessToken();
+    if (!token) return;
+    setLoadingViolations(true);
+    setViolationsError(null);
+    try {
+      const list = await getStaffDeadlineViolations({
+        departmentId: violationDeptId !== 'ALL' ? violationDeptId : undefined,
+        month: violationMonth,
+        year: violationYear,
+      });
+      setStaffViolations(list);
+    } catch (err: any) {
+      setViolationsError(err?.message || 'Không thể tải thống kê trễ deadline nhân viên.');
+      setStaffViolations([]);
+    } finally {
+      setLoadingViolations(false);
+    }
+  }, [violationDeptId, violationMonth, violationYear]);
+
+  useEffect(() => {
+    loadStaffViolations();
+  }, [loadStaffViolations]);
+
+  const filteredStaffViolations = useMemo(() => {
+    return staffViolations
+      .filter((item) => {
+        if (onlyWithViolations && item.totalViolations <= 0) return false;
+        if (violationSearch.trim()) {
+          const hay = `${item.staffName} ${item.staffEmail} ${item.staffId}`;
+          if (!matchesSearch(hay, violationSearch)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (b.totalViolations !== a.totalViolations) return b.totalViolations - a.totalViolations;
+        return (a.staffName || '').localeCompare(b.staffName || '', 'vi');
+      });
+  }, [staffViolations, onlyWithViolations, violationSearch]);
+
+  const violationSummaryKpis = useMemo(() => {
+    const totalStaff = staffViolations.length;
+    const violatingStaff = staffViolations.filter((s) => s.totalViolations > 0).length;
+    const totalCount = staffViolations.reduce((sum, s) => sum + (s.totalViolations || 0), 0);
+    return { totalStaff, violatingStaff, totalCount };
+  }, [staffViolations]);
 
   const [loading, setLoading] = useState<boolean>(true);
   const [exportingCsv, setExportingCsv] = useState<boolean>(false);
@@ -1114,6 +1194,238 @@ export default function AdminAnalytics() {
           </table>
         </div>
       </div>
+
+      {/* =========================================================================
+          7. THỐNG KÊ NHÂN VIÊN TRỄ DEADLINE THEO THÁNG
+         ========================================================================= */}
+      <div className="bg-white rounded-2xl border border-gray-200 shadow-xs overflow-hidden">
+        <div className="px-5 py-4 border-b border-gray-100 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className={SECTION_TITLE}>
+              Thống kê nhân viên trễ deadline theo tháng
+            </h3>
+            <p className="text-[11px] text-gray-400 mt-0.5">
+              Theo dõi số lần trễ hạn xử lý bước và mốc thời gian chi tiết của từng cán bộ kỹ thuật toàn hệ thống
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={violationDeptId}
+              onChange={(e) => setViolationDeptId(e.target.value)}
+              className="px-2.5 py-1.5 text-[11px] font-semibold bg-gray-50 border border-gray-200 rounded-xl text-gray-700 outline-none focus:border-orange-500 cursor-pointer max-w-[200px]"
+            >
+              <option value="ALL">Tất cả cơ quan</option>
+              {departments.map((d) => (
+                <option key={d.departmentId} value={d.departmentId}>
+                  {d.name}
+                </option>
+              ))}
+            </select>
+            <select
+              value={violationMonth}
+              onChange={(e) => setViolationMonth(Number(e.target.value))}
+              className="px-2.5 py-1.5 text-[11px] font-semibold bg-gray-50 border border-gray-200 rounded-xl text-gray-700 outline-none focus:border-orange-500 cursor-pointer"
+            >
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                <option key={m} value={m}>
+                  Tháng {m}
+                </option>
+              ))}
+            </select>
+            <select
+              value={violationYear}
+              onChange={(e) => setViolationYear(Number(e.target.value))}
+              className="px-2.5 py-1.5 text-[11px] font-semibold bg-gray-50 border border-gray-200 rounded-xl text-gray-700 outline-none focus:border-orange-500 cursor-pointer"
+            >
+              {violationYearOptions.map((y) => (
+                <option key={y} value={y}>
+                  Năm {y}
+                </option>
+              ))}
+            </select>
+            <input
+              type="text"
+              value={violationSearch}
+              onChange={(e) => setViolationSearch(e.target.value)}
+              placeholder="Tìm tên, email nhân viên..."
+              className="px-3 py-1.5 text-[12px] bg-gray-50 border border-gray-200 rounded-xl outline-none focus:bg-white focus:border-orange-500 w-44"
+            />
+            <button
+              type="button"
+              onClick={() => setOnlyWithViolations((v) => !v)}
+              className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition-colors cursor-pointer ${
+                onlyWithViolations
+                  ? 'bg-red-50 text-red-700 border-red-200'
+                  : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
+              }`}
+            >
+              {onlyWithViolations ? '✓ Chỉ có trễ hạn' : 'Chỉ hiện có trễ hạn'}
+            </button>
+            <button
+              type="button"
+              onClick={loadStaffViolations}
+              disabled={loadingViolations}
+              className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-gray-50 border border-gray-200 hover:bg-gray-100 text-gray-700 inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshIcon className={`w-3.5 h-3.5 ${loadingViolations ? 'animate-spin text-orange-500' : ''}`} />
+              <span>Làm mới</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Tóm tắt nhanh */}
+        <div className="px-5 py-3 bg-slate-50/70 border-b border-gray-100 grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between">
+            <span className="text-[11px] font-semibold text-slate-500">Tổng nhân viên theo dõi</span>
+            <span className="font-display text-lg font-extrabold text-slate-900 tabular-nums">
+              {violationSummaryKpis.totalStaff}
+            </span>
+          </div>
+          <div className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between">
+            <span className="text-[11px] font-semibold text-slate-500">Nhân viên có trễ hạn</span>
+            <span
+              className={`font-display text-lg font-extrabold tabular-nums ${
+                violationSummaryKpis.violatingStaff > 0 ? 'text-red-600' : 'text-emerald-600'
+              }`}
+            >
+              {violationSummaryKpis.violatingStaff}
+            </span>
+          </div>
+          <div className="px-3.5 py-2.5 rounded-xl bg-white border border-slate-200 flex items-center justify-between">
+            <span className="text-[11px] font-semibold text-slate-500">
+              Tổng lượt trễ T{String(violationMonth).padStart(2, '0')}/{violationYear}
+            </span>
+            <span
+              className={`font-display text-lg font-extrabold tabular-nums ${
+                violationSummaryKpis.totalCount > 0 ? 'text-red-600' : 'text-emerald-600'
+              }`}
+            >
+              {violationSummaryKpis.totalCount}
+            </span>
+          </div>
+        </div>
+
+        {violationsError && (
+          <div className="mx-5 mt-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-[12px] font-medium">
+            {violationsError}
+          </div>
+        )}
+
+        <div className="overflow-x-auto">
+          <table className="w-full text-left">
+            <thead>
+              <tr className="border-b border-gray-200 bg-gray-50/80">
+                {[
+                  'Nhân viên kỹ thuật',
+                  'Email công vụ',
+                  'Kỳ thống kê',
+                  'Số lần trễ hạn',
+                  'Lần trễ gần nhất',
+                  'Thao tác',
+                ].map((h, i) => (
+                  <th
+                    key={h}
+                    className={`px-4 py-3 text-[12px] font-semibold text-slate-600 whitespace-nowrap ${
+                      i === 5 ? 'text-right' : ''
+                    }`}
+                  >
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-gray-100">
+              {loadingViolations ? (
+                <tr>
+                  <td colSpan={6} className="text-center py-10 text-gray-400 text-xs">
+                    Đang tải thống kê trễ deadline nhân viên...
+                  </td>
+                </tr>
+              ) : filteredStaffViolations.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="text-center py-10 text-gray-400 text-xs">
+                    Không có dữ liệu nhân viên phù hợp với bộ lọc hiện tại.
+                  </td>
+                </tr>
+              ) : (
+                filteredStaffViolations.map((s) => {
+                  const latestViolation = s.violations[0];
+                  return (
+                    <tr
+                      key={s.staffId || s.staffEmail}
+                      onClick={() => setSelectedViolationStaff(s)}
+                      className="hover:bg-orange-50/40 transition-colors cursor-pointer"
+                    >
+                      <td className="px-4 py-3.5">
+                        <p className="text-[13px] font-bold text-gray-900">{s.staffName || 'Nhân viên'}</p>
+                        <p className="font-mono text-[10px] text-gray-400">
+                          {s.staffId ? `#${s.staffId.slice(0, 8)}` : '—'}
+                        </p>
+                      </td>
+                      <td className="px-4 py-3.5 text-[12px] text-slate-600">
+                        {s.staffEmail || '—'}
+                      </td>
+                      <td className="px-4 py-3.5 font-mono-cf text-[12px] text-slate-700">
+                        T{String(s.month).padStart(2, '0')}/{s.year}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                            s.totalViolations > 0
+                              ? 'bg-red-50 text-red-700 border-red-200'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          }`}
+                        >
+                          {s.totalViolations} lần
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-[12px] text-slate-600 max-w-[240px]">
+                        {latestViolation ? (
+                          <div>
+                            <p className="font-semibold text-slate-800 truncate">
+                              {latestViolation.stepName}
+                            </p>
+                            <p className="font-mono-cf text-[11px] text-red-600">
+                              {formatViolationDateTime(latestViolation.missedAt || latestViolation.deadline)}
+                            </p>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">Đúng hạn</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedViolationStaff(s);
+                          }}
+                          className="text-[12px] font-semibold text-orange-600 hover:text-orange-700 cursor-pointer"
+                        >
+                          Chi tiết →
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      {selectedViolationStaff && (
+        <DeadlineViolationsModal
+          mode="staff"
+          staffId={selectedViolationStaff.staffId}
+          staffName={selectedViolationStaff.staffName}
+          staffEmail={selectedViolationStaff.staffEmail}
+          initialMonth={violationMonth}
+          initialYear={violationYear}
+          onClose={() => setSelectedViolationStaff(null)}
+          onOpenTicket={onOpenTicket}
+        />
+      )}
     </div>
   );
 }

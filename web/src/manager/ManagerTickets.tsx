@@ -7,6 +7,7 @@ import {
   ManagerTicketItem,
   ApiError,
   matchesSearch,
+  subscribeWebSocketNotification,
 } from '../services';
 import { message } from 'antd';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
@@ -72,6 +73,20 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
   useEffect(() => {
     setStatusF('all');
     fetchTickets();
+  }, [activeTab, currentUser.departmentId]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeWebSocketNotification(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        fetchTickets();
+      }, 1200);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
   }, [activeTab, currentUser.departmentId]);
 
   // Tập hồ sơ gốc theo Tab (để tính 8 thẻ trạng thái cộng khớp 100%)

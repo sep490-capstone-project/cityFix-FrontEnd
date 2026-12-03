@@ -22,6 +22,7 @@ import {
   fetchAllAdminTicketsComplete,
   getAdminDashboardSummary,
   AdminDashboardSummaryResponse,
+  subscribeWebSocketNotification,
 } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
 import PageHeader, {
@@ -110,6 +111,20 @@ export default function AdminTickets({ onOpenTicket }: Props) {
 
   useEffect(() => {
     loadTickets();
+  }, [loadTickets]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeWebSocketNotification(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        loadTickets();
+      }, 1500);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
   }, [loadTickets]);
 
   // Danh sách Tỉnh/Thành phố thực tế 100% từ dữ liệu hệ thống (không dùng mock)

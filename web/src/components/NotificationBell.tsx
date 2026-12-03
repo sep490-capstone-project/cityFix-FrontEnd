@@ -5,6 +5,8 @@ import {
   getUnreadNotificationCount,
   markNotificationAsRead,
   markAllNotificationsAsRead,
+  subscribeWebSocketNotification,
+  isWebSocketConnected,
 } from '../services';
 
 interface Props {
@@ -50,12 +52,16 @@ export default function NotificationBell({ onOpenTicket }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const lastFetchedAtRef = useRef<number>(0);
 
-  // Refresh unread count every 45 seconds (tạm dừng khi tab đang ẩn để tránh tốn kết nối mạng)
+  // Lắng nghe thông báo real-time từ STOMP WebSocket + fallback polling khi mất kết nối WS
   useEffect(() => {
     let mounted = true;
 
     async function fetchCount(force = false) {
       if (!force && typeof document !== 'undefined' && document.hidden) {
+        return;
+      }
+      // Khi WebSocket STOMP đang kết nối ổn định, bỏ qua polling định kỳ để tiết kiệm băng thông
+      if (!force && isWebSocketConnected()) {
         return;
       }
       lastFetchedAtRef.current = Date.now();
@@ -77,12 +83,26 @@ export default function NotificationBell({ onOpenTicket }: Props) {
       }
     }
 
+    const unsubscribeWs = subscribeWebSocketNotification((incoming) => {
+      if (!mounted) return;
+      if (!incoming.read) {
+        setUnreadCount((prev) => prev + 1);
+      }
+      setNotifications((prev) => {
+        if (prev.some((n) => n.notificationId === incoming.notificationId)) {
+          return prev;
+        }
+        return [incoming, ...prev];
+      });
+    });
+
     fetchCount(true);
     const interval = setInterval(() => fetchCount(false), 45000);
     document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       mounted = false;
+      unsubscribeWs();
       clearInterval(interval);
       document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
@@ -97,15 +117,27 @@ export default function NotificationBell({ onOpenTicket }: Props) {
     async function loadList() {
       setLoading(true);
       try {
-        const res = await getNotifications({
+        const res: any = await getNotifications({
           isRead: filter === 'unread' ? false : undefined,
           page: 0,
           size: 30,
           sort: 'createdAt,desc',
         });
 
-        if (active && res && Array.isArray(res.content)) {
-          setNotifications(res.content);
+        const list: NotificationItem[] = Array.isArray(res)
+          ? res
+          : Array.isArray(res?.content)
+          ? res.content
+          : Array.isArray(res?.data?.content)
+          ? res.data.content
+          : [];
+
+        if (active) {
+          setNotifications(list);
+          if (filter === 'all') {
+            const localUnread = list.filter((n) => !n.read).length;
+            setUnreadCount((prev) => Math.max(prev, localUnread));
+          }
         }
       } catch (err) {
         console.warn('Lỗi tải danh sách thông báo:', err);
@@ -449,16 +481,21 @@ export default function NotificationBell({ onOpenTicket }: Props) {
               onClick={async () => {
                 setLoading(true);
                 try {
-                  const res = await getNotifications({
+                  const res: any = await getNotifications({
                     isRead: filter === 'unread' ? false : undefined,
                     page: 0,
                     size: 30,
                     sort: 'createdAt,desc',
                   });
 
-                  if (res && Array.isArray(res.content)) {
-                    setNotifications(res.content);
-                  }
+                  const list: NotificationItem[] = Array.isArray(res)
+                    ? res
+                    : Array.isArray(res?.content)
+                    ? res.content
+                    : Array.isArray(res?.data?.content)
+                    ? res.data.content
+                    : [];
+                  setNotifications(list);
 
                   const count = await getUnreadNotificationCount();
                   setUnreadCount(count);

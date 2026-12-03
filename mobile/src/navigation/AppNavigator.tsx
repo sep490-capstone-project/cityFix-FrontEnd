@@ -1,5 +1,15 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { View, ActivityIndicator, Alert, AppState } from 'react-native';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  ActivityIndicator,
+  Alert,
+  AppState,
+  StyleSheet,
+  Platform,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import LoginScreen, { AuthUser } from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
@@ -29,6 +39,7 @@ import StaffProfileScreen from '../screens/staff/StaffProfileScreen';
 import { ReportDraft } from '../types';
 import {
   ReportedTicket,
+  NotificationItem,
   getProfile,
   decodeJwt,
   isTokenExpired,
@@ -36,6 +47,11 @@ import {
   setOnUnauthorizedHandler,
   setSuppressUnauthorized,
 } from '../api';
+import {
+  connectMobileWebSocket,
+  disconnectMobileWebSocket,
+  subscribeMobileNotifications,
+} from '../services/websocket';
 
 const INITIAL_DRAFT: ReportDraft = {
   location: null,
@@ -78,10 +94,40 @@ export default function AppNavigator() {
   const lastLoginTimestampRef = React.useRef<number>(0);
   const isLoggingOutRef = React.useRef<boolean>(false);
   const userRef = React.useRef<AuthUser | null>(user);
+  const [wsBanner, setWsBanner] = useState<NotificationItem | null>(null);
+  const wsBannerTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     userRef.current = user;
   }, [user]);
+
+  // Kết nối STOMP WebSocket real-time theo userId UUID của người dùng hiện tại
+  useEffect(() => {
+    if (!user?.userId) {
+      disconnectMobileWebSocket();
+      setWsBanner(null);
+      return;
+    }
+
+    connectMobileWebSocket(user.userId);
+
+    const unsubscribe = subscribeMobileNotifications((incoming) => {
+      setWsBanner(incoming);
+      if (wsBannerTimerRef.current) {
+        clearTimeout(wsBannerTimerRef.current);
+      }
+      wsBannerTimerRef.current = setTimeout(() => {
+        setWsBanner(null);
+      }, 5000);
+    });
+
+    return () => {
+      unsubscribe();
+      if (wsBannerTimerRef.current) {
+        clearTimeout(wsBannerTimerRef.current);
+      }
+    };
+  }, [user?.userId]);
 
   const handleLogout = useCallback(async (showExpiredAlert = false) => {
     const shouldShowAlert = showExpiredAlert === true;
@@ -100,6 +146,8 @@ export default function AppNavigator() {
     }
 
     isLoggingOutRef.current = true;
+    disconnectMobileWebSocket();
+    setWsBanner(null);
     setSuppressUnauthorized(4000);
     setOnUnauthorizedHandler(null);
     userRef.current = null;
@@ -339,6 +387,7 @@ export default function AppNavigator() {
     );
   }
 
+  const renderAuthenticatedContent = () => {
   if (currentScreen === 'splash') {
     return (
       <SplashScreen
@@ -582,4 +631,89 @@ export default function AppNavigator() {
       openTicket={handleOpenTicket}
     />
   );
+  };
+
+  return (
+    <View style={{ flex: 1 }}>
+      {renderAuthenticatedContent()}
+
+      {/* Real-time STOMP WebSocket In-App Notification Banner */}
+      {wsBanner ? (
+        <TouchableOpacity
+          activeOpacity={0.92}
+          onPress={() => {
+            const targetId = wsBanner.ticketId;
+            setWsBanner(null);
+            if (targetId) {
+              handleOpenTicket(targetId);
+            } else {
+              handleNavigate('notifications');
+            }
+          }}
+          style={navStyles.wsBanner}
+        >
+          <View style={navStyles.wsBannerIcon}>
+            <Ionicons name="notifications" size={18} color="#ea580c" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={navStyles.wsBannerTitle} numberOfLines={1}>
+              {wsBanner.title || 'Thông báo mới'}
+            </Text>
+            <Text style={navStyles.wsBannerContent} numberOfLines={2}>
+              {wsBanner.content || 'Bạn có cập nhật mới từ CityFix.'}
+            </Text>
+          </View>
+          <TouchableOpacity
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            onPress={() => setWsBanner(null)}
+          >
+            <Ionicons name="close" size={18} color="#64748b" />
+          </TouchableOpacity>
+        </TouchableOpacity>
+      ) : null}
+    </View>
+  );
 }
+
+const navStyles = StyleSheet.create({
+  wsBanner: {
+    position: 'absolute',
+    top: Platform.OS === 'ios' ? 12 : 16,
+    left: 14,
+    right: 14,
+    zIndex: 9999,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    borderRadius: 16,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    elevation: 10,
+  },
+  wsBannerIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: '#fff7ed',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  wsBannerTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  wsBannerContent: {
+    fontSize: 12,
+    color: '#475569',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+});

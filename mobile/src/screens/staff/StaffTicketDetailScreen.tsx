@@ -33,6 +33,7 @@ import {
 } from '../../api';
 import { AuthUser } from '../LoginScreen';
 import EvidenceStampModal from './EvidenceStampModal';
+import { subscribeMobileNotifications } from '../../services/websocket';
 
 interface Props {
   ticketId: string | null;
@@ -264,6 +265,49 @@ export default function StaffTicketDetailScreen({
 
     return () => {
       mounted = false;
+    };
+  }, [ticketData?.id, ticketId]);
+
+  // Tự động đồng bộ bước xử lý và trạng thái hồ sơ khi nhận thông báo STOMP mới
+  useEffect(() => {
+    const activeId = ticketData?.id || ticketId;
+    if (!activeId || activeId.startsWith('CF-')) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeMobileNotifications((incoming) => {
+      if (incoming.ticketId && incoming.ticketId !== activeId) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        getStaffTicketSteps(activeId)
+          .then((fetchedSteps) => {
+            if (Array.isArray(fetchedSteps) && fetchedSteps.length > 0) {
+              setStaffSteps(fetchedSteps);
+              setTicketData((prev) =>
+                prev ? { ...prev, steps: fetchedSteps as any } : prev
+              );
+            }
+          })
+          .catch(() => {});
+        getTicketById(activeId)
+          .then((fetched) => {
+            if (fetched) {
+              setTicketData((prev) => {
+                if (!prev) return fetched;
+                const prevSteps = Array.isArray(prev.steps) ? prev.steps : [];
+                const fetchedSteps = Array.isArray(fetched.steps) ? fetched.steps : [];
+                return {
+                  ...prev,
+                  ...fetched,
+                  steps: prevSteps.length >= fetchedSteps.length ? prev.steps : fetched.steps,
+                };
+              });
+            }
+          })
+          .catch(() => {});
+      }, 800);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
     };
   }, [ticketData?.id, ticketId]);
 

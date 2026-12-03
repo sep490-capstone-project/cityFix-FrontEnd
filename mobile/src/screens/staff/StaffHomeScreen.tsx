@@ -19,6 +19,7 @@ import {
   getUnreadNotificationCount,
   getMediaThumbnailUrl,
 } from '../../api';
+import { subscribeMobileNotifications } from '../../services/websocket';
 
 interface Props {
   navigate: (screen: string, params?: any) => void;
@@ -127,6 +128,23 @@ export default function StaffHomeScreen({
 
   useEffect(() => {
     loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeMobileNotifications((incoming) => {
+      if (!incoming.read) {
+        setUnreadCount((prev) => prev + 1);
+      }
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        loadData(false);
+      }, 1200);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
   }, [loadData]);
 
   useEffect(() => {

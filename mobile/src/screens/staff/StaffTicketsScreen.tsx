@@ -22,6 +22,7 @@ import {
   getMediaThumbnailUrl,
   formatVietnamDate,
 } from '../../api';
+import { subscribeMobileNotifications } from '../../services/websocket';
 
 interface Props {
   navigate: (screen: string, params?: any) => void;
@@ -181,6 +182,20 @@ export default function StaffTicketsScreen({ navigate, authUser, openTicket, fil
 
   useEffect(() => {
     fetchTickets();
+  }, [fetchTickets]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeMobileNotifications(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        fetchTickets(false);
+      }, 1200);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
   }, [fetchTickets]);
 
   useEffect(() => {

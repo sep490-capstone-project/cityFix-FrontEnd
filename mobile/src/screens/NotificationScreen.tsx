@@ -21,6 +21,7 @@ import {
   formatVietnamDate,
 } from '../api';
 import { Haptics } from '../utils/haptics';
+import { subscribeMobileNotifications } from '../services/websocket';
 
 interface Props {
   navigate: (screen: string) => void;
@@ -165,6 +166,22 @@ function NotificationScreen({
     setLoading(true);
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    const unsubscribe = subscribeMobileNotifications((incoming) => {
+      setNotifications((prev) => {
+        if (prev.some((n) => n.notificationId === incoming.notificationId)) {
+          return prev;
+        }
+        return [incoming, ...prev];
+      });
+      setTotalCount((prev) => prev + 1);
+      if (!incoming.read) {
+        setUnreadCount((prev) => prev + 1);
+      }
+    });
+    return () => unsubscribe();
+  }, []);
 
   const onRefresh = () => {
     setRefreshing(true);

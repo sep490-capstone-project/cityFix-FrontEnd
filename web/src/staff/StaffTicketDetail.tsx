@@ -29,6 +29,7 @@ import {
   AdminCategory,
   checkStepReadiness,
   ApiError,
+  subscribeWebSocketNotification,
 } from '../services';
 
 interface Props {
@@ -197,6 +198,22 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
     loadAuxData();
     refreshAllTicketSteps();
   }, [ticketId, currentUser.departmentId]);
+
+  useEffect(() => {
+    if (!ticketId) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeWebSocketNotification((item) => {
+      if (item.ticketId && item.ticketId !== ticketId) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        refreshAllTicketSteps();
+      }, 800);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [ticketId]);
 
   // Clean previews on unmount
   useEffect(() => {

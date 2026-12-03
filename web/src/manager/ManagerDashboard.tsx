@@ -14,6 +14,7 @@ import {
   ManagerTicketItem,
   DepartmentStaffUser,
   matchesSearch,
+  subscribeWebSocketNotification,
 } from '../services';
 import { getDepartmentById } from '../services/departments';
 import { message } from 'antd';
@@ -217,6 +218,20 @@ export default function ManagerDashboard({
 
   useEffect(() => {
     fetchDashboardData();
+  }, [fetchDashboardData]);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeWebSocketNotification(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        fetchDashboardData();
+      }, 1200);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
   }, [fetchDashboardData]);
 
   // Reset trang khi đổi bộ lọc hoặc từ khóa tìm kiếm

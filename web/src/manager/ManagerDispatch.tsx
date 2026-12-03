@@ -40,6 +40,7 @@ import {
   ReviewTicketPayload,
   getAdminSteps,
   AdminStep,
+  subscribeWebSocketNotification,
 } from '../services';
 import {
   formatProvinceName,
@@ -311,6 +312,20 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
 
   useEffect(() => {
     fetchInitialData();
+  }, []);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeWebSocketNotification(() => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        fetchInitialData();
+      }, 1200);
+    });
+    return () => {
+      if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
   }, []);
 
   // Helper trích xuất Province (TP. ...) và Ward (P. ...) từ thông tin vé để gọi API /api/v1/departments/staffs/by-sub-category
