@@ -20,6 +20,8 @@ import {
   getViolationCompletionDisplay,
 } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
+import { getVnNowYearMonth } from '../utils/datetime';
+import { DeptLevelBadge } from '../components/StatusBadges';
 import PageHeader, {
   PAGE_CONTAINER,
   SECTION_TITLE,
@@ -180,25 +182,25 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   // Thống kê trễ deadline theo tháng (GET /api/v1/staff/deadline-violations & /{staffId})
-  const nowDate = useMemo(() => new Date(), []);
-  const [violationMonth, setViolationMonth] = useState<number>(nowDate.getMonth() + 1);
-  const [violationYear, setViolationYear] = useState<number>(nowDate.getFullYear());
+  const vnNow = useMemo(() => getVnNowYearMonth(), []);
+  const [violationMonth, setViolationMonth] = useState<number>(vnNow.month);
+  const [violationYear, setViolationYear] = useState<number>(vnNow.year);
   const [violationsByStaffId, setViolationsByStaffId] = useState<Record<string, StaffDeadlineViolationSummary>>({});
   const [loadingViolations, setLoadingViolations] = useState<boolean>(false);
 
   // Chi tiết trễ deadline của nhân sự đang mở trong Modal
-  const [modalMonth, setModalMonth] = useState<number>(nowDate.getMonth() + 1);
-  const [modalYear, setModalYear] = useState<number>(nowDate.getFullYear());
+  const [modalMonth, setModalMonth] = useState<number>(vnNow.month);
+  const [modalYear, setModalYear] = useState<number>(vnNow.year);
   const [selectedUserViolation, setSelectedUserViolation] = useState<StaffDeadlineViolationSummary | null>(null);
   const [loadingSelectedViolation, setLoadingSelectedViolation] = useState<boolean>(false);
 
   const yearOptions = useMemo(() => {
-    const base = nowDate.getFullYear();
+    const base = vnNow.year;
     const set = new Set<number>([base - 2, base - 1, base, base + 1, violationYear, modalYear]);
     return Array.from(set)
       .filter((y) => y >= 2000 && y <= 2100)
       .sort((a, b) => b - a);
-  }, [nowDate, violationYear, modalYear]);
+  }, [vnNow, violationYear, modalYear]);
 
   const loggedInManager: DepartmentStaffUser | null = useMemo(() => {
     if (!currentUser?.userId && !currentUser?.fullName) return null;
@@ -1240,10 +1242,8 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                     <div className="space-y-1.5 pl-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className={SECTION_TITLE}>{dept.name}</h3>
-                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
-                          {isWardLevel ? 'Cấp phường / xã' : 'Cấp thành phố'}
-                        </span>
-                        <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
+                        <DeptLevelBadge level={isWardLevel ? 'WARD' : 'CITY'} />
+                        <span className="inline-flex items-center whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
                           {roleFilter === 'MANAGER'
                             ? `${members.length} quản lý điều phối`
                             : roleFilter === 'STAFF'
@@ -1564,9 +1564,9 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                           </div>
                         </td>
 
-                        <td className="py-3.5 px-4">
+                        <td className="py-3.5 px-4 whitespace-nowrap">
                           <span
-                            className={`inline-block text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                            className={`inline-flex items-center whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
                               isManager
                                 ? 'bg-orange-50 text-orange-700 border-orange-200'
                                 : 'bg-slate-100 text-slate-700 border-slate-200'

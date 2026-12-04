@@ -25,6 +25,8 @@ import {
   subscribeWebSocketNotification,
 } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
+import { formatVnTime } from '../utils/datetime';
+import { PriorityBadge } from '../components/StatusBadges';
 import PageHeader, {
   PAGE_CONTAINER,
   KPI_LABEL,
@@ -96,9 +98,7 @@ export default function AdminTickets({ onOpenTicket }: Props) {
 
       const allTickets = await fetchAllAdminTicketsComplete(mappedDepts);
       setRawTickets(allTickets);
-      setLastRefreshed(
-        new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-      );
+      setLastRefreshed(formatVnTime(new Date()));
     } catch (e: unknown) {
       setErrorMsg(e instanceof Error ? e.message : 'Không thể tải danh sách hồ sơ từ máy chủ.');
       setRawTickets([]);
@@ -879,9 +879,9 @@ export default function AdminTickets({ onOpenTicket }: Props) {
                         >
                           {t.description}
                         </p>
-                        <div className="flex items-center gap-1.5 mt-0.5">
+                        <div className="flex items-center gap-1.5 mt-0.5 min-w-0">
                           <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                            className={`inline-flex items-center whitespace-nowrap flex-shrink-0 px-2 py-0.5 rounded-full text-[10px] font-semibold ${
                               isSos
                                 ? 'bg-white text-red-800 border border-red-200'
                                 : 'bg-slate-100 text-slate-600'
@@ -916,21 +916,19 @@ export default function AdminTickets({ onOpenTicket }: Props) {
                         {isSos ? (
                           <SosBadge size="sm" />
                         ) : isClosedSos ? (
-                          <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                          <span className="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200">
                             SOS · Đã đóng
                           </span>
                         ) : (
-                          <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${pi.cls}`}>
-                            {pi.label}
-                          </span>
+                          <PriorityBadge priority={t.severity} />
                         )}
                       </td>
 
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${st.cls}`}
+                          className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${st.cls}`}
                         >
-                          <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
+                          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${st.dot}`} />
                           {st.label}
                         </span>
                       </td>

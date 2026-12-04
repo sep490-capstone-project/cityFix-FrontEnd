@@ -1,9 +1,17 @@
 import { useState, useEffect } from 'react';
 import { BuildingIcon, MapPinIcon, TagIcon, TrashIcon, AlertTriangleIcon, InfoIcon, CheckIcon, XIcon, PaperclipIcon, SlidersIcon, ClockIcon, CameraIcon, ZoomInIcon } from '../components/Icons';
 import PageHeader, { PAGE_CONTAINER, SOS_ROW_CLASS, SosBadge, SosLeftAccentBar, TicketIdBadge } from '../components/PageHeader';
+import { PriorityBadge } from '../components/StatusBadges';
 import {
   priorityInfo,
 } from '../data';
+import {
+  formatVnDateTime,
+  parseBackendDate,
+  parseVnDateTimeLocal,
+  toVnDateTimeLocalInput,
+  vnDateTimeLocalToBackendUtc,
+} from '../utils/datetime';
 import {
   getManagerInitiatedTickets,
   getManagerTickets,
@@ -145,8 +153,8 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
             const aSos = isManagerTicketSosActive(a) ? 1 : 0;
             const bSos = isManagerTicketSosActive(b) ? 1 : 0;
             if (aSos !== bSos) return bSos - aSos;
-            const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-            const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+            const aTime = parseBackendDate(a.createdAt)?.getTime() ?? 0;
+            const bTime = parseBackendDate(b.createdAt)?.getTime() ?? 0;
             return bTime - aTime;
           });
         setTickets(list);
@@ -527,7 +535,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                   ? candidateStaffs[idx % candidateStaffs.length]?.userId || ''
                   : ''),
               dependsOnStepIds: st.dependsOnStepIds || (idx === 0 ? [] : [tSteps[idx - 1]?.stepId || tSteps[idx - 1]?.id || '']),
-              deadline: st.deadline || null,
+              deadline: st.deadline ? toVnDateTimeLocalInput(st.deadline) || null : null,
               notes: st.notes || '',
             };
           })
@@ -924,7 +932,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
           dependsOnStepIds: Array.isArray(s.dependsOnStepIds)
             ? s.dependsOnStepIds.filter((id) => isValidUuid(id))
             : [],
-          deadline: s.deadline?.trim() ? s.deadline.trim() : null,
+          deadline: s.deadline?.trim() ? vnDateTimeLocalToBackendUtc(s.deadline) : null,
           notes: (s.notes?.trim() || sName || 'Tiến hành xử lý theo quy trình'),
         };
       }),
@@ -1028,17 +1036,25 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
       });
       return;
     }
-    const parsedTime = new Date(deadlineStr.trim()).getTime();
-    if (Number.isNaN(parsedTime) || parsedTime <= Date.now()) {
+    const parsedDate = parseVnDateTimeLocal(deadlineStr);
+    if (!parsedDate || parsedDate.getTime() <= Date.now()) {
       setFeedback({
         type: 'error',
         message: 'Thời hạn hoàn thành mới phải lớn hơn thời điểm hiện tại.',
       });
       return;
     }
+    const utcDeadline = vnDateTimeLocalToBackendUtc(deadlineStr);
+    if (!utcDeadline) {
+      setFeedback({
+        type: 'error',
+        message: 'Định dạng thời hạn hoàn thành không hợp lệ.',
+      });
+      return;
+    }
     const ticketId = selectedTicket.id || selectedTicket.ticketId || '';
     try {
-      await updateStepDeadline(stepId, { deadline: deadlineStr });
+      await updateStepDeadline(stepId, { deadline: utcDeadline });
       setEditingStepDeadline(null);
       setFeedback({ type: 'success', message: 'Đã cập nhật thời hạn hoàn thành cho bước xử lý.' });
       await refreshTicketAndSteps(ticketId);
@@ -1375,15 +1391,16 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                 {subs.slice(0, 2).map((sc, idx) => (
                                   <span
                                     key={sc.id || idx}
-                                    className="inline-flex items-center text-[10px] font-bold text-orange-700 bg-orange-50 border border-orange-200 px-1.5 py-0.5 rounded-md max-w-[170px] truncate"
+                                    className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold text-orange-700 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-full max-w-[180px]"
                                     title={sc.name}
                                   >
-                                    <span className="inline-flex items-center gap-1"><TagIcon className="w-2.5 h-2.5 text-orange-500" /> {sc.name}</span>
+                                    <TagIcon className="w-2.5 h-2.5 text-orange-500 flex-shrink-0" />
+                                    <span className="truncate">{sc.name}</span>
                                   </span>
                                 ))}
                                 {subs.length > 2 && (
                                   <span
-                                    className="text-[9px] font-extrabold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded-md"
+                                    className="inline-flex items-center whitespace-nowrap text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-200 px-2 py-0.5 rounded-full"
                                     title={subs.slice(2).map((s) => s.name).join(', ')}
                                   >
                                     +{subs.length - 2}
@@ -1397,32 +1414,25 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                         );
                       })()}
                     </td>
-                    <td className="px-4 py-3.5 text-[12px] text-gray-600 max-w-[220px] truncate">
+                    <td className="px-4 py-3.5 text-[12px] text-slate-600 max-w-[220px] truncate" title={t.address || ''}>
                       {t.address || '—'}
                     </td>
                     <td className="px-4 py-3.5 whitespace-nowrap">
                       {isSos ? (
                         <SosBadge size="sm" />
                       ) : (
-                        (() => {
-                          const pi = priorityInfo(t.priority || t.subCategories?.[0]?.priority);
-                          return (
-                            <span className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border ${pi.cls}`}>
-                              {pi.label}
-                            </span>
-                          );
-                        })()
+                        <PriorityBadge priority={t.priority || t.subCategories?.[0]?.priority} />
                       )}
                     </td>
-                    <td className="px-4 py-3.5 font-mono-cf text-[11px] text-gray-400 whitespace-nowrap">
-                      {t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : '—'}
+                    <td className="px-4 py-3.5 font-mono-cf text-[11px] text-slate-400 whitespace-nowrap">
+                      {formatVnDateTime(t.createdAt)}
                     </td>
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => selectTicketForAction(t)}
-                          className={`px-3.5 py-1.5 rounded-xl text-white font-bold text-[11px] transition-all shadow-xs active:scale-[0.97] cursor-pointer ${
+                          className={`px-3.5 py-1.5 rounded-xl text-white font-bold text-[11px] whitespace-nowrap transition-all shadow-xs active:scale-[0.97] cursor-pointer ${
                             isSos
                               ? 'bg-red-600 hover:bg-red-700 shadow-red-600/20'
                               : 'bg-orange-600 hover:bg-orange-700'
@@ -1554,7 +1564,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                           Thông tin phản ánh từ người dân
                         </h4>
                         <span className="text-[11px] font-mono font-semibold text-slate-400">
-                          {selectedTicket.createdAt ? new Date(selectedTicket.createdAt).toLocaleDateString('vi-VN') : 'Mới tiếp nhận'}
+                          {selectedTicket.createdAt ? formatVnDateTime(selectedTicket.createdAt) : 'Mới tiếp nhận'}
                         </span>
                       </div>
 
@@ -1731,9 +1741,9 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
 
                         <div className="bg-white border border-slate-200 rounded-xl p-2.5 shadow-2xs">
                           <span className="text-[10px] font-bold text-slate-400 block mb-1">Độ ưu tiên</span>
-                          <span className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border inline-block ${priorityInfo(selectedTicket.priority || selectedTicket.subCategories?.[0]?.priority).cls}`}>
-                            {priorityInfo(selectedTicket.priority || selectedTicket.subCategories?.[0]?.priority).label}
-                          </span>
+                          <PriorityBadge
+                            priority={selectedTicket.priority || selectedTicket.subCategories?.[0]?.priority}
+                          />
                         </div>
                       </div>
                     </div>
@@ -2392,7 +2402,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                     <div>
                       <span className="font-bold text-orange-950">Thời hạn hoàn thành toàn bộ hồ sơ: </span>
                       <span className="font-mono-cf font-extrabold text-orange-700 ml-1">
-                        {selectedTicket.deadline ? selectedTicket.deadline.replace('T', ' ').slice(0, 16) : 'Chưa thiết lập (tính theo các bước)'}
+                        {selectedTicket.deadline ? formatVnDateTime(selectedTicket.deadline) : 'Chưa thiết lập (tính theo các bước)'}
                       </span>
                     </div>
                     <span className="text-[11px] text-orange-600">
@@ -2510,14 +2520,16 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                 ) : (
                                   <div className="flex items-center gap-1.5">
                                     <span className="font-mono-cf text-[11px] text-slate-600 bg-white border border-slate-200 px-2 py-1 rounded-lg">
-                                      {st.deadline ? st.deadline.replace('T', ' ') : 'Chưa có hạn chót'}
+                                      {st.deadline ? formatVnDateTime(st.deadline) : 'Chưa có hạn chót'}
                                     </span>
                                     <button
                                       type="button"
                                       onClick={() =>
                                         setEditingStepDeadline({
                                           stepId: stepInstanceId,
-                                          deadline: st.deadline ? st.deadline.slice(0, 16) : '',
+                                          deadline: st.deadline
+                                            ? toVnDateTimeLocalInput(st.deadline)
+                                            : toVnDateTimeLocalInput(Date.now() + 24 * 3600 * 1000),
                                         })
                                       }
                                       className="px-2.5 py-1 text-[11px] font-semibold border border-slate-300 bg-white hover:bg-slate-50 rounded-lg cursor-pointer"

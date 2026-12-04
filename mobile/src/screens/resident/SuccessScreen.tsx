@@ -104,11 +104,8 @@ export default function SuccessScreen({
   // 4. Thời hạn xử lý động (theo múi giờ Việt Nam UTC+7)
   let deadlineText = 'Theo chuẩn SLA';
   if (ticket?.deadline) {
-    try {
-      deadlineText = formatVietnamDate(ticket.deadline, true);
-    } catch {
-      deadlineText = '24 - 72 giờ';
-    }
+    const formattedDeadline = formatVietnamDate(ticket.deadline, true);
+    deadlineText = formattedDeadline || '24 - 72 giờ';
   } else if (ticket?.sla || ticket?.subCategories?.[0]?.sla) {
     deadlineText = `${ticket?.sla || ticket?.subCategories?.[0]?.sla} giờ`;
   } else if (isUpvote) {
@@ -118,8 +115,9 @@ export default function SuccessScreen({
   }
 
   // 5. Thời gian gửi động (chuẩn hóa theo múi giờ Việt Nam UTC+7)
-  const timeFormatted = formatVietnamTime(ticket?.createdAt);
-  const dateFormatted = formatVietnamDate(ticket?.createdAt || new Date(), true);
+  const submittedSource = ticket?.createdAt || new Date();
+  const timeFormatted = formatVietnamTime(submittedSource);
+  const dateFormatted = formatVietnamDate(submittedSource, true);
 
   // 6. Địa chỉ sự cố
   const address =
@@ -130,10 +128,12 @@ export default function SuccessScreen({
   // 7. Mức độ ưu tiên (Đồng bộ bảng màu tối giản: Slate & Cam/Đỏ cảnh báo)
   const severityRaw = (ticket?.priority || ticket?.severity || draft?.aiAnalysis?.priority || draft?.aiAnalysis?.severity || 'LOW').toUpperCase();
   const severityMap: Record<string, { label: string; color: string; bg: string }> = {
-    LOW: { label: 'Thấp', color: '#0f172a', bg: '#f8fafc' },
-    MEDIUM: { label: 'Trung bình', color: '#0f172a', bg: '#f8fafc' },
-    HIGH: { label: 'Cao', color: '#ea580c', bg: '#fff7ed' },
-    CRITICAL: { label: 'Khẩn cấp', color: '#dc2626', bg: '#fef2f2' },
+    LOW: { label: 'Thấp', color: '#475569', bg: '#f1f5f9' },
+    MEDIUM: { label: 'Trung bình', color: '#b45309', bg: '#fffbeb' },
+    NORMAL: { label: 'Trung bình', color: '#b45309', bg: '#fffbeb' },
+    HIGH: { label: 'Cao', color: '#c2410c', bg: '#fff7ed' },
+    CRITICAL: { label: 'Khẩn cấp', color: '#b91c1c', bg: '#fef2f2' },
+    URGENT: { label: 'Khẩn cấp', color: '#b91c1c', bg: '#fef2f2' },
   };
   const severityInfo = severityMap[severityRaw] || severityMap.LOW;
 

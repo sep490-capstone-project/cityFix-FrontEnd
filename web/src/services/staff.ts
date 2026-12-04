@@ -1,5 +1,6 @@
 import { APP_CONFIG } from '../config';
 import { getAccessToken, ApiError } from './auth';
+import { parseBackendDate } from '../utils/datetime';
 
 const BASE_URL = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
 
@@ -475,8 +476,8 @@ export async function fetchAllStaffTicketsComplete(): Promise<StaffTicketItem[]>
     const aSos = a.isLifeThreatening && !aClosed ? 1 : 0;
     const bSos = b.isLifeThreatening && !bClosed ? 1 : 0;
     if (aSos !== bSos) return bSos - aSos;
-    const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-    const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    const aTime = parseBackendDate(a.createdAt)?.getTime() ?? 0;
+    const bTime = parseBackendDate(b.createdAt)?.getTime() ?? 0;
     return bTime - aTime;
   });
 

@@ -19,6 +19,8 @@ import {
 import { getDepartmentById } from '../services/departments';
 import { message } from 'antd';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
+import { formatVnDateTime, formatVnTime } from '../utils/datetime';
+import { PriorityBadge } from '../components/StatusBadges';
 import PageHeader, {
   PAGE_CONTAINER,
   SECTION_TITLE,
@@ -206,9 +208,7 @@ export default function ManagerDashboard({
         setDepartmentLabel(singleDeptRes.value.name);
       }
 
-      setLastRefreshed(
-        new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-      );
+      setLastRefreshed(formatVnTime(new Date()));
     } catch (err) {
       console.warn('Lỗi tải dữ liệu ManagerDashboard:', err);
     } finally {
@@ -484,7 +484,7 @@ export default function ManagerDashboard({
         getTicketAssigneeDisplay(t) || 'Chưa phân công',
         priorityInfo(t.priority || t.subCategories?.[0]?.priority || 'LOW').label,
         statusInfo(t.status as any).label,
-        t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : '',
+        formatVnDateTime(t.createdAt, ''),
       ])
     );
     message.success(`Đã xuất ${displayedTickets.length} hồ sơ (.csv) thành công!`);
@@ -530,7 +530,7 @@ export default function ManagerDashboard({
             t.address || 'Chưa cập nhật',
             getTicketAssigneeDisplay(t) || 'Chưa phân công',
             statusInfo(t.status as any).label,
-            t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : '',
+            formatVnDateTime(t.createdAt, ''),
           ]),
         },
       ]
@@ -964,7 +964,7 @@ export default function ManagerDashboard({
                         </span>
                         <span>•</span>
                         <span className="font-mono-cf text-[10px]">
-                          {t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : 'Vừa xong'}
+                          {formatVnDateTime(t.createdAt, 'Vừa xong')}
                         </span>
                       </div>
                     </div>
@@ -973,17 +973,15 @@ export default function ManagerDashboard({
                       {isSos ? (
                         <SosBadge size="sm" />
                       ) : isClosedSos ? (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-red-50 text-red-700 border border-red-200">
+                        <span className="inline-flex items-center whitespace-nowrap text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
                           SOS · Đã đóng
                         </span>
                       ) : (
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${pi.cls}`}>
-                          {pi.label}
-                        </span>
+                        <PriorityBadge priority={t.priority || t.subCategories?.[0]?.priority || 'LOW'} size="xs" />
                       )}
 
-                      <span className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border inline-flex items-center gap-1.5 ${si.cls}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${si.dot}`} />
+                      <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 whitespace-nowrap ${si.cls}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${si.dot}`} />
                         {si.label}
                       </span>
                     </div>
@@ -1103,9 +1101,10 @@ export default function ManagerDashboard({
                             {isSos ? (
                               <SosBadge size="sm" />
                             ) : (
-                              <span className={`text-[9px] font-bold px-1.5 py-0.2 rounded border ${pi.cls}`}>
-                                {pi.label}
-                              </span>
+                              <PriorityBadge
+                                priority={t.priority || t.subCategories?.[0]?.priority || 'LOW'}
+                                size="xs"
+                              />
                             )}
                           </div>
                           <p

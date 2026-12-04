@@ -28,6 +28,13 @@ import {
   ApiError,
   subscribeWebSocketNotification,
 } from '../services';
+import {
+  formatVnDate,
+  formatVnDateTime,
+  parseVnDateTimeLocal,
+  toVnDateTimeLocalInput,
+  vnDateTimeLocalToBackendUtc,
+} from '../utils/datetime';
 
 interface Props {
   ticket?: Ticket | ManagerTicketItem;
@@ -227,8 +234,8 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
       });
       return;
     }
-    const parsedTime = new Date(deadlineStr.trim()).getTime();
-    if (Number.isNaN(parsedTime) || parsedTime <= Date.now()) {
+    const parsedDate = parseVnDateTimeLocal(deadlineStr);
+    if (!parsedDate || parsedDate.getTime() <= Date.now()) {
       setFeedback({
         type: 'error',
         message: 'Thời hạn xử lý mới phải lớn hơn thời điểm hiện tại.',
@@ -245,15 +252,19 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
     setSavingDeadline(true);
     setFeedback(null);
     try {
-      let formatted = deadlineStr.trim();
-      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(formatted)) {
-        formatted = `${formatted}:00`;
+      const utcFormatted = vnDateTimeLocalToBackendUtc(deadlineStr);
+      if (!utcFormatted) {
+        setFeedback({
+          type: 'error',
+          message: 'Định dạng thời hạn xử lý không hợp lệ.',
+        });
+        return;
       }
-      await updateStepDeadline(stepId, { deadline: formatted }, altStepId);
+      await updateStepDeadline(stepId, { deadline: utcFormatted }, altStepId);
       setEditingStepDeadline(null);
       setFeedback({ type: 'success', message: 'Đã cập nhật thời hạn xử lý của bước thành công.' });
 
-      // Cập nhật local state phản hồi tức thì
+      // Cập nhật local state phản hồi tức thì (chuỗi UTC khớp định dạng BE trả về)
       setSteps((prev) =>
         prev.map((s) => {
           const sId = s.id || s.stepId || (s as any).ticketStepId;
@@ -262,7 +273,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
             s.id === stepId ||
             s.stepId === stepId ||
             (altStepId && (s.id === altStepId || s.stepId === altStepId));
-          return match ? { ...s, deadline: formatted } : s;
+          return match ? { ...s, deadline: utcFormatted } : s;
         })
       );
       await loadData();
@@ -379,7 +390,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                 Thông tin hiện trường
               </h3>
               <span className="font-mono-cf text-[11px] text-gray-400">
-                {ticket?.createdAt ? ticket.createdAt.replace('T', ' ').slice(0, 16) : '—'}
+                {formatVnDateTime(ticket?.createdAt)}
               </span>
             </div>
 
@@ -500,14 +511,15 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
               </div>
               <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
                 <span className="text-[11px] font-semibold text-slate-500 block mb-1">Độ ưu tiên</span>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border inline-block ${pi.cls}`}>
+                <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${pi.cls}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${pi.dot}`} />
                   {pi.label}
                 </span>
               </div>
               <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
                 <span className="text-[11px] font-semibold text-slate-500 block mb-1">Hạn chót tổng</span>
                 <span className="font-mono-cf text-[11px] font-extrabold text-orange-700 truncate block">
-                  {ticket?.deadline ? ticket.deadline.replace('T', ' ').slice(0, 16) : 'Tính theo các bước'}
+                  {ticket?.deadline ? formatVnDateTime(ticket.deadline) : 'Tính theo các bước'}
                 </span>
               </div>
             </div>
@@ -826,7 +838,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                           <span className="text-gray-400 font-semibold">Hạn chót:</span>
                           <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="font-mono-cf font-semibold text-gray-800">
-                              {st.deadline ? st.deadline.replace('T', ' ').slice(0, 16) : 'Chưa có hạn chót'}
+                              {st.deadline ? formatVnDateTime(st.deadline) : 'Chưa có hạn chót'}
                             </span>
                             {currentUser.role === 'MANAGER' && !isTicketCompleted && !isCompleted && ticket?.status === 'IN_PROGRESS' && (
                               <button
@@ -835,8 +847,8 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                                   const stepName =
                                     st.stepName || (st as any).name || (st as any).title || (st as any).stepTitle || `Bước ${idx + 1}`;
                                   const initialVal = st.deadline
-                                    ? st.deadline.slice(0, 16)
-                                    : new Date(Date.now() + 24 * 3600 * 1000).toISOString().slice(0, 16);
+                                    ? toVnDateTimeLocalInput(st.deadline)
+                                    : toVnDateTimeLocalInput(Date.now() + 24 * 3600 * 1000);
                                   setEditingStepDeadline({
                                     stepId: stepInstanceId,
                                     altStepId: st.stepId && st.stepId !== stepInstanceId ? st.stepId : st.id,
@@ -898,7 +910,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                                     </p>
                                   )}
                                   <p className="font-mono-cf text-[9px] text-gray-400 truncate">
-                                    {ev.staffName || 'Cán bộ kỹ thuật'} · {ev.createdAt ? ev.createdAt.slice(0, 10) : ''}
+                                    {ev.staffName || 'Cán bộ kỹ thuật'} · {formatVnDate(ev.createdAt, '')}
                                   </p>
                                 </div>
                               </div>
@@ -1057,7 +1069,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                 <span className="text-gray-500">Thời hạn hiện tại:</span>
                 <span className="font-mono-cf font-bold text-gray-800">
                   {editingStepDeadline.currentDeadline
-                    ? editingStepDeadline.currentDeadline.replace('T', ' ').slice(0, 16)
+                    ? formatVnDateTime(editingStepDeadline.currentDeadline)
                     : 'Chưa thiết lập'}
                 </span>
               </div>
@@ -1081,13 +1093,10 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                     key={preset.days}
                     type="button"
                     onClick={() => {
-                      const baseDate = editingStepDeadline.deadline
-                        ? new Date(editingStepDeadline.deadline)
-                        : new Date();
-                      const validBase = isNaN(baseDate.getTime()) ? new Date() : baseDate;
-                      const nextDate = new Date(validBase.getTime() + preset.days * 24 * 3600 * 1000);
-                      const pad = (n: number) => String(n).padStart(2, '0');
-                      const nextStr = `${nextDate.getFullYear()}-${pad(nextDate.getMonth() + 1)}-${pad(nextDate.getDate())}T${pad(nextDate.getHours())}:${pad(nextDate.getMinutes())}`;
+                      const baseDate =
+                        parseVnDateTimeLocal(editingStepDeadline.deadline) || new Date();
+                      const nextDate = new Date(baseDate.getTime() + preset.days * 24 * 3600 * 1000);
+                      const nextStr = toVnDateTimeLocalInput(nextDate);
                       setEditingStepDeadline((prev) => (prev ? { ...prev, deadline: nextStr } : null));
                     }}
                     className="py-1.5 px-2 rounded-lg text-[11px] font-bold bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100 transition-colors text-center cursor-pointer"

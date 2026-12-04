@@ -3,6 +3,8 @@ import { message } from 'antd';
 import { User, statusInfo, sevInfo, priorityInfo } from '../data';
 import { fetchAllStaffTicketsComplete, StaffTicketItem, ApiError, matchesSearch, subscribeWebSocketNotification } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
+import { formatVnDateTime } from '../utils/datetime';
+import { PriorityBadge } from '../components/StatusBadges';
 import PageHeader, {
   PAGE_CONTAINER,
   KPI_LABEL,
@@ -187,7 +189,7 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
         priorityInfo(t.priority || t.subCategories?.[0]?.priority).label,
         statusInfo(t.status as any).label,
         t.assigneeName || currentUser.fullName || 'Cán bộ kỹ thuật',
-        t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : '—',
+        formatVnDateTime(t.createdAt, '—'),
       ])
     );
     message.success(`Đã xuất ${filtered.length} hồ sơ ra file CSV!`);
@@ -219,7 +221,7 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
             priorityInfo(t.priority || t.subCategories?.[0]?.priority).label,
             statusInfo(t.status as any).label,
             t.assigneeName || currentUser.fullName || 'Cán bộ kỹ thuật',
-            t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : '—',
+            formatVnDateTime(t.createdAt, '—'),
           ]),
         },
       ]
@@ -567,19 +569,17 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
                       {isSos ? (
                         <SosBadge size="sm" />
                       ) : isClosedSos ? (
-                        <span className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-lg bg-red-50 text-red-700 border border-red-200">
+                        <span className="inline-flex items-center whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
                           SOS · Đã đóng
                         </span>
                       ) : (
-                        <span className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-lg border ${pi.cls}`}>
-                          {pi.label}
-                        </span>
+                        <PriorityBadge priority={t.priority || t.subCategories?.[0]?.priority} />
                       )}
                     </td>
 
                     <td className="px-4 py-3.5 whitespace-nowrap">
-                      <span className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-0.5 rounded-lg border ${si.cls}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${si.dot}`} />
+                      <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${si.cls}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${si.dot}`} />
                         {si.label}
                       </span>
                     </td>
@@ -593,7 +593,7 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
                     </td>
 
                     <td className="px-4 py-3.5 text-gray-400 font-mono text-[10px] whitespace-nowrap">
-                      {t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : '—'}
+                      {formatVnDateTime(t.createdAt)}
                     </td>
 
                     <td className="px-4 py-3.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>

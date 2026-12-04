@@ -332,21 +332,44 @@ export interface RegisterPayload {
    đúng múi giờ Việt Nam (UTC+7).
    ========================================================= */
 
-export function parseBackendDate(dateInput?: string | number | Date | null): Date {
-  if (!dateInput) return new Date();
-  if (dateInput instanceof Date) return dateInput;
-  if (typeof dateInput === 'number') return new Date(dateInput);
+export function tryParseBackendDate(
+  dateInput?: string | number | Date | null
+): Date | null {
+  if (dateInput === null || dateInput === undefined || dateInput === '') {
+    return null;
+  }
+  if (dateInput instanceof Date) {
+    return isNaN(dateInput.getTime()) ? null : dateInput;
+  }
+  if (typeof dateInput === 'number') {
+    const d = new Date(dateInput);
+    return isNaN(d.getTime()) ? null : d;
+  }
 
-  const str = String(dateInput).trim();
-  if (!str) return new Date();
+  let str = String(dateInput).trim();
+  if (!str) return null;
 
-  // Nếu chuỗi có định dạng ISO (YYYY-MM-DDTHH:mm:ss...) hoặc YYYY-MM-DD HH:mm:ss mà chưa có Z hoặc +HH:mm
-  const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(str);
   const isIsoDateTime = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(str);
+  if (isIsoDateTime) {
+    // Luôn chuẩn hóa dấu cách thành 'T' (kể cả khi đã có offset +07:00)
+    str = str.replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T');
+    // Cắt gọn phần thập phân > 3 chữ số (microsecond/nanosecond từ Java LocalDateTime để Hermes parse an toàn)
+    str = str.replace(/(\.\d{3})\d+/, '$1');
+    // Chuẩn hóa offset dạng +0700 -> +07:00
+    str = str.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
 
-  const normalized = !hasTimezone && isIsoDateTime ? `${str.replace(' ', 'T')}Z` : str;
-  const parsed = new Date(normalized);
-  return isNaN(parsed.getTime()) ? new Date(str) : parsed;
+    const hasTimezone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(str);
+    if (!hasTimezone) {
+      str = `${str}Z`;
+    }
+  }
+
+  const parsed = new Date(str);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function parseBackendDate(dateInput?: string | number | Date | null): Date {
+  return tryParseBackendDate(dateInput) || new Date();
 }
 
 export function getVietnamDateParts(dateInput?: string | number | Date | null): {
@@ -378,19 +401,23 @@ export function formatVietnamDate(
   dateInput?: string | number | Date | null,
   includeYear: boolean = true
 ): string {
-  if (!dateInput) return '';
-  const { day, month, year } = getVietnamDateParts(dateInput);
+  const parsed = tryParseBackendDate(dateInput);
+  if (!parsed) return '';
+  const { day, month, year } = getVietnamDateParts(parsed);
   return includeYear ? `${day}/${month}/${year}` : `${day}/${month}`;
 }
 
 export function formatVietnamTime(dateInput?: string | number | Date | null): string {
-  const { hours, minutes } = getVietnamDateParts(dateInput);
+  const parsed = tryParseBackendDate(dateInput);
+  if (!parsed) return '';
+  const { hours, minutes } = getVietnamDateParts(parsed);
   return `${hours}:${minutes}`;
 }
 
 export function formatVietnamDateTime(dateInput?: string | number | Date | null): string {
-  if (!dateInput) return 'Vừa xong';
-  const { hours, minutes, day, month, year } = getVietnamDateParts(dateInput);
+  const parsed = tryParseBackendDate(dateInput);
+  if (!parsed) return 'Vừa xong';
+  const { hours, minutes, day, month, year } = getVietnamDateParts(parsed);
   return `${hours}:${minutes} · ${day}/${month}/${year}`;
 }
 

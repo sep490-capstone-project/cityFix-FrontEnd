@@ -18,6 +18,8 @@ import {
   mapBackendStatus,
   getUnreadNotificationCount,
   getMediaThumbnailUrl,
+  formatVietnamDate,
+  getVietnamDateParts,
 } from '../../api';
 import { subscribeMobileNotifications } from '../../services/websocket';
 
@@ -53,7 +55,7 @@ function SectionLabel({
 }
 
 function getGreeting() {
-  const h = new Date().getHours();
+  const h = Number(getVietnamDateParts(new Date()).hours);
   if (h < 12) return 'Chào buổi sáng';
   if (h < 18) return 'Chào buổi chiều';
   return 'Chào buổi tối';
@@ -532,7 +534,7 @@ export default function StaffHomeScreen({
                   t.description ||
                   'Hồ sơ sự cố';
                 const timeStr = t.createdAt
-                  ? new Date(t.createdAt).toLocaleDateString('vi-VN')
+                  ? formatVietnamDate(t.createdAt, true)
                   : '';
                 const iconName = getCategoryIcon(catName);
                 const photoUrl =

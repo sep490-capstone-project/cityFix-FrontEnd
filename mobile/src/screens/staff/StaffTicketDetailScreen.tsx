@@ -30,6 +30,7 @@ import {
   getMediaThumbnailUrl,
   formatVietnamDateTime,
   formatShortTicketCode,
+  tryParseBackendDate,
 } from '../../api';
 import { AuthUser } from '../LoginScreen';
 import EvidenceStampModal from './EvidenceStampModal';
@@ -94,20 +95,10 @@ const STATUS_MAP = {
 };
 
 const SEVERITY_MAP = {
-  LOW: { label: 'Thấp', color: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0' },
-  MEDIUM: {
-    label: 'Trung bình',
-    color: '#ea580c',
-    bg: 'rgba(249, 115, 22, 0.08)',
-    border: 'rgba(249, 115, 22, 0.25)',
-  },
-  HIGH: { label: 'Cao', color: '#dc2626', bg: '#fef2f2', border: '#fca5a5' },
-  CRITICAL: {
-    label: 'Khẩn cấp',
-    color: '#991b1b',
-    bg: '#fee2e2',
-    border: '#f87171',
-  },
+  LOW: { label: 'Thấp', color: '#475569', bg: '#f1f5f9', border: '#e2e8f0' },
+  MEDIUM: { label: 'Trung bình', color: '#b45309', bg: '#fffbeb', border: '#fde68a' },
+  HIGH: { label: 'Cao', color: '#c2410c', bg: '#fff7ed', border: '#fed7aa' },
+  CRITICAL: { label: 'Khẩn cấp', color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
 };
 
 function getTimeline(statusKey: string) {
@@ -368,7 +359,7 @@ function sortStepsByWorkflowOrder<T extends Record<string, any>>(steps: T[]): T[
       typeof st?.orderIndex === 'number' && Number.isFinite(st.orderIndex)
         ? st.orderIndex
         : Number.MAX_SAFE_INTEGER,
-    createdMs: st?.createdAt ? Date.parse(st.createdAt) || 0 : 0,
+    createdMs: tryParseBackendDate(st?.createdAt)?.getTime() ?? 0,
     id: getStepInstanceId(st),
   }));
 

@@ -33,6 +33,7 @@ import {
   ApiError,
   subscribeWebSocketNotification,
 } from '../services';
+import { formatVnDate, formatVnDateTime, parseBackendDate } from '../utils/datetime';
 
 interface Props {
   ticket: StaffTicketItem | any;
@@ -251,7 +252,7 @@ function sortStepsByWorkflowOrder<T extends Record<string, any>>(steps: T[]): T[
       typeof st?.orderIndex === 'number' && Number.isFinite(st.orderIndex)
         ? st.orderIndex
         : Number.MAX_SAFE_INTEGER,
-    createdMs: st?.createdAt ? Date.parse(st.createdAt) || 0 : 0,
+    createdMs: parseBackendDate(st?.createdAt)?.getTime() ?? 0,
     id: getStepInstanceId(st),
   }));
 
@@ -843,7 +844,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                 Hiện trường phản ánh
               </h3>
               <span className="font-mono-cf text-[11px] text-slate-400">
-                {ticket.createdAt ? ticket.createdAt.replace('T', ' ').slice(0, 16) : '—'}
+                {formatVnDateTime(ticket.createdAt)}
               </span>
             </div>
 
@@ -932,13 +933,15 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               </div>
               <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
                 <span className="text-[11px] font-semibold text-slate-500 block mb-1">Mức nghiêm trọng</span>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border inline-block ${sv.cls}`}>
+                <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${sv.cls}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${sv.dot}`} />
                   {sv.label}
                 </span>
               </div>
               <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
                 <span className="text-[11px] font-semibold text-slate-500 block mb-1">Độ ưu tiên</span>
-                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border inline-block ${pi.cls}`}>
+                <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${pi.cls}`}>
+                  <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${pi.dot}`} />
                   {pi.label}
                 </span>
               </div>
@@ -1452,7 +1455,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                       </p>
                       <div className="flex items-center justify-between text-[10px] text-gray-400 font-mono-cf pt-1">
                         <span>{ev.staffName || 'Cán bộ kỹ thuật'}</span>
-                        <span>{ev.createdAt ? ev.createdAt.slice(0, 10) : ''}</span>
+                        <span>{formatVnDate(ev.createdAt, '')}</span>
                       </div>
                     </div>
                   </div>

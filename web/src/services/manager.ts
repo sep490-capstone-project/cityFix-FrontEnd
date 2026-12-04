@@ -1,5 +1,6 @@
 import { APP_CONFIG } from '../config';
 import { getAccessToken, ApiError, ApiResponse } from './auth';
+import { parseBackendDate } from '../utils/datetime';
 
 const BASE_URL = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
 
@@ -661,7 +662,11 @@ export async function reviewManagerTicket(
         stepId: s.stepId,
         assigneeId: s.assigneeId,
         dependsOnStepIds: Array.isArray(s.dependsOnStepIds) ? s.dependsOnStepIds : [],
-        deadline: s.deadline ? s.deadline : null,
+        deadline: s.deadline
+          ? /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s.deadline.trim())
+            ? `${s.deadline.trim()}:00`
+            : s.deadline.trim()
+          : null,
         notes: s.notes?.trim() || sName || 'Tiến hành xử lý theo quy trình',
       };
     }),
@@ -1388,8 +1393,8 @@ export async function fetchAllManagerTicketsComplete(options?: {
     const aSos = isManagerTicketSosActive(a) ? 1 : 0;
     const bSos = isManagerTicketSosActive(b) ? 1 : 0;
     if (aSos !== bSos) return bSos - aSos;
-    const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-    const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    const aTime = parseBackendDate(a.createdAt)?.getTime() ?? 0;
+    const bTime = parseBackendDate(b.createdAt)?.getTime() ?? 0;
     return bTime - aTime;
   });
 

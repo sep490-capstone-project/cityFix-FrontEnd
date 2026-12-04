@@ -2,6 +2,13 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { FileTextIcon } from '../components/Icons';
 import PageHeader, { PAGE_CONTAINER } from '../components/PageHeader';
 import {
+  PriorityBadge,
+  ActiveStatusBadge,
+  DeptLevelBadge,
+  CategoryPill,
+  ShortIdBadge,
+} from '../components/StatusBadges';
+import {
   VN_PROVINCES_2025,
   getWardsForProvince2025,
   findProvince2025ByName,
@@ -276,28 +283,28 @@ function CategoryMgmt({ onGoToSubCategories }: { onGoToSubCategories?: (category
             const catId = c.id || c.categoryId || '—';
             return (
               <tr key={catId} className="hover:bg-orange-50/50 transition-colors">
-                <td className="px-4 py-3 font-mono-cf text-[10px] text-gray-400">
-                  {catId}
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <ShortIdBadge id={catId} />
                 </td>
-                <td className="px-4 py-3 text-[13px] text-gray-800 font-semibold">
+                <td className="px-4 py-3 text-[13px] text-slate-900 font-semibold whitespace-nowrap">
                   {c.name}
                 </td>
-                <td className="px-4 py-3 text-[12px] text-gray-500 max-w-[280px] truncate">
+                <td className="px-4 py-3 text-[12px] text-slate-500 max-w-[300px] truncate" title={c.description || ''}>
                   {c.description || '—'}
                 </td>
-                <td className="px-4 py-3">
+                <td className="px-4 py-3 whitespace-nowrap">
                   <button
                     type="button"
                     onClick={() => onGoToSubCategories?.(catId)}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-[11px] font-semibold transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
                     title="Chuyển sang xem danh mục con của danh mục này"
                   >
-                    <FileTextIcon className="w-3.5 h-3.5 text-orange-600" />
+                    <FileTextIcon className="w-3.5 h-3.5 text-orange-600 flex-shrink-0" />
                     <span>Xem danh mục con →</span>
                   </button>
                 </td>
-                <td className="px-4 py-3">
-                  <div className="flex gap-1.5">
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <div className="flex items-center gap-1.5">
                     <SmBtn onClick={() => openEdit(c)}>Sửa</SmBtn>
                     <SmBtn onClick={() => del(c)} danger>
                       Xóa
@@ -646,7 +653,7 @@ function SubCategoryMgmt({
           'Mã',
           'Tên danh mục con',
           'Danh mục sự cố',
-          'Thời hạn SLA (giờ)',
+          'SLA (giờ)',
           'Độ ưu tiên',
           'Trạng thái',
           'Thao tác',
@@ -664,63 +671,48 @@ function SubCategoryMgmt({
           filteredSubs.map((s) => {
             const catName = categoryMap[s.categoryId] || s.categoryId || '—';
             const isActive = (s.isActive ?? s.active) !== false;
-            const prio = (s.priority || 'LOW').toUpperCase();
+            const slaHours = s.sla ?? 0;
 
             return (
               <tr key={s.subCategoryId} className="hover:bg-orange-50/50 transition-colors">
-                <td className="px-4 py-3 font-mono-cf text-[10px] text-gray-400">
-                  {s.subCategoryId}
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <ShortIdBadge id={s.subCategoryId} />
                 </td>
-                <td className="px-4 py-3">
-                  <div className="text-[13px] text-gray-800 font-semibold">{s.name}</div>
+                <td className="px-4 py-3 min-w-[220px] max-w-[300px]">
+                  <div className="text-[13px] text-slate-900 font-semibold truncate" title={s.name}>
+                    {s.name}
+                  </div>
                   {s.description && (
                     <div
-                      className="text-[11px] text-gray-400 max-w-[280px] truncate"
+                      className="text-[11px] text-slate-400 truncate mt-0.5"
                       title={s.description}
                     >
                       {s.description}
                     </div>
                   )}
                 </td>
-                <td className="px-4 py-3">
-                  <span className="inline-flex items-center px-2 py-0.5 rounded-lg bg-gray-100 text-gray-700 text-[11px] font-medium border border-gray-200">
-                    {catName}
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <CategoryPill name={catName} />
+                </td>
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <span
+                    className={`inline-flex items-center whitespace-nowrap tabular-nums font-mono-cf px-2.5 py-0.5 rounded-full border text-[11px] font-bold leading-4 ${
+                      slaHours > 0
+                        ? 'bg-orange-50 text-orange-700 border-orange-200'
+                        : 'bg-slate-50 text-slate-500 border-slate-200'
+                    }`}
+                  >
+                    {slaHours}h
                   </span>
                 </td>
-                <td className="px-4 py-3">
-                  <span className="px-2 py-0.5 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-bold">
-                    {s.sla ?? 0}h
-                  </span>
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <PriorityBadge priority={s.priority || 'LOW'} />
                 </td>
-                <td className="px-4 py-3">
-                  {prio === 'HIGH' ? (
-                    <span className="px-2 py-0.5 rounded-full bg-orange-100 text-orange-800 border border-orange-300 text-[10px] font-bold">
-                      Cao
-                    </span>
-                  ) : prio === 'MEDIUM' ? (
-                    <span className="px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-bold">
-                      Trung bình
-                    </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-bold">
-                      Thấp
-                    </span>
-                  )}
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <ActiveStatusBadge active={isActive} />
                 </td>
-                <td className="px-4 py-3">
-                  {isActive ? (
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200 text-[10px] font-semibold">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                      Đang hoạt động
-                    </span>
-                  ) : (
-                    <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 border border-gray-200 text-[10px] font-medium">
-                      Tạm ngưng
-                    </span>
-                  )}
-                </td>
-                <td className="px-4 py-3">
-                  <div className="flex gap-1.5">
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <div className="flex items-center gap-1.5">
                     <SmBtn onClick={() => openEdit(s)}>Sửa</SmBtn>
                     <SmBtn onClick={() => del(s)} danger>
                       Xóa
@@ -1100,43 +1092,26 @@ function DepartmentMgmt() {
         ) : (
           filteredDepts.map((d) => (
             <tr key={d.departmentId} className="hover:bg-orange-50/50 transition-colors">
-              <td className="px-4 py-3 font-mono-cf text-[10px] text-gray-400 max-w-[160px] truncate" title={d.departmentId}>
-                {d.departmentId}
+              <td className="px-4 py-3 whitespace-nowrap">
+                <ShortIdBadge id={d.departmentId} />
               </td>
-              <td className="px-4 py-3 text-[13px] text-gray-800 font-semibold max-w-[220px] truncate" title={d.name}>
+              <td className="px-4 py-3 text-[13px] text-slate-900 font-semibold min-w-[200px] max-w-[260px] truncate" title={d.name}>
                 {d.name}
               </td>
               <td className="px-4 py-3 whitespace-nowrap">
-                <span
-                  className={`inline-flex items-center text-[10px] font-bold px-2.5 py-1 rounded-lg border whitespace-nowrap ${
-                    (d.level || '').toUpperCase() === 'CITY'
-                      ? 'text-orange-700 bg-orange-50 border-orange-200'
-                      : 'text-slate-700 bg-slate-100 border-slate-200'
-                  }`}
-                >
-                  {formatDepartmentLevel(d.level)}
-                </span>
+                <DeptLevelBadge level={d.level} />
               </td>
-              <td className="px-4 py-3 font-mono-cf text-[11px] text-gray-500 whitespace-nowrap">
+              <td className="px-4 py-3 font-mono-cf text-[11px] text-slate-500 whitespace-nowrap">
                 {d.contactEmail}
               </td>
-              <td className="px-4 py-3 font-mono-cf text-[11px] text-gray-500 whitespace-nowrap">
+              <td className="px-4 py-3 font-mono-cf text-[11px] text-slate-500 whitespace-nowrap">
                 {d.phoneNumber}
               </td>
-              <td className="px-4 py-3 text-[11px] text-gray-600 font-medium whitespace-nowrap">
+              <td className="px-4 py-3 text-[11px] text-slate-600 font-medium whitespace-nowrap">
                 {d.officerCount ?? 0} cán bộ
               </td>
               <td className="px-4 py-3 whitespace-nowrap">
-                <span
-                  className={`inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded-lg border whitespace-nowrap ${
-                    d.isActive !== false
-                      ? 'text-slate-800 bg-slate-100 border-slate-200'
-                      : 'text-red-500 bg-red-50 border-red-200'
-                  }`}
-                >
-                  {d.isActive !== false && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />}
-                  {d.isActive !== false ? 'Đang hoạt động' : 'Tạm ngưng'}
-                </span>
+                <ActiveStatusBadge active={d.isActive !== false} inactiveDanger />
               </td>
               <td className="px-4 py-3 whitespace-nowrap">
                 <div className="flex items-center gap-1.5">
@@ -1681,23 +1656,23 @@ function RoutingMgmt() {
 
             return (
               <tr key={ruleId} className="hover:bg-orange-50/50 transition-colors">
-                <td className="px-4 py-3 font-mono-cf text-[10px] text-gray-400">
-                  {ruleId}
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <ShortIdBadge id={ruleId} />
                 </td>
-                <td className="px-4 py-3 text-[12px] text-gray-800 font-medium max-w-[160px] truncate">
-                  {catDisplay}
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <CategoryPill name={catDisplay} />
                 </td>
-                <td className="px-4 py-3 text-[12px] text-gray-600">
+                <td className="px-4 py-3 text-[12px] text-slate-600 whitespace-nowrap">
                   {r.province || '—'}
                 </td>
-                <td className="px-4 py-3 text-[12px] text-gray-600 max-w-[150px] truncate font-medium">
+                <td className="px-4 py-3 text-[12px] text-slate-700 font-medium max-w-[180px] truncate whitespace-nowrap" title={r.ward || ''}>
                   {r.ward || '—'}
                 </td>
-                <td className="px-4 py-3 text-[12px] text-orange-700 font-semibold max-w-[180px] truncate">
+                <td className="px-4 py-3 text-[12px] text-orange-700 font-semibold max-w-[220px] truncate whitespace-nowrap" title={deptDisplay}>
                   {deptDisplay}
                 </td>
-                <td className="px-4 py-3">
-                  <div className="flex gap-1.5">
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <div className="flex items-center gap-1.5">
                     <SmBtn onClick={() => openEdit(r)}>Sửa</SmBtn>
                     <SmBtn onClick={() => del(r)} danger>
                       Xóa

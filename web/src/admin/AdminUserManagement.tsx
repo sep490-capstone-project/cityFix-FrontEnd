@@ -3,7 +3,9 @@ import { createPortal } from 'react-dom';
 import { message } from 'antd';
 import { BuildingIcon } from '../components/Icons';
 import { downloadCsvFile } from '../utils/exportFile';
+import { formatVnDate } from '../utils/datetime';
 import PageHeader, { PAGE_CONTAINER } from '../components/PageHeader';
+import { ActiveStatusBadge } from '../components/StatusBadges';
 import {
   getAdminUsers,
   createAdminUser,
@@ -369,7 +371,7 @@ export default function UserManagement() {
             address: formattedAddress,
             departmentId: payloadDepartmentId,
             departmentIds: selectedDeptIds,
-            createdAt: new Date().toLocaleDateString('vi-VN'),
+            createdAt: created.createdAt || new Date().toISOString(),
           },
           ...prev,
         ]);
@@ -401,7 +403,7 @@ export default function UserManagement() {
                   address: formattedAddress,
                   departmentId: payloadDepartmentId,
                   departmentIds: selectedDeptIds,
-                  updatedAt: new Date().toLocaleDateString('vi-VN'),
+                  updatedAt: updated.updatedAt || new Date().toISOString(),
                 }
               : x,
           ),
@@ -522,7 +524,7 @@ export default function UserManagement() {
         u.ward || '',
         u.address || '',
         u.status === 'ACTIVE' ? 'Hoạt động' : 'Bị khóa',
-        u.createdAt || '',
+        formatVnDate(u.createdAt, ''),
       ];
     });
 
@@ -730,12 +732,12 @@ export default function UserManagement() {
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
                         <span
-                          className={`inline-flex whitespace-nowrap text-[10px] font-bold px-2.5 py-0.5 rounded-lg border ${roleBadge.cls}`}
+                          className={`inline-flex items-center whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${roleBadge.cls}`}
                         >
                           {roleBadge.label}
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-xs text-gray-600 max-w-[180px]">
+                      <td className="px-4 py-3.5 text-xs text-slate-600 max-w-[180px]">
                         {userDeptNames.length === 0 ? (
                           '—'
                         ) : userDeptNames.length === 1 ? (
@@ -744,34 +746,26 @@ export default function UserManagement() {
                           </span>
                         ) : (
                           <span
-                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200 text-[10px] font-bold cursor-help"
+                            className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-semibold cursor-help"
                             title={userDeptNames.join(', ')}
                           >
-                            <BuildingIcon className="w-3 h-3 text-orange-600" />
+                            <BuildingIcon className="w-3 h-3 text-orange-600 flex-shrink-0" />
                             <span>{userDeptNames.length} cơ quan</span>
                           </span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5">
-                        <span
-                          className={`text-[10px] font-bold px-2.5 py-0.5 rounded-lg border inline-flex items-center gap-1.5 ${
-                            u.status === 'ACTIVE'
-                              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
-                              : 'text-red-700 bg-red-50 border-red-200'
-                          }`}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              u.status === 'ACTIVE' ? 'bg-emerald-500' : 'bg-red-500'
-                            }`}
-                          />
-                          {u.status === 'ACTIVE' ? 'Hoạt động' : 'Bị khóa'}
-                        </span>
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <ActiveStatusBadge
+                          active={u.status === 'ACTIVE'}
+                          activeLabel="Hoạt động"
+                          inactiveLabel="Bị khóa"
+                          inactiveDanger
+                        />
                       </td>
-                      <td className="px-4 py-3.5 font-mono-cf text-[11px] text-gray-400">
-                        {u.createdAt || '—'}
+                      <td className="px-4 py-3.5 font-mono-cf text-[11px] text-slate-400 whitespace-nowrap">
+                        {formatVnDate(u.createdAt, '—')}
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         <div className="flex items-center gap-1.5">
                           <ActionBtn onClick={() => openView(u)} label="Xem" />
                           <ActionBtn onClick={() => openEdit(u)} label="Sửa" />
@@ -926,7 +920,7 @@ export default function UserManagement() {
                           Ngày tạo
                         </p>
                         <p className="text-xs text-gray-800 font-medium font-mono-cf">
-                          {selected.createdAt || '—'}
+                          {formatVnDate(selected.createdAt, '—')}
                         </p>
                       </div>
                     </div>

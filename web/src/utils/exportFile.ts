@@ -1,3 +1,5 @@
+import { formatVnDateTimeWithSeconds, toVnDateInputKey } from './datetime';
+
 export function escapeCsvCell(val: string | number | null | undefined): string {
   const str = val === null || val === undefined ? '' : String(val);
   return `"${str.replace(/"/g, '""')}"`;
@@ -11,7 +13,7 @@ export function downloadCsvFile(
   headers: string[],
   rows: Array<Array<string | number | null | undefined>>
 ): void {
-  const dateStr = new Date().toISOString().slice(0, 10);
+  const dateStr = toVnDateInputKey();
   const csvLines = [
     headers.map(escapeCsvCell).join(','),
     ...rows.map((r) => r.map(escapeCsvCell).join(',')),
@@ -43,8 +45,8 @@ export function downloadExcelReport(
   subtitle: string,
   sections: ExcelSheetSection[]
 ): void {
-  const dateStr = new Date().toISOString().slice(0, 10);
-  const timestamp = new Date().toLocaleString('vi-VN');
+  const dateStr = toVnDateInputKey();
+  const timestamp = formatVnDateTimeWithSeconds(new Date());
 
   const sectionsHtml = sections
     .map(
