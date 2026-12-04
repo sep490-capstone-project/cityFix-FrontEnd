@@ -11,6 +11,7 @@ import {
 } from '../services';
 import { message } from 'antd';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
+import { formatVnDateTime } from '../utils/datetime';
 import PageHeader, {
   PAGE_CONTAINER,
   KPI_LABEL,
@@ -228,7 +229,7 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
           stepsCount > 0 ? `${resolvedSteps}/${stepsCount} bước` : 'Chưa thiết lập',
           priorityInfo(t.priority || t.subCategories?.[0]?.priority).label,
           statusInfo(t.status as any).label,
-          t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : '—',
+          formatVnDateTime(t.createdAt, '—'),
         ];
       })
     );
@@ -264,7 +265,7 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
               stepsCount > 0 ? `${resolvedSteps}/${stepsCount} bước` : 'Chưa thiết lập',
               priorityInfo(t.priority || t.subCategories?.[0]?.priority).label,
               statusInfo(t.status as any).label,
-              t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : '—',
+              formatVnDateTime(t.createdAt, '—'),
             ];
           }),
         },
@@ -648,15 +649,15 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
                     </td>
 
                     {/* Người phản ánh (Manager luôn xem được thông tin kể cả khi ẩn danh) */}
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       <div className="space-y-0.5">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-[12px] font-bold text-gray-800">
+                          <span className="text-[12px] font-bold text-slate-800">
                             {t.creatorFullName || (t as any).reporterName || 'Cư dân CityFix'}
                           </span>
                           {t.isAnonymous && (
                             <span
-                              className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 border border-slate-200 text-[9px] font-bold"
+                              className="inline-flex items-center whitespace-nowrap flex-shrink-0 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[10px] font-semibold leading-3"
                               title="Người dân bật ẩn danh (Chỉ Quản lý điều phối xem được thông tin)"
                             >
                               Ẩn danh
@@ -664,51 +665,49 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
                           )}
                         </div>
                         {(t.creatorPhoneNumber || (t as any).reporterPhone) && (
-                          <div className="font-mono-cf text-[11px] text-gray-500">
+                          <div className="font-mono-cf text-[11px] text-slate-500">
                             {t.creatorPhoneNumber || (t as any).reporterPhone}
                           </div>
                         )}
                       </div>
                     </td>
 
-                    <td className="px-4 py-3.5 text-[11px] text-gray-600 max-w-[200px] truncate">
+                    <td className="px-4 py-3.5 text-[11px] text-slate-600 max-w-[200px] truncate" title={t.address || ''}>
                       {t.address || '—'}
                     </td>
 
                     {/* Tiến độ bước */}
-                    <td className="px-4 py-3.5">
+                    <td className="px-4 py-3.5 whitespace-nowrap">
                       {stepsCount > 0 ? (
-                        <div className="flex items-center gap-1.5">
-                          <span
-                            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md border ${
-                              resolvedSteps === stepsCount
-                                ? 'bg-slate-100 text-slate-800 border-slate-300'
-                                : 'bg-orange-50 text-orange-700 border-orange-200'
-                            }`}
-                          >
-                            {resolvedSteps}/{stepsCount} bước
-                          </span>
-                        </div>
+                        <span
+                          className={`inline-flex items-center whitespace-nowrap tabular-nums text-[11px] font-semibold px-2.5 py-0.5 rounded-full border leading-4 ${
+                            resolvedSteps === stepsCount
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-orange-50 text-orange-700 border-orange-200'
+                          }`}
+                        >
+                          {resolvedSteps}/{stepsCount} bước
+                        </span>
                       ) : (
-                        <span className="text-[11px] text-gray-400 italic">Chưa thiết lập</span>
+                        <span className="text-[11px] text-slate-400 italic whitespace-nowrap">Chưa thiết lập</span>
                       )}
                     </td>
 
-                    <td className="px-4 py-3.5">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-lg border inline-flex items-center gap-1 ${si.cls}`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${si.dot}`} />
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <div className="flex items-center gap-1.5 flex-nowrap">
+                        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border leading-4 ${si.cls}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${si.dot}`} />
                           {si.label}
                         </span>
                         {isSos && <SosBadge size="sm" />}
                       </div>
                     </td>
 
-                    <td className="px-4 py-3.5 font-mono-cf text-[10px] text-gray-400 whitespace-nowrap">
-                      {t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : '—'}
+                    <td className="px-4 py-3.5 font-mono-cf text-[10px] text-slate-400 whitespace-nowrap">
+                      {formatVnDateTime(t.createdAt)}
                     </td>
 
-                    <td className="px-4 py-3.5" onClick={(e) => e.stopPropagation()}>
+                    <td className="px-4 py-3.5 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                       <div className="flex items-center gap-1.5">
                         <button
                           type="button"

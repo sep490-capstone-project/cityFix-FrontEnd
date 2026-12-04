@@ -332,21 +332,44 @@ export interface RegisterPayload {
    đúng múi giờ Việt Nam (UTC+7).
    ========================================================= */
 
-export function parseBackendDate(dateInput?: string | number | Date | null): Date {
-  if (!dateInput) return new Date();
-  if (dateInput instanceof Date) return dateInput;
-  if (typeof dateInput === 'number') return new Date(dateInput);
+export function tryParseBackendDate(
+  dateInput?: string | number | Date | null
+): Date | null {
+  if (dateInput === null || dateInput === undefined || dateInput === '') {
+    return null;
+  }
+  if (dateInput instanceof Date) {
+    return isNaN(dateInput.getTime()) ? null : dateInput;
+  }
+  if (typeof dateInput === 'number') {
+    const d = new Date(dateInput);
+    return isNaN(d.getTime()) ? null : d;
+  }
 
-  const str = String(dateInput).trim();
-  if (!str) return new Date();
+  let str = String(dateInput).trim();
+  if (!str) return null;
 
-  // Nếu chuỗi có định dạng ISO (YYYY-MM-DDTHH:mm:ss...) hoặc YYYY-MM-DD HH:mm:ss mà chưa có Z hoặc +HH:mm
-  const hasTimezone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(str);
   const isIsoDateTime = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(str);
+  if (isIsoDateTime) {
+    // Luôn chuẩn hóa dấu cách thành 'T' (kể cả khi đã có offset +07:00)
+    str = str.replace(/^(\d{4}-\d{2}-\d{2}) /, '$1T');
+    // Cắt gọn phần thập phân > 3 chữ số (microsecond/nanosecond từ Java LocalDateTime để Hermes parse an toàn)
+    str = str.replace(/(\.\d{3})\d+/, '$1');
+    // Chuẩn hóa offset dạng +0700 -> +07:00
+    str = str.replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
 
-  const normalized = !hasTimezone && isIsoDateTime ? `${str.replace(' ', 'T')}Z` : str;
-  const parsed = new Date(normalized);
-  return isNaN(parsed.getTime()) ? new Date(str) : parsed;
+    const hasTimezone = /(?:Z|[+-]\d{2}:\d{2})$/i.test(str);
+    if (!hasTimezone) {
+      str = `${str}Z`;
+    }
+  }
+
+  const parsed = new Date(str);
+  return isNaN(parsed.getTime()) ? null : parsed;
+}
+
+export function parseBackendDate(dateInput?: string | number | Date | null): Date {
+  return tryParseBackendDate(dateInput) || new Date();
 }
 
 export function getVietnamDateParts(dateInput?: string | number | Date | null): {
@@ -378,19 +401,23 @@ export function formatVietnamDate(
   dateInput?: string | number | Date | null,
   includeYear: boolean = true
 ): string {
-  if (!dateInput) return '';
-  const { day, month, year } = getVietnamDateParts(dateInput);
+  const parsed = tryParseBackendDate(dateInput);
+  if (!parsed) return '';
+  const { day, month, year } = getVietnamDateParts(parsed);
   return includeYear ? `${day}/${month}/${year}` : `${day}/${month}`;
 }
 
 export function formatVietnamTime(dateInput?: string | number | Date | null): string {
-  const { hours, minutes } = getVietnamDateParts(dateInput);
+  const parsed = tryParseBackendDate(dateInput);
+  if (!parsed) return '';
+  const { hours, minutes } = getVietnamDateParts(parsed);
   return `${hours}:${minutes}`;
 }
 
 export function formatVietnamDateTime(dateInput?: string | number | Date | null): string {
-  if (!dateInput) return 'Vừa xong';
-  const { hours, minutes, day, month, year } = getVietnamDateParts(dateInput);
+  const parsed = tryParseBackendDate(dateInput);
+  if (!parsed) return 'Vừa xong';
+  const { hours, minutes, day, month, year } = getVietnamDateParts(parsed);
   return `${hours}:${minutes} · ${day}/${month}/${year}`;
 }
 
@@ -2537,6 +2564,7 @@ export interface StaffTicketStep {
   status?: string;
   orderIndex?: number;
   dependsOnStepIds?: string[];
+  dependsOn?: string[];
   startedAt?: string;
   completedAt?: string;
   deadline?: string | null;
@@ -2546,11 +2574,22 @@ export interface StaffTicketStep {
   updatedAt?: string;
 }
 
+export interface StepDependencyInfo {
+  id: string;
+  name: string;
+  status: string;
+  orderIndex?: number;
+  isDone: boolean;
+  hasEvidence: boolean;
+  assigneeName?: string;
+}
+
 export interface StepReadiness {
   assigneeName: string;
   canDoNow: boolean;
   hasDependencies: boolean;
   isAllDependenciesDone: boolean;
+  dependencies: StepDependencyInfo[];
   pendingDependencies: Array<{
     id: string;
     name: string;
@@ -2574,9 +2613,29 @@ export function checkStepReadiness(
     anySt?.handlerName ||
     'Chưa phân công';
 
-  const depIds: string[] = Array.isArray(st?.dependsOnStepIds)
-    ? st.dependsOnStepIds.filter(Boolean)
+  const rawDeps = Array.isArray(st?.dependsOnStepIds)
+    ? st.dependsOnStepIds
+    : Array.isArray(anySt?.dependsOn)
+    ? anySt.dependsOn
+    : Array.isArray(anySt?.dependsOnIds)
+    ? anySt.dependsOnIds
+    : Array.isArray(anySt?.dependencies)
+    ? anySt.dependencies
     : [];
+
+  const selfIds = new Set(
+    [st?.id, st?.stepId, anySt?.ticketStepId]
+      .filter((v) => typeof v === 'string' && v.trim().length > 0)
+      .map((v) => v.trim())
+  );
+
+  const depIds: string[] = rawDeps
+    .map((d: any) =>
+      typeof d === 'string'
+        ? d.trim()
+        : String(d?.id || d?.ticketStepId || d?.stepId || '').trim()
+    )
+    .filter((id: string) => Boolean(id) && !selfIds.has(id));
 
   if (depIds.length === 0) {
     return {
@@ -2584,11 +2643,13 @@ export function checkStepReadiness(
       canDoNow: true,
       hasDependencies: false,
       isAllDependenciesDone: true,
+      dependencies: [],
       pendingDependencies: [],
       totalDependenciesCount: 0,
     };
   }
 
+  const dependencies: StepDependencyInfo[] = [];
   const pendingDependencies: Array<{ id: string; name: string; status: string }> = [];
 
   for (let dIdx = 0; dIdx < depIds.length; dIdx++) {
@@ -2603,23 +2664,52 @@ export function checkStepReadiness(
         (s?.step?.stepId && s.step.stepId === depId)
     );
 
+    const parentIdx = parent ? allSteps.indexOf(parent) : -1;
+    const resolvedName = (
+      parent?.stepName ||
+      parent?.name ||
+      parent?.title ||
+      parent?.notes ||
+      (parentIdx >= 0
+        ? `Bước ${parentIdx + 1}`
+        : `Bước [${String(depId).slice(0, 6)}]`)
+    ).trim();
+
+    const parentStatus = (parent?.status || 'PENDING').toUpperCase();
     const isFinished = parent
-      ? parent.status === 'COMPLETED' || parent.status === 'RESOLVED'
+      ? parentStatus === 'COMPLETED' || parentStatus === 'RESOLVED'
       : false;
+    const hasEvidence =
+      Array.isArray(parent?.evidences) && parent.evidences.length > 0;
+    const parentAssigneeName =
+      parent?.assigneeName ||
+      parent?.assignee?.fullName ||
+      parent?.assignee?.name ||
+      parent?.staffName ||
+      parent?.staff?.fullName ||
+      parent?.user?.fullName ||
+      undefined;
+
+    dependencies.push({
+      id: depId,
+      name: resolvedName,
+      status: parentStatus,
+      orderIndex:
+        parentIdx >= 0
+          ? parentIdx
+          : typeof parent?.orderIndex === 'number'
+          ? parent.orderIndex
+          : undefined,
+      isDone: isFinished,
+      hasEvidence,
+      assigneeName: parentAssigneeName,
+    });
 
     if (!isFinished) {
-      const parentIdx = parent ? allSteps.indexOf(parent) : -1;
       pendingDependencies.push({
         id: depId,
-        name:
-          parent?.stepName ||
-          parent?.name ||
-          parent?.title ||
-          parent?.notes ||
-          (parentIdx >= 0
-            ? `Bước ${parentIdx + 1}`
-            : `Bước [${String(depId).slice(0, 6)}]`),
-        status: parent?.status || 'PENDING',
+        name: resolvedName,
+        status: parentStatus,
       });
     }
   }
@@ -2631,6 +2721,7 @@ export function checkStepReadiness(
     canDoNow: isAllDependenciesDone,
     hasDependencies: true,
     isAllDependenciesDone,
+    dependencies,
     pendingDependencies,
     totalDependenciesCount: depIds.length,
   };

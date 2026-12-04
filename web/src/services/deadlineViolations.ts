@@ -1,5 +1,10 @@
 import { APP_CONFIG } from '../config';
 import { getAccessToken, ApiError, ApiResponse } from './auth';
+import {
+  formatVnDateTime,
+  getVnNowYearMonth,
+  parseBackendDate,
+} from '../utils/datetime';
 
 const BASE_URL = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
 
@@ -82,7 +87,7 @@ function normalizeViolationItem(raw: any): DeadlineViolationItem {
 }
 
 function normalizeSummary(raw: any): StaffDeadlineViolationSummary {
-  const now = new Date();
+  const vnNow = getVnNowYearMonth();
   const violations = Array.isArray(raw?.violations)
     ? raw.violations.map(normalizeViolationItem)
     : [];
@@ -95,8 +100,8 @@ function normalizeSummary(raw: any): StaffDeadlineViolationSummary {
     staffId: String(raw?.staffId || ''),
     staffName: String(raw?.staffName || ''),
     staffEmail: String(raw?.staffEmail || ''),
-    month: typeof raw?.month === 'number' && raw.month >= 1 ? raw.month : now.getMonth() + 1,
-    year: typeof raw?.year === 'number' && raw.year >= 2000 ? raw.year : now.getFullYear(),
+    month: typeof raw?.month === 'number' && raw.month >= 1 ? raw.month : vnNow.month,
+    year: typeof raw?.year === 'number' && raw.year >= 2000 ? raw.year : vnNow.year,
     totalViolations: total,
     violations,
   };
@@ -180,16 +185,12 @@ export async function getMyDeadlineViolations(
 }
 
 /**
- * Định dạng mốc thời gian ISO thành dd/MM/yyyy HH:mm theo giờ địa phương
+ * Định dạng mốc thời gian ISO từ Backend sang "HH:mm · DD/MM/YYYY" theo giờ Việt Nam (UTC+7)
  */
 export function formatViolationDateTime(iso?: string | null): string {
   if (!iso) return '—';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) {
-    return String(iso).replace('T', ' ').slice(0, 16);
-  }
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const formatted = formatVnDateTime(iso, '');
+  return formatted || String(iso).replace('T', ' ').slice(0, 16);
 }
 
 /**
@@ -200,10 +201,10 @@ export function formatOverdueDuration(
   referenceTime?: string | null
 ): string | null {
   if (!deadline || !referenceTime) return null;
-  const dl = new Date(deadline).getTime();
-  const ref = new Date(referenceTime).getTime();
-  if (Number.isNaN(dl) || Number.isNaN(ref)) return null;
-  const diffMin = Math.floor((ref - dl) / 60000);
+  const dlDate = parseBackendDate(deadline);
+  const refDate = parseBackendDate(referenceTime);
+  if (!dlDate || !refDate) return null;
+  const diffMin = Math.floor((refDate.getTime() - dlDate.getTime()) / 60000);
   if (diffMin <= 0) return null;
   if (diffMin < 60) return `Trễ ${diffMin} phút`;
   const hours = Math.floor(diffMin / 60);

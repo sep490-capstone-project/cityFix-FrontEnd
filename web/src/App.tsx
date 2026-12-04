@@ -29,6 +29,7 @@ import {
 } from './services';
 import { NotificationBell } from './components';
 import { setDocumentTitle } from './components/PageHeader';
+import { formatVnDate } from './utils/datetime';
 
 import { useAppDispatch, useAppSelector } from './store';
 import { setCurrentPage, setSettingsTab, setUserInfo, resetUser } from './store/appSlice';
@@ -554,7 +555,7 @@ function MainApp() {
           <NotificationBell onOpenTicket={(ticketId) => navigate('ticket-detail', ticketId)} />
           <div className="w-px h-4 bg-slate-200 hidden sm:block" />
           <p className="font-mono-cf text-[12px] text-slate-500">
-            {new Date().toLocaleDateString('vi-VN')}
+            {formatVnDate(new Date())}
           </p>
         </header>
 

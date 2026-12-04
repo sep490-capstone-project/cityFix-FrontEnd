@@ -1,5 +1,6 @@
 import { APP_CONFIG } from '../config';
 import { getAccessToken, ApiError, ApiResponse } from './auth';
+import { parseBackendDate } from '../utils/datetime';
 
 const BASE_URL = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
 
@@ -30,11 +31,22 @@ export interface TicketStep {
   updatedAt?: string;
 }
 
+export interface StepDependencyInfo {
+  id: string;
+  name: string;
+  status: string;
+  orderIndex?: number;
+  isDone: boolean;
+  hasEvidence: boolean;
+  assigneeName?: string;
+}
+
 export interface StepReadiness {
   assigneeName: string;
   canDoNow: boolean;
   hasDependencies: boolean;
   isAllDependenciesDone: boolean;
+  dependencies: StepDependencyInfo[];
   pendingDependencies: Array<{
     id: string;
     name: string;
@@ -90,9 +102,29 @@ export function checkStepReadiness(
     anySt.handlerName ||
     'Chưa phân công';
 
-  const depIds: string[] = Array.isArray(st.dependsOnStepIds)
-    ? st.dependsOnStepIds.filter(Boolean)
+  const rawDeps = Array.isArray(st.dependsOnStepIds)
+    ? st.dependsOnStepIds
+    : Array.isArray(anySt.dependsOn)
+    ? anySt.dependsOn
+    : Array.isArray(anySt.dependsOnIds)
+    ? anySt.dependsOnIds
+    : Array.isArray(anySt.dependencies)
+    ? anySt.dependencies
     : [];
+
+  const selfIds = new Set(
+    [st?.id, st?.stepId, anySt?.ticketStepId]
+      .filter((v) => typeof v === 'string' && v.trim().length > 0)
+      .map((v) => v.trim())
+  );
+
+  const depIds: string[] = rawDeps
+    .map((d: any) =>
+      typeof d === 'string'
+        ? d.trim()
+        : String(d?.id || d?.ticketStepId || d?.stepId || '').trim()
+    )
+    .filter((id: string) => Boolean(id) && !selfIds.has(id));
 
   if (depIds.length === 0) {
     return {
@@ -100,11 +132,13 @@ export function checkStepReadiness(
       canDoNow: true,
       hasDependencies: false,
       isAllDependenciesDone: true,
+      dependencies: [],
       pendingDependencies: [],
       totalDependenciesCount: 0,
     };
   }
 
+  const dependencies: StepDependencyInfo[] = [];
   const pendingDependencies: Array<{ id: string; name: string; status: string }> = [];
 
   for (let dIdx = 0; dIdx < depIds.length; dIdx++) {
@@ -129,23 +163,43 @@ export function checkStepReadiness(
       );
     }
 
+    const parentIdx = parent ? allSteps.indexOf(parent) : -1;
+    const resolvedName =
+      extractStepDisplayName(parent) ||
+      cachedTemplateName ||
+      (parentIdx >= 0
+        ? `Bước ${parentIdx + 1}`
+        : `Bước [${String(depId).slice(0, 8)}]`);
+
+    const parentStatus = (parent?.status || 'PENDING').toUpperCase();
     const isFinished = parent
-      ? parent.status === 'COMPLETED' || parent.status === 'RESOLVED'
+      ? parentStatus === 'COMPLETED' || parentStatus === 'RESOLVED'
       : false;
+    const hasEvidence = Array.isArray(parent?.evidences) && parent.evidences.length > 0;
+    const parentAssigneeName =
+      parent?.assigneeName ||
+      parent?.assignee?.fullName ||
+      parent?.assignee?.name ||
+      parent?.staffName ||
+      parent?.staff?.fullName ||
+      parent?.user?.fullName ||
+      undefined;
+
+    dependencies.push({
+      id: depId,
+      name: resolvedName,
+      status: parentStatus,
+      orderIndex: parentIdx >= 0 ? parentIdx : typeof parent?.orderIndex === 'number' ? parent.orderIndex : undefined,
+      isDone: isFinished,
+      hasEvidence,
+      assigneeName: parentAssigneeName,
+    });
 
     if (!isFinished) {
-      const parentIdx = parent ? allSteps.indexOf(parent) : -1;
-      const resolvedName =
-        extractStepDisplayName(parent) ||
-        cachedTemplateName ||
-        (parentIdx >= 0
-          ? `Bước ${parentIdx + 1}`
-          : `Bước [${String(depId).slice(0, 8)}]`);
-
       pendingDependencies.push({
         id: depId,
         name: resolvedName,
-        status: parent?.status || 'PENDING',
+        status: parentStatus,
       });
     }
   }
@@ -157,6 +211,7 @@ export function checkStepReadiness(
     canDoNow: isAllDependenciesDone,
     hasDependencies: true,
     isAllDependenciesDone,
+    dependencies,
     pendingDependencies,
     totalDependenciesCount: depIds.length,
   };
@@ -607,7 +662,11 @@ export async function reviewManagerTicket(
         stepId: s.stepId,
         assigneeId: s.assigneeId,
         dependsOnStepIds: Array.isArray(s.dependsOnStepIds) ? s.dependsOnStepIds : [],
-        deadline: s.deadline ? s.deadline : null,
+        deadline: s.deadline
+          ? /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(s.deadline.trim())
+            ? `${s.deadline.trim()}:00`
+            : s.deadline.trim()
+          : null,
         notes: s.notes?.trim() || sName || 'Tiến hành xử lý theo quy trình',
       };
     }),
@@ -1334,8 +1393,8 @@ export async function fetchAllManagerTicketsComplete(options?: {
     const aSos = isManagerTicketSosActive(a) ? 1 : 0;
     const bSos = isManagerTicketSosActive(b) ? 1 : 0;
     if (aSos !== bSos) return bSos - aSos;
-    const aTime = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-    const bTime = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+    const aTime = parseBackendDate(a.createdAt)?.getTime() ?? 0;
+    const bTime = parseBackendDate(b.createdAt)?.getTime() ?? 0;
     return bTime - aTime;
   });
 

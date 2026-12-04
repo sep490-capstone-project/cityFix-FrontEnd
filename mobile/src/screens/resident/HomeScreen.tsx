@@ -29,6 +29,8 @@ import {
   getUnreadNotificationCount,
   getMediaThumbnailUrl,
   parseBackendDate,
+  formatVietnamDate,
+  getVietnamDateParts,
 } from '../../api';
 import ResidentChatModal from './ResidentChatModal';
 import SOSTicketDetailModal from './SOSTicketDetailModal';
@@ -78,11 +80,25 @@ const QUICK_CATS = [
 
 function formatSeverity(sev?: string): string {
   const upper = (sev || '').toUpperCase();
-  if (upper === 'CRITICAL') return 'KHẨN CẤP';
+  if (upper === 'CRITICAL' || upper === 'URGENT') return 'KHẨN CẤP';
   if (upper === 'HIGH' || upper === 'CAO') return 'CAO';
-  if (upper === 'MEDIUM' || upper === 'TRUNG BÌNH') return 'TRUNG BÌNH';
+  if (upper === 'MEDIUM' || upper === 'NORMAL' || upper === 'TRUNG BÌNH') return 'TRUNG BÌNH';
   if (upper === 'LOW' || upper === 'THẤP') return 'THẤP';
   return upper || 'TRUNG BÌNH';
+}
+
+function getSeverityBadgeColors(sev?: string): { bg: string; border: string; text: string } {
+  const upper = (sev || '').toUpperCase();
+  if (upper === 'CRITICAL' || upper === 'URGENT') {
+    return { bg: '#fef2f2', border: '#fecaca', text: '#b91c1c' };
+  }
+  if (upper === 'HIGH' || upper === 'CAO') {
+    return { bg: '#fff7ed', border: '#fed7aa', text: '#c2410c' };
+  }
+  if (upper === 'MEDIUM' || upper === 'NORMAL' || upper === 'TRUNG BÌNH') {
+    return { bg: '#fffbeb', border: '#fde68a', text: '#b45309' };
+  }
+  return { bg: '#f1f5f9', border: '#e2e8f0', text: '#475569' };
 }
 
 function SectionLabel({
@@ -110,7 +126,7 @@ function SectionLabel({
 }
 
 function getGreeting() {
-  const h = new Date().getHours();
+  const h = Number(getVietnamDateParts(new Date()).hours);
   if (h < 12) return 'Chào buổi sáng';
   if (h < 18) return 'Chào buổi chiều';
   return 'Chào buổi tối';
@@ -461,7 +477,7 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
       const reporter = t.isAnonymous
         ? 'Cư dân ẩn danh'
         : t.creatorFullName || 'Cư dân cùng Phường';
-      const ts = new Date(t.createdAt || Date.now()).getTime() || Date.now();
+      const ts = parseBackendDate(t.createdAt).getTime();
       feed.push({
         id: `sos-${t.id}`,
         user: reporter,
@@ -483,7 +499,7 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
         t.subCategories?.[0]?.name ||
         'hạ tầng đô thị';
       const isSos = sosIds.has(t.id) || Boolean(t.isLifeThreatening);
-      const createdTs = new Date(t.createdAt || Date.now()).getTime() || Date.now();
+      const createdTs = parseBackendDate(t.createdAt).getTime();
 
       // Hoạt động 1: Đơn vị / Cán bộ đang triển khai xử lý tại hiện trường
       const activeStep = t.steps?.find(
@@ -496,7 +512,7 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
           t.assigneeName ||
           'Đội xử lý đô thị';
         const stepTime = activeStep?.startedAt || activeStep?.completedAt || t.createdAt;
-        const stepTs = new Date(stepTime || Date.now()).getTime() || createdTs;
+        const stepTs = stepTime ? parseBackendDate(stepTime).getTime() : createdTs;
         feed.push({
           id: `prog-${t.id}`,
           user: handlerName,
@@ -539,7 +555,7 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
         t.categories?.[0]?.categoryName ||
         t.subCategories?.[0]?.name ||
         'sự cố đô thị';
-      const ts = new Date(t.createdAt || Date.now()).getTime() || Date.now();
+      const ts = parseBackendDate(t.createdAt).getTime();
       feed.push({
         id: `upv-${t.id}`,
         user: 'Bạn',
@@ -1090,6 +1106,7 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
                 const badgeLabel = isSos
                   ? 'KHẨN CẤP (SOS)'
                   : formatSeverity(t.priority || t.severity);
+                const sevStyle = getSeverityBadgeColors(t.priority || t.severity);
 
                 return (
                   <TouchableOpacity
@@ -1103,15 +1120,15 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
                       style={[
                         styles.trendingBadge,
                         !isSos && {
-                          backgroundColor: '#fff7ed',
-                          borderColor: '#fed7aa',
+                          backgroundColor: sevStyle.bg,
+                          borderColor: sevStyle.border,
                         },
                       ]}
                     >
                       <Text
                         style={[
                           styles.trendingBadgeText,
-                          !isSos && { color: '#ea580c' },
+                          !isSos && { color: sevStyle.text },
                         ]}
                       >
                         {badgeLabel}
@@ -1245,7 +1262,7 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
                   t.description ||
                   'Sự cố đô thị';
                 const timeStr = t.createdAt
-                  ? new Date(t.createdAt).toLocaleDateString('vi-VN')
+                  ? formatVietnamDate(t.createdAt, true)
                   : '';
                 const isDone = st.statusKey === 'done';
                 return (

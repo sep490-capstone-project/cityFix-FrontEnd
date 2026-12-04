@@ -10,6 +10,7 @@ import {
   getViolationCompletionDisplay,
   ApiError,
 } from '../services';
+import { getVnNowYearMonth } from '../utils/datetime';
 
 interface DeadlineViolationsModalProps {
   mode: 'staff' | 'me';
@@ -32,20 +33,20 @@ export default function DeadlineViolationsModal({
   onClose,
   onOpenTicket,
 }: DeadlineViolationsModalProps) {
-  const now = useMemo(() => new Date(), []);
-  const [month, setMonth] = useState<number>(initialMonth || now.getMonth() + 1);
-  const [year, setYear] = useState<number>(initialYear || now.getFullYear());
+  const vnNow = useMemo(() => getVnNowYearMonth(), []);
+  const [month, setMonth] = useState<number>(initialMonth || vnNow.month);
+  const [year, setYear] = useState<number>(initialYear || vnNow.year);
   const [summary, setSummary] = useState<StaffDeadlineViolationSummary | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
   const yearOptions = useMemo(() => {
-    const base = now.getFullYear();
+    const base = vnNow.year;
     const set = new Set<number>([base - 2, base - 1, base, base + 1, year]);
     return Array.from(set)
       .filter((y) => y >= 2000 && y <= 2100)
       .sort((a, b) => b - a);
-  }, [now, year]);
+  }, [vnNow, year]);
 
   const loadData = useCallback(async () => {
     if (mode === 'staff' && !staffId) {

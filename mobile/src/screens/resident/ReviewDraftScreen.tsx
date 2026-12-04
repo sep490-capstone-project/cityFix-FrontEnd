@@ -606,12 +606,14 @@ export default function ReviewDraftScreen({
                   {(() => {
                     const prio = (ai?.priority || ai?.severity || 'LOW').toUpperCase();
                     const prioMap: Record<string, { label: string; color: string }> = {
-                      LOW: { label: 'Thấp', color: '#16a34a' },
-                      MEDIUM: { label: 'Trung bình', color: '#2563eb' },
-                      HIGH: { label: 'Cao', color: '#dc2626' },
-                      CRITICAL: { label: 'Khẩn cấp', color: '#be185d' },
+                      LOW: { label: 'Thấp', color: '#475569' },
+                      MEDIUM: { label: 'Trung bình', color: '#b45309' },
+                      NORMAL: { label: 'Trung bình', color: '#b45309' },
+                      HIGH: { label: 'Cao', color: '#c2410c' },
+                      CRITICAL: { label: 'Khẩn cấp', color: '#b91c1c' },
+                      URGENT: { label: 'Khẩn cấp', color: '#b91c1c' },
                     };
-                    const item = prioMap[prio] || { label: prio || 'Trung bình', color: '#2563eb' };
+                    const item = prioMap[prio] || { label: prio || 'Trung bình', color: '#b45309' };
                     return (
                       <Text style={[styles.metaValue, { color: item.color }]}>
                         {item.label}

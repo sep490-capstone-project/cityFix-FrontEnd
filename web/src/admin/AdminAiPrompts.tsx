@@ -8,6 +8,7 @@ import {
 } from '../services';
 import { FileTextIcon, ClockIcon, PaperclipIcon } from '../components/Icons';
 import PageHeader, { PAGE_CONTAINER, SECTION_TITLE, KPI_LABEL } from '../components/PageHeader';
+import { formatVnDateTimeWithSeconds, toVnFilenameTimestamp } from '../utils/datetime';
 
 function PencilIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
   return (
@@ -49,19 +50,7 @@ Xin phép bạn vui lòng đặt lại câu hỏi liên quan đến:
 3. Phong cách trả lời: Tiếng Việt, ngắn gọn, thân thiện, trình bày gạch đầu dòng rõ ràng, dễ đọc trên màn hình điện thoại.`;
 
 function formatDateTime(iso?: string): string {
-  if (!iso) return '—';
-  try {
-    return new Date(iso).toLocaleString('vi-VN', {
-      day: '2-digit',
-      month: '2-digit',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-  } catch {
-    return iso;
-  }
+  return formatVnDateTimeWithSeconds(iso, '—');
 }
 
 export default function AdminAiPrompts() {
@@ -177,7 +166,7 @@ export default function AdminAiPrompts() {
     setUploading(true);
     try {
       // Tự động đóng gói nội dung UTF-8 thành đối tượng File .txt gửi lên POST /api/v1/ai-prompts
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+      const timestamp = toVnFilenameTimestamp();
       const blob = new Blob([cleanText], { type: 'text/plain;charset=utf-8' });
       const generatedFile = new File([blob], `cityfix-ai-prompt-${timestamp}.txt`, {
         type: 'text/plain;charset=utf-8',

@@ -3,6 +3,7 @@ import { getAccessToken } from './auth';
 import { Ticket, TicketHistory, Department, Severity, DangerLevel, StatusKey } from '../data';
 import { getDepartments, DepartmentItem } from './departments';
 import { getRoutingRules, RoutingRuleItem } from './routingRules';
+import { formatVnDateTime } from '../utils/datetime';
 
 const API_BASE_URL = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
 
@@ -627,14 +628,8 @@ export function mapAdminTicketToUiTicket(t: AdminTicketItem | AdminTicketDetailR
     province,
     ward,
     status,
-    createdAt: t.createdAt
-      ? new Date(t.createdAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
-      : '',
-    updatedAt: t.updatedAt
-      ? new Date(t.updatedAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
-      : t.createdAt
-      ? new Date(t.createdAt).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
-      : '',
+    createdAt: formatVnDateTime(t.createdAt, ''),
+    updatedAt: formatVnDateTime(t.updatedAt || t.createdAt, ''),
     isLifeThreatening: isSOS,
     needsManualReview: Boolean(t.needsManualReview),
     reporterName: t.isAnonymous ? 'Người dân ẩn danh' : (t.creatorFullName || 'Người dân'),
@@ -643,9 +638,7 @@ export function mapAdminTicketToUiTicket(t: AdminTicketItem | AdminTicketDetailR
     reportedVia: 'Ứng dụng CityFix',
     imageUrl: images[0],
     evidenceUrls: stepEvidenceUrls.length > 0 ? stepEvidenceUrls : images.slice(1),
-    deadline: t.deadline
-      ? new Date(t.deadline).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit', year: 'numeric' })
-      : undefined,
+    deadline: t.deadline ? formatVnDateTime(t.deadline, '') || undefined : undefined,
     feedbackRating: avgRate,
   };
 }
@@ -686,15 +679,7 @@ export function mapAdminHistoryToUiHistory(
       action,
       actor: h.actorName || 'Hệ thống',
       note: (h.actionNote || `Cập nhật trạng thái${statusTransition}`).trim(),
-      time: h.createdAt
-        ? new Date(h.createdAt).toLocaleString('vi-VN', {
-            hour: '2-digit',
-            minute: '2-digit',
-            day: '2-digit',
-            month: '2-digit',
-            year: 'numeric',
-          })
-        : '—',
+      time: formatVnDateTime(h.createdAt, '—'),
     };
   });
 }

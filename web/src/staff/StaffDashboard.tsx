@@ -19,6 +19,8 @@ import {
   MapPinIcon,
 } from './StaffIcons';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
+import { formatVnDateTime, formatVnTime, getVnNowYearMonth } from '../utils/datetime';
+import { PriorityBadge } from '../components/StatusBadges';
 import PageHeader, {
   PAGE_CONTAINER,
   SECTION_TITLE,
@@ -110,7 +112,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
       });
       const settled = await Promise.all(stepsPromises);
       setActiveSteps(settled.flat().slice(0, 6));
-      setLastRefreshed(new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }));
+      setLastRefreshed(formatVnTime(new Date()));
     } catch (err) {
       console.warn('Lỗi tải dữ liệu dashboard cán bộ:', err);
     } finally {
@@ -265,7 +267,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
         t.address || 'Hiện trường',
         priorityInfo(t.priority || t.subCategories?.[0]?.priority).label,
         statusInfo(t.status as any).label,
-        t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : '',
+        formatVnDateTime(t.createdAt, ''),
       ])
     );
     message.success(`Đã xuất ${tickets.length} hồ sơ công việc ra file CSV!`);
@@ -308,7 +310,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
             t.address || 'Hiện trường',
             priorityInfo(t.priority || t.subCategories?.[0]?.priority).label,
             statusInfo(t.status as any).label,
-            t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : '',
+            formatVnDateTime(t.createdAt, ''),
           ]),
         },
       ]
@@ -577,9 +579,9 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
 
         {/* Thẻ Thống kê trễ deadline cá nhân trong tháng (GET /api/v1/staff/deadline-violations/me) */}
         {(() => {
-          const now = new Date();
-          const vMonth = myViolations?.month || now.getMonth() + 1;
-          const vYear = myViolations?.year || now.getFullYear();
+          const vnNow = getVnNowYearMonth();
+          const vMonth = myViolations?.month || vnNow.month;
+          const vYear = myViolations?.year || vnNow.year;
           const vCount = myViolations?.totalViolations ?? 0;
           const latestV = myViolations?.violations?.[0];
 
@@ -766,7 +768,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
                         </span>
                         <span>•</span>
                         <span className="font-mono-cf text-[10px]">
-                          {t.createdAt ? t.createdAt.replace('T', ' ').slice(0, 16) : 'Vừa xong'}
+                          {formatVnDateTime(t.createdAt, 'Vừa xong')}
                         </span>
                       </div>
                     </div>
@@ -775,17 +777,15 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
                       {isSos ? (
                         <SosBadge size="sm" />
                       ) : isClosedSos ? (
-                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-red-50 text-red-700 border border-red-200">
+                        <span className="inline-flex items-center whitespace-nowrap text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
                           SOS · Đã đóng
                         </span>
                       ) : (
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border ${pi.cls}`}>
-                          {pi.label}
-                        </span>
+                        <PriorityBadge priority={t.priority || t.subCategories?.[0]?.priority} size="xs" />
                       )}
 
-                      <span className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border inline-flex items-center gap-1.5 ${si.cls}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${si.dot}`} />
+                      <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 whitespace-nowrap ${si.cls}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${si.dot}`} />
                         {si.label}
                       </span>
 
@@ -795,7 +795,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
                           e.stopPropagation();
                           onOpenTicket(t);
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-orange-50 hover:bg-orange-600 text-orange-700 hover:text-white border border-orange-200 hover:border-orange-600 text-[11px] font-bold transition-colors cursor-pointer"
+                        className="px-2.5 py-1 rounded-lg bg-orange-50 hover:bg-orange-600 text-orange-700 hover:text-white border border-orange-200 hover:border-orange-600 text-[11px] font-bold whitespace-nowrap transition-colors cursor-pointer"
                       >
                         Xử lý →
                       </button>

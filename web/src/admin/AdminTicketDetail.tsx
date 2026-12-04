@@ -14,6 +14,7 @@ import {
 } from '../services';
 import { MapPinIcon, CameraIcon } from '../components/Icons';
 import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
+import { formatVnDateTime } from '../utils/datetime';
 
 interface Props {
   ticket?: Ticket | null;
@@ -127,13 +128,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                 actor: item.actorName || item.actor || 'Hệ thống',
                 note: item.note || item.description || 'Cập nhật trạng thái xử lý hồ sơ',
                 time: (item.createdAt || item.timestamp)
-                  ? new Date((item.createdAt || item.timestamp) as string).toLocaleString('vi-VN', {
-                      hour: '2-digit',
-                      minute: '2-digit',
-                      day: '2-digit',
-                      month: '2-digit',
-                      year: 'numeric',
-                    })
+                  ? formatVnDateTime((item.createdAt || item.timestamp) as string, mappedTicket.createdAt)
                   : mappedTicket.createdAt,
               })),
             );
@@ -266,13 +261,14 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
             <span title={ticket.ticketId} className="font-mono-cf px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
               #{String(ticket.ticketId || '').slice(0, 8)}
             </span>
-            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${st.cls}`}>
-              <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
+            <span className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${st.cls}`}>
+              <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${st.dot}`} />
               {st.label}
             </span>
             {ticket.isLifeThreatening && <SosBadge />}
-            <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${sv.cls}`}>
-              Mức độ: {sv.label}
+            <span className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${sv.cls}`}>
+              <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${sv.dot}`} />
+              <span>Mức độ: {sv.label}</span>
             </span>
           </>
         }
@@ -651,13 +647,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                           <div>
                             Hạn xử lý:{' '}
                             <strong className="font-mono-cf text-orange-600">
-                              {new Date(s.deadline).toLocaleString('vi-VN', {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                                day: '2-digit',
-                                month: '2-digit',
-                                year: 'numeric',
-                              })}
+                              {formatVnDateTime(s.deadline)}
                             </strong>
                           </div>
                         )}
@@ -665,13 +655,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                           <div>
                             Hoàn thành:{' '}
                             <strong className="font-mono-cf text-slate-800">
-                              {new Date(s.completedAt).toLocaleString('vi-VN', {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                                day: '2-digit',
-                                month: '2-digit',
-                                year: 'numeric',
-                              })}
+                              {formatVnDateTime(s.completedAt)}
                             </strong>
                           </div>
                         )}

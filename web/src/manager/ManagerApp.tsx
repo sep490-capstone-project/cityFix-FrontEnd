@@ -10,6 +10,7 @@ import cityfixLogo from '../assets/cityfix-logo.png';
 import { getProfile, UserProfile } from '../services';
 import { NotificationBell } from '../components';
 import { setDocumentTitle } from '../components/PageHeader';
+import { formatVnDate } from '../utils/datetime';
 
 type ManagerPage = 'dashboard' | 'tickets' | 'ticket-detail' | 'dispatch' | 'staff' | 'profile';
 
@@ -191,7 +192,7 @@ export default function ManagerApp({ userId, onLogout }: Props) {
           <NotificationBell onOpenTicket={(ticketId) => openTicket(ticketId)} />
           <div className="w-px h-4 bg-slate-200 hidden sm:block" />
           <p className="font-mono-cf text-[12px] text-slate-500">
-            {new Date().toLocaleDateString('vi-VN')}
+            {formatVnDate(new Date())}
           </p>
         </header>
 

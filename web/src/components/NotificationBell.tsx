@@ -8,6 +8,7 @@ import {
   subscribeWebSocketNotification,
   isWebSocketConnected,
 } from '../services';
+import { formatVnRelativeTime } from '../utils/datetime';
 
 interface Props {
   onOpenTicket?: (ticketId: string) => void;
@@ -15,30 +16,7 @@ interface Props {
 }
 
 function formatRelativeTime(dateStr?: string | null): string {
-  if (!dateStr) return '';
-
-  const date = new Date(dateStr);
-  const now = new Date();
-  const diffSec = Math.floor((now.getTime() - date.getTime()) / 1000);
-
-  if (isNaN(diffSec)) return dateStr;
-  if (diffSec < 60) return 'Vừa xong';
-
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin} phút trước`;
-
-  const diffHour = Math.floor(diffMin / 60);
-  if (diffHour < 24) return `${diffHour} giờ trước`;
-
-  const diffDay = Math.floor(diffHour / 24);
-  if (diffDay < 7) return `${diffDay} ngày trước`;
-
-  return date.toLocaleDateString('vi-VN', {
-    day: '2-digit',
-    month: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  return formatVnRelativeTime(dateStr);
 }
 
 export default function NotificationBell({ onOpenTicket }: Props) {

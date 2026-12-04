@@ -20,7 +20,15 @@ import {
   formatViolationDateTime,
 } from '../services';
 import { DeadlineViolationsModal } from '../components';
+import { DeptLevelBadge } from '../components/StatusBadges';
 import { downloadExcelReport } from '../utils/exportFile';
+import {
+  createVnDate,
+  dateToBackendUtcNaive,
+  formatVnTime,
+  getVnNowYearMonth,
+  toVnDateInputKey,
+} from '../utils/datetime';
 import PageHeader, {
   PAGE_CONTAINER,
   SECTION_TITLE,
@@ -47,31 +55,27 @@ function normalizeLocationParam(val: string): string | undefined {
   return val.replace(/^(TP\.|Tỉnh|Thành phố|Phường|Xã|Thị trấn|P\.|X\.|TT\.)\s+/i, '').trim();
 }
 
-function toLocalIsoString(date: Date): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
-}
-
 function buildDateRangeParams(range: TimeRange): { fromDate?: string; toDate?: string; groupBy: 'DAY' | 'WEEK' | 'MONTH' } {
   const now = new Date();
   const groupBy = RANGE_META[range].groupBy;
   if (range === 'all') {
     return { groupBy };
   }
-  const from = new Date(now);
+  let from: Date;
   if (range === '7d') {
-    from.setDate(now.getDate() - 7);
+    from = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
   } else if (range === 'month') {
-    from.setDate(now.getDate() - 30);
+    from = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
   } else if (range === 'quarter') {
-    from.setDate(now.getDate() - 90);
-  } else if (range === 'year') {
-    from.setMonth(0, 1);
-    from.setHours(0, 0, 0, 0);
+    from = new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
+  } else {
+    // Đầu năm theo đúng múi giờ Việt Nam (00:00:00 ngày 01/01 +07:00) -> chuyển UTC cho BE
+    const { year } = getVnNowYearMonth(now);
+    from = createVnDate(year, 1, 1, 0, 0, 0);
   }
   return {
-    fromDate: toLocalIsoString(from),
-    toDate: toLocalIsoString(now),
+    fromDate: dateToBackendUtcNaive(from),
+    toDate: dateToBackendUtcNaive(now),
     groupBy,
   };
 }
@@ -98,9 +102,9 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
   const [deptTableLevel, setDeptTableLevel] = useState<'ALL' | 'CITY' | 'WARD'>('ALL');
 
   // Thống kê trễ deadline nhân viên theo tháng (GET /api/v1/staff/deadline-violations)
-  const nowDate = useMemo(() => new Date(), []);
-  const [violationMonth, setViolationMonth] = useState<number>(nowDate.getMonth() + 1);
-  const [violationYear, setViolationYear] = useState<number>(nowDate.getFullYear());
+  const vnNow = useMemo(() => getVnNowYearMonth(), []);
+  const [violationMonth, setViolationMonth] = useState<number>(vnNow.month);
+  const [violationYear, setViolationYear] = useState<number>(vnNow.year);
   const [violationDeptId, setViolationDeptId] = useState<string>('ALL');
   const [violationSearch, setViolationSearch] = useState<string>('');
   const [onlyWithViolations, setOnlyWithViolations] = useState<boolean>(false);
@@ -111,12 +115,12 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
     useState<StaffDeadlineViolationSummary | null>(null);
 
   const violationYearOptions = useMemo(() => {
-    const base = nowDate.getFullYear();
+    const base = vnNow.year;
     const set = new Set<number>([base - 2, base - 1, base, base + 1, violationYear]);
     return Array.from(set)
       .filter((y) => y >= 2000 && y <= 2100)
       .sort((a, b) => b - a);
-  }, [nowDate, violationYear]);
+  }, [vnNow, violationYear]);
 
   useEffect(() => {
     setViolationDeptId(deptFilter);
@@ -236,9 +240,7 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
         });
       }
 
-      setLastRefreshed(
-        new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-      );
+      setLastRefreshed(formatVnTime(new Date()));
     } catch (e: unknown) {
       setErrorMsg(e instanceof Error ? e.message : 'Không thể tải dữ liệu báo cáo & thống kê.');
     } finally {
@@ -456,7 +458,7 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `CityFix_BaoCaoThongKe_${timeRange}_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `CityFix_BaoCaoThongKe_${timeRange}_${toVnDateInputKey()}.csv`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -1145,36 +1147,28 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
               ) : (
                 filteredDepts.map((d) => (
                   <tr key={d.id || d.name} className="hover:bg-orange-50/40 transition-colors">
-                    <td className="px-4 py-3.5">
-                      <p className="text-[13px] font-bold text-gray-900">{d.name}</p>
-                      <p className="font-mono text-[10px] text-gray-400">
+                    <td className="px-4 py-3.5 min-w-[220px]">
+                      <p className="text-[13px] font-bold text-slate-900 leading-snug">{d.name}</p>
+                      <p className="font-mono-cf text-[10px] text-slate-400 mt-0.5">
                         {d.id && d.id.length > 12 ? `#${d.id.slice(0, 8)}` : d.id || '—'}
                       </p>
                     </td>
-                    <td className="px-4 py-3.5">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                          d.level === 'CITY'
-                            ? 'bg-orange-50 text-orange-700 border-orange-200'
-                            : 'bg-slate-100 text-slate-700 border-slate-200'
-                        }`}
-                      >
-                        {d.level === 'CITY' ? 'Cấp Thành phố' : 'Cấp Phường / Xã'}
-                      </span>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <DeptLevelBadge level={d.level} />
                     </td>
-                    <td className="px-4 py-3.5 font-mono text-xs font-bold text-gray-900">
+                    <td className="px-4 py-3.5 font-mono-cf text-xs font-bold text-slate-900 whitespace-nowrap tabular-nums">
                       {d.total}
                     </td>
-                    <td className="px-4 py-3.5 font-mono-cf text-xs font-semibold text-orange-600">
+                    <td className="px-4 py-3.5 font-mono-cf text-xs font-semibold text-orange-600 whitespace-nowrap tabular-nums">
                       {d.inProgress}
                     </td>
-                    <td className="px-4 py-3.5 font-mono-cf text-xs font-semibold text-slate-800">
+                    <td className="px-4 py-3.5 font-mono-cf text-xs font-semibold text-slate-800 whitespace-nowrap tabular-nums">
                       {d.completed}
                     </td>
-                    <td className={`px-4 py-3.5 font-mono-cf text-xs font-semibold ${d.overdue > 0 ? 'text-red-600' : 'text-slate-400'}`}>
+                    <td className={`px-4 py-3.5 font-mono-cf text-xs font-semibold whitespace-nowrap tabular-nums ${d.overdue > 0 ? 'text-red-600' : 'text-slate-400'}`}>
                       {d.overdue}
                     </td>
-                    <td className="px-4 py-3.5 w-48">
+                    <td className="px-4 py-3.5 min-w-[168px] whitespace-nowrap">
                       <div className="flex items-center gap-2.5">
                         <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
                           <div
@@ -1182,7 +1176,7 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
                             style={{ width: `${Math.min(100, d.rate)}%` }}
                           />
                         </div>
-                        <span className="font-mono-cf text-xs font-bold text-slate-800 w-10 text-right">
+                        <span className="font-mono-cf text-xs font-bold text-slate-800 w-10 text-right tabular-nums">
                           {d.rate}%
                         </span>
                       </div>
@@ -1356,21 +1350,21 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
                       onClick={() => setSelectedViolationStaff(s)}
                       className="hover:bg-orange-50/40 transition-colors cursor-pointer"
                     >
-                      <td className="px-4 py-3.5">
-                        <p className="text-[13px] font-bold text-gray-900">{s.staffName || 'Nhân viên'}</p>
-                        <p className="font-mono text-[10px] text-gray-400">
+                      <td className="px-4 py-3.5 min-w-[180px]">
+                        <p className="text-[13px] font-bold text-slate-900">{s.staffName || 'Nhân viên'}</p>
+                        <p className="font-mono-cf text-[10px] text-slate-400">
                           {s.staffId ? `#${s.staffId.slice(0, 8)}` : '—'}
                         </p>
                       </td>
-                      <td className="px-4 py-3.5 text-[12px] text-slate-600">
+                      <td className="px-4 py-3.5 text-[12px] text-slate-600 whitespace-nowrap">
                         {s.staffEmail || '—'}
                       </td>
-                      <td className="px-4 py-3.5 font-mono-cf text-[12px] text-slate-700">
+                      <td className="px-4 py-3.5 font-mono-cf text-[12px] text-slate-700 whitespace-nowrap">
                         T{String(s.month).padStart(2, '0')}/{s.year}
                       </td>
-                      <td className="px-4 py-3.5">
+                      <td className="px-4 py-3.5 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                          className={`inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                             s.totalViolations > 0
                               ? 'bg-red-50 text-red-700 border-red-200'
                               : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -1379,28 +1373,28 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
                           {s.totalViolations} lần
                         </span>
                       </td>
-                      <td className="px-4 py-3.5 text-[12px] text-slate-600 max-w-[240px]">
+                      <td className="px-4 py-3.5 text-[12px] text-slate-600 min-w-[180px] max-w-[240px]">
                         {latestViolation ? (
                           <div>
                             <p className="font-semibold text-slate-800 truncate">
                               {latestViolation.stepName}
                             </p>
-                            <p className="font-mono-cf text-[11px] text-red-600">
+                            <p className="font-mono-cf text-[11px] text-red-600 whitespace-nowrap">
                               {formatViolationDateTime(latestViolation.missedAt || latestViolation.deadline)}
                             </p>
                           </div>
                         ) : (
-                          <span className="text-slate-400">Đúng hạn</span>
+                          <span className="text-slate-400 whitespace-nowrap">Đúng hạn</span>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 text-right">
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedViolationStaff(s);
                           }}
-                          className="text-[12px] font-semibold text-orange-600 hover:text-orange-700 cursor-pointer"
+                          className="text-[12px] font-semibold text-orange-600 hover:text-orange-700 cursor-pointer whitespace-nowrap"
                         >
                           Chi tiết →
                         </button>

@@ -143,10 +143,10 @@ const STATUS_MAP = {
 };
 
 const SEVERITY_MAP = {
-  LOW: { label: 'Thấp', color: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0' },
-  MEDIUM: { label: 'Trung bình', color: '#ea580c', bg: 'rgba(249, 115, 22, 0.08)', border: 'rgba(249, 115, 22, 0.25)' },
-  HIGH: { label: 'Cao', color: '#dc2626', bg: '#fef2f2', border: '#fca5a5' },
-  CRITICAL: { label: 'Khẩn cấp', color: '#991b1b', bg: '#fee2e2', border: '#f87171' },
+  LOW: { label: 'Thấp', color: '#475569', bg: '#f1f5f9', border: '#e2e8f0' },
+  MEDIUM: { label: 'Trung bình', color: '#b45309', bg: '#fffbeb', border: '#fde68a' },
+  HIGH: { label: 'Cao', color: '#c2410c', bg: '#fff7ed', border: '#fed7aa' },
+  CRITICAL: { label: 'Khẩn cấp', color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
 };
 
 function getTimeline(statusKey: string) {
@@ -732,7 +732,7 @@ export default function TicketDetailScreen({
                       <View>
                         <Text style={styles.myRatingTitle}>ĐÁNH GIÁ CỦA BẠN</Text>
                         <Text style={styles.myRatingDate}>
-                          {new Date(myRating.updatedAt || myRating.createdAt).toLocaleDateString('vi-VN')}
+                          {formatVietnamDate(myRating.updatedAt || myRating.createdAt, true)}
                         </Text>
                       </View>
                     </View>
@@ -849,7 +849,7 @@ export default function TicketDetailScreen({
                             {item.isAnonymous ? 'Người dân ẩn danh' : item.userName || 'Người dân'}
                           </Text>
                           <Text style={styles.reviewDate}>
-                            {new Date(item.createdAt).toLocaleDateString('vi-VN')}
+                            {formatVietnamDate(item.createdAt, true)}
                           </Text>
                         </View>
                         <View style={styles.reviewStarsRow}>
@@ -1287,7 +1287,7 @@ export default function TicketDetailScreen({
                       </Text>
                       {ev.createdAt ? (
                         <Text style={styles.evidenceMetaDate}>
-                          {new Date(ev.createdAt).toLocaleString('vi-VN')}
+                          {formatVietnamDateTime(ev.createdAt)}
                         </Text>
                       ) : null}
                     </View>

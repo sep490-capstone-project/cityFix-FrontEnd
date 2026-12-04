@@ -17,6 +17,7 @@ import {
   QUICK_SUGGESTIONS,
   askCityFixAssistant,
 } from '../../api/chatAssistant';
+import { formatVietnamTime } from '../../api';
 
 interface Props {
   visible: boolean;
@@ -26,8 +27,7 @@ interface Props {
 }
 
 function getNowTime(): string {
-  const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  return formatVietnamTime(new Date());
 }
 
 export default function ResidentChatModal({

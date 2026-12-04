@@ -21,6 +21,7 @@ import {
   StaffTicketStep,
   StaffTicketStepEvidence,
   submitStaffEvidence,
+  getVietnamDateParts,
 } from '../../api';
 import {
   formatStandardAddress,
@@ -51,11 +52,8 @@ interface Props {
 }
 
 function formatNowTimestamp(): string {
-  const now = new Date();
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())} - ${pad(
-    now.getDate()
-  )}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
+  const { hours, minutes, seconds, day, month, year } = getVietnamDateParts(new Date());
+  return `${hours}:${minutes}:${seconds} - ${day}/${month}/${year}`;
 }
 
 function getStepDisplayName(st: StaffTicketStep, idx: number): string {

@@ -116,11 +116,11 @@ export const STATUS_MAP: Record<string, { label: string; cls: string; dot: strin
   TRANSFERRED:    { label: 'Đã chuyển giao', cls: 'text-orange-700 bg-orange-50 border-orange-200',     dot: 'bg-orange-500'  },
 };
 
-export const SEV_MAP: Record<Severity, { label: string; cls: string }> = {
-  CRITICAL: { label: 'Khẩn cấp',   cls: 'text-red-700 bg-red-50 border-red-200'         },
-  HIGH:     { label: 'Cao',        cls: 'text-orange-700 bg-orange-50 border-orange-200' },
-  MEDIUM:   { label: 'Trung bình', cls: 'text-slate-700 bg-slate-100 border-slate-200'   },
-  LOW:      { label: 'Thấp',       cls: 'text-slate-500 bg-slate-50 border-slate-200'    },
+export const SEV_MAP: Record<Severity, { label: string; cls: string; dot: string }> = {
+  CRITICAL: { label: 'Khẩn cấp',   cls: 'text-red-700 bg-red-50 border-red-200',         dot: 'bg-red-600'    },
+  HIGH:     { label: 'Cao',        cls: 'text-orange-700 bg-orange-50 border-orange-200', dot: 'bg-orange-500' },
+  MEDIUM:   { label: 'Trung bình', cls: 'text-amber-700 bg-amber-50 border-amber-200',   dot: 'bg-amber-500'  },
+  LOW:      { label: 'Thấp',       cls: 'text-slate-600 bg-slate-100 border-slate-200',  dot: 'bg-slate-400'  },
 };
 
 export const DANGER_MAP: Record<DangerLevel, { label: string; cls: string; color: string }> = {
@@ -139,28 +139,28 @@ export function getDept(id: string) { return DEPARTMENTS.find(d => d.departmentI
 export function getCat(id: string)  { return CATEGORIES.find(c => c.categoryId === id); }
 export function getUser(id: string) { return USERS.find(u => u.userId === id); }
 
-const FALLBACK_STATUS = { label: 'Không xác định', cls: 'text-gray-500 bg-gray-100 border-gray-200', dot: 'bg-gray-400' };
-const FALLBACK_BADGE  = { label: 'Không xác định', cls: 'text-gray-500 bg-gray-100 border-gray-200' };
+const FALLBACK_STATUS = { label: 'Không xác định', cls: 'text-slate-500 bg-slate-100 border-slate-200', dot: 'bg-slate-400' };
+const FALLBACK_BADGE  = { label: 'Không xác định', cls: 'text-slate-500 bg-slate-100 border-slate-200', dot: 'bg-slate-400' };
 
 export function statusInfo(s?: string) {
   if (!s) return FALLBACK_STATUS;
   const key = s.toUpperCase();
-  return STATUS_MAP[key] ?? { label: s, cls: 'text-gray-500 bg-gray-100 border-gray-200', dot: 'bg-gray-400' };
+  return STATUS_MAP[key] ?? { label: s, cls: 'text-slate-500 bg-slate-100 border-slate-200', dot: 'bg-slate-400' };
 }
 export function sevInfo(s: string)     { return SEV_MAP[s as Severity]       ?? FALLBACK_BADGE;  }
 export function dangerInfo(s: string)  { return DANGER_MAP[s as DangerLevel] ?? FALLBACK_BADGE;  }
 
-export const PRIORITY_MAP: Record<string, { label: string; cls: string }> = {
-  CRITICAL: { label: 'Khẩn cấp',    cls: 'text-red-700 bg-red-50 border-red-200'          },
-  URGENT:   { label: 'Khẩn cấp',    cls: 'text-red-700 bg-red-50 border-red-200'          },
-  HIGH:     { label: 'Cao',         cls: 'text-orange-700 bg-orange-50 border-orange-200' },
-  MEDIUM:   { label: 'Trung bình',  cls: 'text-slate-700 bg-slate-100 border-slate-200'   },
-  NORMAL:   { label: 'Trung bình',  cls: 'text-slate-700 bg-slate-100 border-slate-200'   },
-  LOW:      { label: 'Thấp',        cls: 'text-gray-500 bg-gray-50 border-gray-200'       },
+export const PRIORITY_MAP: Record<string, { label: string; cls: string; dot: string }> = {
+  CRITICAL: { label: 'Khẩn cấp',    cls: 'text-red-700 bg-red-50 border-red-200',         dot: 'bg-red-600'    },
+  URGENT:   { label: 'Khẩn cấp',    cls: 'text-red-700 bg-red-50 border-red-200',         dot: 'bg-red-600'    },
+  HIGH:     { label: 'Cao',         cls: 'text-orange-700 bg-orange-50 border-orange-200', dot: 'bg-orange-500' },
+  MEDIUM:   { label: 'Trung bình',  cls: 'text-amber-700 bg-amber-50 border-amber-200',   dot: 'bg-amber-500'  },
+  NORMAL:   { label: 'Trung bình',  cls: 'text-amber-700 bg-amber-50 border-amber-200',   dot: 'bg-amber-500'  },
+  LOW:      { label: 'Thấp',        cls: 'text-slate-600 bg-slate-100 border-slate-200',  dot: 'bg-slate-400'  },
 };
 
 export function priorityInfo(p?: string) {
-  if (!p) return { label: 'Chưa đặt', cls: 'text-gray-400 bg-gray-50 border-gray-200' };
+  if (!p) return { label: 'Chưa đặt', cls: 'text-slate-400 bg-slate-50 border-slate-200', dot: 'bg-slate-300' };
   const key = p.toUpperCase();
-  return PRIORITY_MAP[key] ?? { label: p, cls: 'text-gray-500 bg-gray-100 border-gray-200' };
+  return PRIORITY_MAP[key] ?? { label: p, cls: 'text-slate-600 bg-slate-100 border-slate-200', dot: 'bg-slate-400' };
 }

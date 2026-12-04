@@ -8,6 +8,7 @@ import cityfixLogo from '../assets/cityfix-logo.png';
 import { getProfile, getDepartments, getDepartmentById, DepartmentItem, UserProfile } from '../services';
 import { NotificationBell } from '../components';
 import { setDocumentTitle } from '../components/PageHeader';
+import { formatVnDate } from '../utils/datetime';
 
 type StaffPage = 'dashboard' | 'tickets' | 'ticket-detail' | 'profile';
 
@@ -38,6 +39,14 @@ export default function StaffApp({ userId, onLogout }: Props) {
   const [departmentName, setDepartmentName] = useState<string>('');
 
   useEffect(() => {
+    if (userId && userId !== 'STAFF') {
+      setCurrentUser((prev) =>
+        prev.userId === userId ? prev : { ...prev, userId }
+      );
+    }
+  }, [userId]);
+
+  useEffect(() => {
     let mounted = true;
 
     async function fetchUserData() {
@@ -51,9 +60,11 @@ export default function StaffApp({ userId, onLogout }: Props) {
 
         if (profileRes.status === 'fulfilled' && profileRes.value && mounted) {
           const p = profileRes.value;
+          const resolvedUid = p.userId || (p as any).id;
           currentDeptId = p.departmentId || currentDeptId;
           setCurrentUser((prev) => ({
             ...prev,
+            userId: resolvedUid || prev.userId,
             fullName: p.fullName || prev.fullName,
             phoneNumber: p.phoneNumber || prev.phoneNumber,
             address: p.address || prev.address,
@@ -247,7 +258,7 @@ export default function StaffApp({ userId, onLogout }: Props) {
           <NotificationBell onOpenTicket={(ticketId) => openTicket(ticketId)} />
           <div className="w-px h-4 bg-slate-200 hidden sm:block" />
           <p className="font-mono-cf text-[12px] text-slate-500">
-            {new Date().toLocaleDateString('vi-VN')}
+            {formatVnDate(new Date())}
           </p>
         </header>
 

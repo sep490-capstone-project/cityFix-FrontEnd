@@ -538,10 +538,12 @@ useEffect(() => {
                   {(() => {
                     const prio = (draft.aiAnalysis?.priority || draft.aiAnalysis?.severity || 'LOW').toUpperCase();
                     const prioMap: Record<string, { label: string; bg: string; border: string; text: string }> = {
-                      LOW: { label: 'Thấp', bg: '#f0fdf4', border: '#bbf7d0', text: '#16a34a' },
-                      MEDIUM: { label: 'Trung bình', bg: '#eff6ff', border: '#bfdbfe', text: '#2563eb' },
-                      HIGH: { label: 'Cao', bg: '#fef2f2', border: '#fca5a5', text: '#dc2626' },
-                      CRITICAL: { label: 'Khẩn cấp', bg: '#fdf2f8', border: '#fbcfe8', text: '#be185d' },
+                      LOW: { label: 'Thấp', bg: '#f1f5f9', border: '#e2e8f0', text: '#475569' },
+                      MEDIUM: { label: 'Trung bình', bg: '#fffbeb', border: '#fde68a', text: '#b45309' },
+                      NORMAL: { label: 'Trung bình', bg: '#fffbeb', border: '#fde68a', text: '#b45309' },
+                      HIGH: { label: 'Cao', bg: '#fff7ed', border: '#fed7aa', text: '#c2410c' },
+                      CRITICAL: { label: 'Khẩn cấp', bg: '#fef2f2', border: '#fecaca', text: '#b91c1c' },
+                      URGENT: { label: 'Khẩn cấp', bg: '#fef2f2', border: '#fecaca', text: '#b91c1c' },
                     };
                     const badge = prioMap[prio] || {
                       label: prio || 'Không xác định',

@@ -20,6 +20,8 @@ import {
   subscribeWebSocketNotification,
 } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
+import { formatVnTime } from '../utils/datetime';
+import { PriorityBadge } from '../components/StatusBadges';
 import PageHeader, {
   PAGE_CONTAINER,
   SECTION_TITLE,
@@ -117,9 +119,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
         setErrorMsg('Không thể tải dữ liệu tổng quan từ máy chủ. Vui lòng thử lại.');
       }
 
-      setLastRefreshed(
-        new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
-      );
+      setLastRefreshed(formatVnTime(new Date()));
     } catch (e: unknown) {
       setErrorMsg(e instanceof Error ? e.message : 'Lỗi tải dữ liệu tổng quan hệ thống.');
     } finally {
@@ -989,16 +989,14 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
                         {isSos ? (
                           <SosBadge size="sm" />
                         ) : isClosedSos ? (
-                          <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
+                          <span className="inline-flex items-center whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
                             SOS · Đã đóng
                           </span>
                         ) : (
-                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${pi.cls}`}>
-                            {pi.label}
-                          </span>
+                          <PriorityBadge priority={t.severity} size="xs" />
                         )}
-                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${si.cls}`}>
-                          <span className={`w-1.5 h-1.5 rounded-full ${si.dot}`} />
+                        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${si.cls}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${si.dot}`} />
                           {si.label}
                         </span>
                       </div>

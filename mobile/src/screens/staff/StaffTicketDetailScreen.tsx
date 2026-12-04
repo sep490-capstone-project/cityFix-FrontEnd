@@ -30,6 +30,7 @@ import {
   getMediaThumbnailUrl,
   formatVietnamDateTime,
   formatShortTicketCode,
+  tryParseBackendDate,
 } from '../../api';
 import { AuthUser } from '../LoginScreen';
 import EvidenceStampModal from './EvidenceStampModal';
@@ -94,20 +95,10 @@ const STATUS_MAP = {
 };
 
 const SEVERITY_MAP = {
-  LOW: { label: 'Thấp', color: '#16a34a', bg: '#f0fdf4', border: '#bbf7d0' },
-  MEDIUM: {
-    label: 'Trung bình',
-    color: '#ea580c',
-    bg: 'rgba(249, 115, 22, 0.08)',
-    border: 'rgba(249, 115, 22, 0.25)',
-  },
-  HIGH: { label: 'Cao', color: '#dc2626', bg: '#fef2f2', border: '#fca5a5' },
-  CRITICAL: {
-    label: 'Khẩn cấp',
-    color: '#991b1b',
-    bg: '#fee2e2',
-    border: '#f87171',
-  },
+  LOW: { label: 'Thấp', color: '#475569', bg: '#f1f5f9', border: '#e2e8f0' },
+  MEDIUM: { label: 'Trung bình', color: '#b45309', bg: '#fffbeb', border: '#fde68a' },
+  HIGH: { label: 'Cao', color: '#c2410c', bg: '#fff7ed', border: '#fed7aa' },
+  CRITICAL: { label: 'Khẩn cấp', color: '#b91c1c', bg: '#fef2f2', border: '#fecaca' },
 };
 
 function getTimeline(statusKey: string) {
@@ -172,6 +163,303 @@ function getTimeline(statusKey: string) {
   }));
 }
 
+function getStepInstanceId(st: any): string {
+  if (!st) return '';
+  return String(st.id || st.ticketStepId || st.stepId || '');
+}
+
+function isStepDoneStatus(status?: string): boolean {
+  const s = (status || '').toUpperCase();
+  return s === 'RESOLVED' || s === 'COMPLETED';
+}
+
+function normalizePersonText(value?: string): string {
+  return String(value || '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+function isRealAccountId(value: string): boolean {
+  const v = value.trim().toLowerCase();
+  if (!v) return false;
+  if (v.includes('@')) return false;
+  if (v === 'staff' || v === 'manager' || v === 'admin' || v === 'resident' || v === 'citizen') {
+    return false;
+  }
+  return true;
+}
+
+function isStepAssignedToCurrentUser(st: any, authUser?: AuthUser | null): boolean {
+  if (!st || !authUser) return false;
+
+  const stepAssigneeIds = [
+    st.assigneeId,
+    st.assignee?.userId,
+    st.assignee?.id,
+    st.staffId,
+    st.staff?.userId,
+    st.staff?.id,
+    st.userId,
+    st.user?.userId,
+    st.user?.id,
+    st.handlerId,
+  ]
+    .filter((v) => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim().toLowerCase());
+
+  const myIds = [authUser.userId, (authUser as any).id]
+    .filter((v) => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim().toLowerCase());
+
+  if (stepAssigneeIds.length > 0 && myIds.length > 0) {
+    if (stepAssigneeIds.some((id) => myIds.includes(id))) {
+      return true;
+    }
+    const stepRealIds = stepAssigneeIds.filter(isRealAccountId);
+    const myRealIds = myIds.filter(isRealAccountId);
+    if (stepRealIds.length > 0 && myRealIds.length > 0) {
+      return false;
+    }
+  }
+
+  const stepEmail = normalizePersonText(
+    st.assigneeEmail || st.assignee?.email || st.staff?.email || st.user?.email
+  );
+  const myEmails = [
+    authUser.email,
+    authUser.userId && authUser.userId.includes('@') ? authUser.userId : '',
+  ]
+    .map(normalizePersonText)
+    .filter(Boolean);
+  if (stepEmail && myEmails.length > 0) {
+    return myEmails.includes(stepEmail);
+  }
+
+  const stepName = normalizePersonText(
+    st.assigneeName ||
+      st.assignee?.fullName ||
+      st.assignee?.name ||
+      st.staffName ||
+      st.staff?.fullName ||
+      st.user?.fullName ||
+      st.handlerName
+  );
+  const myName = normalizePersonText(authUser.fullName);
+  if (
+    stepName &&
+    myName &&
+    stepName !== 'chưa phân công' &&
+    myName !== 'cán bộ kỹ thuật'
+  ) {
+    return stepName === myName;
+  }
+
+  return false;
+}
+
+function getStepLabelText(st: any, idx: number = 0): string {
+  const raw = String(
+    st?.stepName || st?.name || st?.title || st?.notes || `Bước ${idx + 1}`
+  ).trim();
+  return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : `Bước ${idx + 1}`;
+}
+
+function extractRawDepIds(st: any): string[] {
+  const raw = Array.isArray(st?.dependsOnStepIds)
+    ? st.dependsOnStepIds
+    : Array.isArray(st?.dependsOn)
+    ? st.dependsOn
+    : Array.isArray(st?.dependsOnIds)
+    ? st.dependsOnIds
+    : Array.isArray(st?.dependencies)
+    ? st.dependencies
+    : [];
+  return raw
+    .map((d: any) =>
+      typeof d === 'string'
+        ? d.trim()
+        : String(d?.id || d?.ticketStepId || d?.stepId || '').trim()
+    )
+    .filter(Boolean);
+}
+
+function getAllStepIdentifiers(st: any): string[] {
+  return [
+    st?.id,
+    st?.ticketStepId,
+    st?.stepId,
+    st?.templateStepId,
+    st?.step?.id,
+    st?.step?.stepId,
+  ]
+    .filter((v) => typeof v === 'string' && v.trim().length > 0)
+    .map((v) => v.trim());
+}
+
+function sortStepsByWorkflowOrder<T extends Record<string, any>>(steps: T[]): T[] {
+  if (!Array.isArray(steps) || steps.length <= 1) return steps || [];
+
+  const idToIndex = new Map<string, number>();
+  steps.forEach((st, idx) => {
+    getAllStepIdentifiers(st).forEach((id) => {
+      if (!idToIndex.has(id)) idToIndex.set(id, idx);
+    });
+  });
+
+  const depthMemo = new Map<number, number>();
+  const visiting = new Set<number>();
+
+  function getDepth(idx: number): number {
+    if (depthMemo.has(idx)) return depthMemo.get(idx)!;
+    if (visiting.has(idx)) return 0;
+    visiting.add(idx);
+
+    const depIds = extractRawDepIds(steps[idx]);
+    let maxParentDepth = -1;
+    depIds.forEach((depId) => {
+      const parentIdx = idToIndex.get(depId);
+      if (parentIdx !== undefined && parentIdx !== idx) {
+        maxParentDepth = Math.max(maxParentDepth, getDepth(parentIdx));
+      }
+    });
+
+    visiting.delete(idx);
+    const depth = maxParentDepth + 1;
+    depthMemo.set(idx, depth);
+    return depth;
+  }
+
+  const orderValues = steps.map((s) =>
+    typeof s?.orderIndex === 'number' && Number.isFinite(s.orderIndex) ? s.orderIndex : null
+  );
+  const allHaveDistinctOrderIndex =
+    orderValues.every((v) => v !== null) && new Set(orderValues).size === steps.length;
+
+  let orderIndexRespectsDeps = allHaveDistinctOrderIndex;
+  if (orderIndexRespectsDeps) {
+    for (let i = 0; i < steps.length; i++) {
+      const myOrder = orderValues[i]!;
+      for (const depId of extractRawDepIds(steps[i])) {
+        const parentIdx = idToIndex.get(depId);
+        if (parentIdx !== undefined && parentIdx !== i && orderValues[parentIdx]! >= myOrder) {
+          orderIndexRespectsDeps = false;
+          break;
+        }
+      }
+      if (!orderIndexRespectsDeps) break;
+    }
+  }
+
+  const indexed = steps.map((st, idx) => ({
+    st,
+    idx,
+    depth: getDepth(idx),
+    order:
+      typeof st?.orderIndex === 'number' && Number.isFinite(st.orderIndex)
+        ? st.orderIndex
+        : Number.MAX_SAFE_INTEGER,
+    createdMs: tryParseBackendDate(st?.createdAt)?.getTime() ?? 0,
+    id: getStepInstanceId(st),
+  }));
+
+  indexed.sort((a, b) => {
+    if (orderIndexRespectsDeps) {
+      return a.order - b.order;
+    }
+    if (a.depth !== b.depth) return a.depth - b.depth;
+    if (a.order !== b.order) return a.order - b.order;
+    if (a.createdMs !== b.createdMs) return a.createdMs - b.createdMs;
+    if (a.idx !== b.idx) return a.idx - b.idx;
+    return a.id.localeCompare(b.id);
+  });
+
+  return indexed.map((item) => item.st);
+}
+
+function mergeTicketStepsList(
+  primarySteps?: StaffTicketStep[],
+  secondarySteps?: StaffTicketStep[]
+): StaffTicketStep[] {
+  const map = new Map<string, StaffTicketStep>();
+
+  if (Array.isArray(primarySteps)) {
+    primarySteps.forEach((st, idx) => {
+      if (!st) return;
+      const key = getStepInstanceId(st) || `p-${idx}`;
+      map.set(key, st);
+    });
+  }
+
+  if (Array.isArray(secondarySteps)) {
+    secondarySteps.forEach((st, idx) => {
+      if (!st) return;
+      const key = getStepInstanceId(st) || `s-${idx}`;
+      const existing = map.get(key);
+      if (existing) {
+        map.set(key, {
+          ...st,
+          ...existing,
+          evidences:
+            Array.isArray(existing.evidences) && existing.evidences.length > 0
+              ? existing.evidences
+              : st.evidences,
+          dependsOnStepIds:
+            Array.isArray(existing.dependsOnStepIds) && existing.dependsOnStepIds.length > 0
+              ? existing.dependsOnStepIds
+              : st.dependsOnStepIds,
+        });
+      } else {
+        map.set(key, st);
+      }
+    });
+  }
+
+  return sortStepsByWorkflowOrder(Array.from(map.values()));
+}
+
+function getStepStatusPillConfig(status?: string) {
+  const s = (status || 'PENDING').toUpperCase();
+  if (s === 'COMPLETED') {
+    return {
+      label: 'Hoàn thành',
+      bg: '#ecfdf5',
+      border: '#a7f3d0',
+      color: '#047857',
+    };
+  }
+  if (s === 'RESOLVED') {
+    return {
+      label: 'Đã giải quyết',
+      bg: '#fff7ed',
+      border: '#fed7aa',
+      color: '#c2410c',
+    };
+  }
+  if (s === 'IN_PROGRESS') {
+    return {
+      label: 'Đang xử lý',
+      bg: '#fff7ed',
+      border: '#fdba74',
+      color: '#ea580c',
+    };
+  }
+  if (s === 'ASSIGNED') {
+    return {
+      label: 'Đã phân công',
+      bg: '#fff7ed',
+      border: '#fed7aa',
+      color: '#c2410c',
+    };
+  }
+  return {
+    label: 'Chờ xử lý',
+    bg: '#f8fafc',
+    border: '#e2e8f0',
+    color: '#64748b',
+  };
+}
+
 export default function StaffTicketDetailScreen({
   ticketId,
   ticketData: initialTicketData,
@@ -186,8 +474,8 @@ export default function StaffTicketDetailScreen({
   );
 
   // Staff workflow states
-  const [staffSteps, setStaffSteps] = useState<StaffTicketStep[]>(
-    (initialTicketData?.steps as StaffTicketStep[]) || []
+  const [staffSteps, setStaffSteps] = useState<StaffTicketStep[]>(() =>
+    sortStepsByWorkflowOrder((initialTicketData?.steps as StaffTicketStep[]) || [])
   );
   const [updatingStepId, setUpdatingStepId] = useState<string | null>(null);
   const [evidenceModalVisible, setEvidenceModalVisible] = useState(false);
@@ -247,6 +535,30 @@ export default function StaffTicketDetailScreen({
   }, [ticketId, initialTicketData]);
 
   // Tải danh sách steps mới nhất cho vé
+  const refreshAllTicketSteps = async (targetOverride?: string) => {
+    const targetId = targetOverride || ticketData?.id || ticketId;
+    if (!targetId || targetId.startsWith('CF-')) return;
+    try {
+      const fetchedSteps = await getStaffTicketSteps(targetId);
+      if (Array.isArray(fetchedSteps) && fetchedSteps.length > 0) {
+        setStaffSteps((prev) => mergeTicketStepsList(fetchedSteps, prev));
+        setTicketData((prev) =>
+          prev
+            ? {
+                ...prev,
+                steps: mergeTicketStepsList(
+                  fetchedSteps,
+                  (prev.steps as StaffTicketStep[]) || []
+                ) as any,
+              }
+            : prev
+        );
+      }
+    } catch (e: any) {
+      console.log('Fetch staff ticket steps note:', e?.message);
+    }
+  };
+
   useEffect(() => {
     const targetId = ticketData?.id || ticketId;
     if (!targetId || targetId.startsWith('CF-')) return;
@@ -255,9 +567,17 @@ export default function StaffTicketDetailScreen({
     getStaffTicketSteps(targetId)
       .then((fetchedSteps) => {
         if (mounted && Array.isArray(fetchedSteps) && fetchedSteps.length > 0) {
-          setStaffSteps(fetchedSteps);
+          setStaffSteps((prev) => mergeTicketStepsList(fetchedSteps, prev));
           setTicketData((prev) =>
-            prev ? { ...prev, steps: fetchedSteps as any } : prev
+            prev
+              ? {
+                  ...prev,
+                  steps: mergeTicketStepsList(
+                    fetchedSteps,
+                    (prev.steps as StaffTicketStep[]) || []
+                  ) as any,
+                }
+              : prev
           );
         }
       })
@@ -277,27 +597,22 @@ export default function StaffTicketDetailScreen({
       if (incoming.ticketId && incoming.ticketId !== activeId) return;
       if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
-        getStaffTicketSteps(activeId)
-          .then((fetchedSteps) => {
-            if (Array.isArray(fetchedSteps) && fetchedSteps.length > 0) {
-              setStaffSteps(fetchedSteps);
-              setTicketData((prev) =>
-                prev ? { ...prev, steps: fetchedSteps as any } : prev
-              );
-            }
-          })
-          .catch(() => {});
+        refreshAllTicketSteps(activeId);
         getTicketById(activeId)
           .then((fetched) => {
             if (fetched) {
               setTicketData((prev) => {
                 if (!prev) return fetched;
-                const prevSteps = Array.isArray(prev.steps) ? prev.steps : [];
-                const fetchedSteps = Array.isArray(fetched.steps) ? fetched.steps : [];
+                const prevSteps = (Array.isArray(prev.steps) ? prev.steps : []) as StaffTicketStep[];
+                const fetchedSteps = (Array.isArray(fetched.steps) ? fetched.steps : []) as StaffTicketStep[];
+                const merged = mergeTicketStepsList(
+                  prevSteps.length >= fetchedSteps.length ? prevSteps : fetchedSteps,
+                  prevSteps.length >= fetchedSteps.length ? fetchedSteps : prevSteps
+                );
                 return {
                   ...prev,
                   ...fetched,
-                  steps: prevSteps.length >= fetchedSteps.length ? prev.steps : fetched.steps,
+                  steps: merged as any,
                 };
               });
             }
@@ -356,8 +671,87 @@ export default function StaffTicketDetailScreen({
     rawStatus: ticketData?.status,
   };
 
-  // Hiển thị toàn bộ tất cả các bước của hồ sơ (không ẩn các bước do cán bộ khác phụ trách)
-  const myStaffSteps = staffSteps;
+  const isTicketCompletedEarly =
+    (ticketData?.status || '').toUpperCase() === 'COMPLETED' ||
+    ticket.statusKey === 'done';
+
+  // Luôn sắp xếp chuẩn theo thứ tự thực thi chung (dependsOn / orderIndex) cho mọi cán bộ
+  const allSteps = sortStepsByWorkflowOrder(staffSteps);
+
+  const getStepAccessState = (stItem: StaffTicketStep, stepIndex: number) => {
+    const stepInstanceId = getStepInstanceId(stItem);
+    const readiness = checkStepReadiness(stItem, allSteps);
+    const isMyStep = isStepAssignedToCurrentUser(stItem, authUser);
+    const statusUpper = (stItem?.status || 'PENDING').toUpperCase();
+    const isDone = isStepDoneStatus(statusUpper);
+    const isCompleted = statusUpper === 'COMPLETED';
+    const hasEvidence =
+      Array.isArray(stItem?.evidences) && stItem.evidences.length > 0;
+
+    // 1. Khóa theo ràng buộc dependsOn
+    const isLockedByDependency =
+      !isDone && readiness.hasDependencies && !readiness.canDoNow;
+
+    // 2. Khóa tuần tự khi chính cán bộ này đang thực hiện dở 1 bước khác
+    const blockingActiveIndex = allSteps.findIndex((other) => {
+      if (!other || other === stItem) return false;
+      if (getStepInstanceId(other) === stepInstanceId) return false;
+      if (!isStepAssignedToCurrentUser(other, authUser)) return false;
+      return (other.status || 'PENDING').toUpperCase() === 'IN_PROGRESS';
+    });
+    const blockingActiveStep =
+      blockingActiveIndex >= 0 ? allSteps[blockingActiveIndex] : null;
+    const isLockedByActiveStep =
+      !isDone &&
+      isMyStep &&
+      !isLockedByDependency &&
+      statusUpper !== 'IN_PROGRESS' &&
+      Boolean(blockingActiveStep);
+
+    const canOperate =
+      isMyStep &&
+      !isTicketCompletedEarly &&
+      !isCompleted &&
+      !isLockedByDependency &&
+      !isLockedByActiveStep;
+    const canMarkResolved = canOperate && hasEvidence;
+
+    let lockReason = '';
+    if (!isMyStep) {
+      lockReason =
+        readiness.assigneeName && readiness.assigneeName !== 'Chưa phân công'
+          ? `Bước này do ${readiness.assigneeName} phụ trách — bạn chỉ có quyền xem.`
+          : 'Bước này chưa được phân công cho bạn.';
+    } else if (isLockedByDependency) {
+      lockReason = `Cần hoàn thành ${readiness.pendingDependencies.length} bước tiền đề trước để mở khóa.`;
+    } else if (isLockedByActiveStep && blockingActiveStep) {
+      lockReason = `Vui lòng hoàn thành và nộp minh chứng Bước ${
+        blockingActiveIndex + 1
+      } trước khi thao tác bước này.`;
+    }
+
+    return {
+      stepInstanceId,
+      stepNumber: stepIndex + 1,
+      readiness,
+      isMyStep,
+      statusUpper,
+      isDone,
+      isCompleted,
+      hasEvidence,
+      isLockedByDependency,
+      isLockedByActiveStep,
+      blockingActiveStep,
+      blockingActiveIndex,
+      canOperate,
+      canMarkResolved,
+      lockReason,
+    };
+  };
+
+  const eligibleStepsForEvidence = allSteps.filter(
+    (stItem, idx) => getStepAccessState(stItem, idx).canOperate
+  );
 
   const handleStaffStepStatusChange = async (
     stepInstanceId: string,
@@ -366,6 +760,27 @@ export default function StaffTicketDetailScreen({
   ) => {
     const targetId = ticketData?.id || ticket.id;
     if (!targetId || !stepInstanceId) return;
+
+    const stepIdx = allSteps.findIndex(
+      (s) => getStepInstanceId(s) === stepInstanceId
+    );
+    if (stepIdx >= 0) {
+      const access = getStepAccessState(allSteps[stepIdx], stepIdx);
+      if (!access.canOperate) {
+        Alert.alert(
+          'Chưa thể thao tác',
+          access.lockReason || 'Bước này hiện đang bị khóa.'
+        );
+        return;
+      }
+      if (targetStatus.toUpperCase() === 'RESOLVED' && !access.hasEvidence) {
+        Alert.alert(
+          'Thiếu minh chứng',
+          'Vui lòng chụp & nộp ít nhất 1 ảnh minh chứng cho bước này trước khi đánh dấu hoàn thành.'
+        );
+        return;
+      }
+    }
 
     try {
       setUpdatingStepId(stepInstanceId);
@@ -377,18 +792,20 @@ export default function StaffTicketDetailScreen({
         stepInstanceId
       );
 
-      const nextSteps = staffSteps.map((st) => {
-        const sId = st.id || st.ticketStepId || st.stepId;
-        if (sId === stepInstanceId) {
-          return { ...st, status: targetStatus };
-        }
-        return st;
-      });
+      const nextSteps = sortStepsByWorkflowOrder(
+        allSteps.map((stItem) => {
+          const sId = getStepInstanceId(stItem);
+          if (sId === stepInstanceId) {
+            return { ...stItem, status: targetStatus };
+          }
+          return stItem;
+        })
+      );
       setStaffSteps(nextSteps);
 
       const allDone =
         nextSteps.length > 0 &&
-        nextSteps.every((s) => s.status === 'RESOLVED' || s.status === 'COMPLETED');
+        nextSteps.every((s) => isStepDoneStatus(s.status));
 
       setTicketData((prev) =>
         prev
@@ -404,6 +821,8 @@ export default function StaffTicketDetailScreen({
             }
           : prev
       );
+
+      await refreshAllTicketSteps(targetId);
 
       Alert.alert(
         'Đã cập nhật',
@@ -426,25 +845,30 @@ export default function StaffTicketDetailScreen({
 
   const handleOpenEvidenceModal = (stepId?: string) => {
     if (stepId) {
+      const idx = allSteps.findIndex((s) => getStepInstanceId(s) === stepId);
+      if (idx >= 0) {
+        const access = getStepAccessState(allSteps[idx], idx);
+        if (!access.canOperate) {
+          Alert.alert(
+            'Chưa thể thao tác',
+            access.lockReason || 'Bước này hiện đang bị khóa.'
+          );
+          return;
+        }
+      }
       setEvidenceTargetStepId(stepId);
-    } else if (myStaffSteps.length > 0) {
+    } else if (eligibleStepsForEvidence.length > 0) {
       const def =
-        myStaffSteps.find(
-          (s) =>
-            s.status === 'IN_PROGRESS' ||
-            s.status === 'ASSIGNED' ||
-            s.status === 'PENDING'
-        ) || myStaffSteps[0];
-      setEvidenceTargetStepId(def.id || def.ticketStepId || def.stepId || '');
-    } else if (staffSteps.length > 0) {
-      const def =
-        staffSteps.find(
-          (s) =>
-            s.status === 'IN_PROGRESS' ||
-            s.status === 'ASSIGNED' ||
-            s.status === 'PENDING'
-        ) || staffSteps[0];
-      setEvidenceTargetStepId(def.id || def.ticketStepId || def.stepId || '');
+        eligibleStepsForEvidence.find(
+          (s) => (s.status || '').toUpperCase() === 'IN_PROGRESS'
+        ) || eligibleStepsForEvidence[0];
+      setEvidenceTargetStepId(getStepInstanceId(def));
+    } else {
+      Alert.alert(
+        'Chưa có bước mở khóa',
+        'Hiện không có bước xử lý nào thuộc bạn đang mở khóa để nộp minh chứng.'
+      );
+      return;
     }
     setEvidenceModalVisible(true);
   };
@@ -453,24 +877,40 @@ export default function StaffTicketDetailScreen({
     stepId: string,
     uploadedEvidences: StaffTicketStepEvidence[]
   ) => {
-    const nextSteps = staffSteps.map((st) => {
-      const sId = st.id || st.ticketStepId || st.stepId;
-      if (sId === stepId) {
-        return {
-          ...st,
-          evidences:
-            uploadedEvidences && uploadedEvidences.length > 0
-              ? [...(st.evidences || []), ...uploadedEvidences]
-              : st.evidences,
-        };
-      }
-      return st;
-    });
+    const nextSteps = sortStepsByWorkflowOrder(
+      allSteps.map((stItem) => {
+        const sId = getStepInstanceId(stItem);
+        if (sId === stepId) {
+          return {
+            ...stItem,
+            evidences:
+              uploadedEvidences && uploadedEvidences.length > 0
+                ? [...(stItem.evidences || []), ...uploadedEvidences]
+                : stItem.evidences,
+          };
+        }
+        return stItem;
+      })
+    );
     setStaffSteps(nextSteps);
     setTicketData((prev) => (prev ? { ...prev, steps: nextSteps as any } : prev));
+    refreshAllTicketSteps(ticketData?.id || ticket.id);
   };
 
   const handleOpenRequestModal = (stepId?: string, defaultTitle?: string) => {
+    if (stepId) {
+      const idx = allSteps.findIndex((s) => getStepInstanceId(s) === stepId);
+      if (idx >= 0) {
+        const access = getStepAccessState(allSteps[idx], idx);
+        if (!access.canOperate) {
+          Alert.alert(
+            'Chưa thể thao tác',
+            access.lockReason || 'Bước này hiện đang bị khóa.'
+          );
+          return;
+        }
+      }
+    }
     setRequestStepId(stepId || '');
     setRequestTitle(defaultTitle || '');
     setRequestContent('');
@@ -749,89 +1189,68 @@ export default function StaffTicketDetailScreen({
             </View>
           </View>
 
-          {/* KHỐI XỬ LÝ BƯỚC CỦA CHỦ TÀI KHOẢN STAFF */}
+          {/* KHỐI QUY TRÌNH XỬ LÝ (MOBILE-NATIVE WORKFLOW UI) */}
           {(() => {
-            const completedStepsCount = myStaffSteps.filter(
-              (s) => s.status === 'RESOLVED' || s.status === 'COMPLETED'
+            const completedStepsCount = allSteps.filter((s) =>
+              isStepDoneStatus(s.status)
             ).length;
-            const progressPercent =
-              myStaffSteps.length > 0
-                ? Math.round((completedStepsCount / myStaffSteps.length) * 100)
-                : 0;
+            const myStepsCount = allSteps.filter((s) =>
+              isStepAssignedToCurrentUser(s, authUser)
+            ).length;
 
             return (
               <View style={styles.card}>
+                {/* Header khối gọn gàng */}
                 <View style={[styles.cardHeader, { justifyContent: 'space-between' }]}>
                   <View style={styles.cardHeaderTitleWrap}>
                     <View style={styles.orangeIndicator} />
-                    <Text style={styles.cardTitle}>
-                      QUY TRÌNH XỬ LÝ ({myStaffSteps.length} BƯỚC)
-                    </Text>
+                    <View>
+                      <Text style={styles.cardTitle}>QUY TRÌNH XỬ LÝ</Text>
+                      {allSteps.length > 0 ? (
+                        <Text style={styles.workflowHeaderSub}>
+                          Bạn phụ trách {myStepsCount}/{allSteps.length} bước
+                        </Text>
+                      ) : null}
+                    </View>
                   </View>
-                  {myStaffSteps.length > 0 ? (
-                    <View style={styles.staffProgressBadge}>
-                      <Ionicons
-                        name="checkmark-done-outline"
-                        size={12}
-                        color="#ea580c"
-                      />
-                      <Text style={styles.staffProgressBadgeText}>
-                        {completedStepsCount}/{myStaffSteps.length} xong
+                  {allSteps.length > 0 ? (
+                    <View style={styles.workflowCountPill}>
+                      <Text style={styles.workflowCountText}>
+                        <Text style={styles.workflowCountHighlight}>
+                          {completedStepsCount}
+                        </Text>
+                        /{allSteps.length} xong
                       </Text>
                     </View>
                   ) : null}
                 </View>
 
                 <View style={styles.workflowCardBody}>
-                  {/* Thanh tiến độ tổng thể màu cam */}
-                  {myStaffSteps.length > 0 ? (
-                    <View style={styles.workflowProgressTrack}>
-                      <View
-                        style={[
-                          styles.workflowProgressFill,
-                          { width: `${progressPercent}%` },
-                        ]}
-                      />
+                  {/* Thanh tiến độ phân đoạn theo từng bước (Native Mobile Segmented Progress) */}
+                  {allSteps.length > 0 ? (
+                    <View style={styles.segmentedProgressRow}>
+                      {allSteps.map((stSeg, segIdx) => {
+                        const segStatus = (stSeg.status || 'PENDING').toUpperCase();
+                        const segDone = isStepDoneStatus(segStatus);
+                        const segActive = segStatus === 'IN_PROGRESS';
+                        return (
+                          <View
+                            key={getStepInstanceId(stSeg) || segIdx}
+                            style={[
+                              styles.segmentedBarItem,
+                              segDone
+                                ? styles.segmentedBarDone
+                                : segActive
+                                ? styles.segmentedBarActive
+                                : styles.segmentedBarPending,
+                            ]}
+                          />
+                        );
+                      })}
                     </View>
                   ) : null}
 
-                  {/* Thanh nút thao tác nhanh cho Staff */}
-                  {!isTicketCompleted ? (
-                    <View style={styles.staffTopActionRow}>
-                      <TouchableOpacity
-                        style={styles.staffPrimaryBtn}
-                        onPress={() => handleOpenEvidenceModal()}
-                        activeOpacity={0.85}
-                      >
-                        <Ionicons name="camera" size={16} color="#ffffff" />
-                        <Text style={styles.staffPrimaryBtnText} numberOfLines={1}>
-                          Chụp & Nộp minh chứng
-                        </Text>
-                      </TouchableOpacity>
-
-                      <TouchableOpacity
-                        style={styles.staffSecondaryBtn}
-                        onPress={() =>
-                          handleOpenRequestModal(
-                            undefined,
-                            `Hỗ trợ xử lý hồ sơ #${String(ticket.id).slice(0, 8)}`
-                          )
-                        }
-                        activeOpacity={0.85}
-                      >
-                        <Ionicons
-                          name="paper-plane-outline"
-                          size={15}
-                          color="#ea580c"
-                        />
-                        <Text style={styles.staffSecondaryBtnText} numberOfLines={1}>
-                          Báo Quản lý
-                        </Text>
-                      </TouchableOpacity>
-                    </View>
-                  ) : null}
-
-                  {myStaffSteps.length === 0 ? (
+                  {allSteps.length === 0 ? (
                     <View style={styles.staffEmptyStepsBox}>
                       <View style={styles.staffEmptyIconWrap}>
                         <Ionicons
@@ -841,360 +1260,667 @@ export default function StaffTicketDetailScreen({
                         />
                       </View>
                       <Text style={styles.staffEmptyStepsText}>
-                        Hồ sơ chưa có bước quy trình nào được phân công cho tài khoản của bạn.
+                        Hồ sơ chưa có bước quy trình xử lý nào được thiết lập.
                       </Text>
                     </View>
                   ) : (
-                    <View style={styles.staffStepList}>
-                      {myStaffSteps.map((stItem, idx) => {
-                        const stepInstanceId =
-                          stItem.id || stItem.ticketStepId || stItem.stepId || '';
-                        const rawStepLabel = (
-                          stItem.stepName ||
-                          stItem.name ||
-                          stItem.title ||
-                          stItem.notes ||
-                          `Bước ${idx + 1}`
-                        ).trim();
-                        const stepLabel = rawStepLabel
-                          ? rawStepLabel.charAt(0).toUpperCase() + rawStepLabel.slice(1)
-                          : `Bước ${idx + 1}`;
-                        const stepStatus = (stItem.status || 'PENDING').toUpperCase();
-                        const isStepDone =
-                          stepStatus === 'RESOLVED' || stepStatus === 'COMPLETED';
-                        const isStepInProgress = stepStatus === 'IN_PROGRESS';
-                        const readiness = checkStepReadiness(stItem, staffSteps);
+                    <View style={styles.mobileStepStack}>
+                      {allSteps.map((stItem, idx) => {
+                        const access = getStepAccessState(stItem, idx);
+                        const {
+                          stepInstanceId,
+                          stepNumber,
+                          readiness,
+                          isMyStep,
+                          statusUpper,
+                          isDone,
+                          isCompleted,
+                          hasEvidence,
+                          isLockedByDependency,
+                          isLockedByActiveStep,
+                          blockingActiveIndex,
+                          canOperate,
+                        } = access;
+                        const stepLabel = getStepLabelText(stItem, idx);
+                        const statusPill = getStepStatusPillConfig(stItem.status);
+                        const isStepInProgress = statusUpper === 'IN_PROGRESS';
+                        const isLockedForMe =
+                          isMyStep &&
+                          !isDone &&
+                          !isCompleted &&
+                          (isLockedByDependency || isLockedByActiveStep);
+                        const needsEvidenceHint =
+                          canOperate &&
+                          !isDone &&
+                          !hasEvidence &&
+                          isStepInProgress;
                         const isUpdatingThis = updatingStepId === stepInstanceId;
+                        const cleanNotes =
+                          stItem.notes &&
+                          stItem.notes.trim() &&
+                          stItem.notes.trim().toLowerCase() !==
+                            stepLabel.trim().toLowerCase()
+                            ? stItem.notes.trim()
+                            : '';
 
                         return (
-                          <View
-                            key={stepInstanceId || idx}
-                            style={[
-                              styles.staffStepItemCard,
-                              isStepDone && styles.staffStepItemDone,
-                              isStepInProgress && styles.staffStepItemActive,
-                            ]}
-                          >
-                            {/* Dòng tiêu đề bước */}
-                            <View style={styles.staffStepHeaderRow}>
-                              <View
-                                style={[
-                                  styles.staffStepNumBox,
-                                  isStepDone
-                                    ? styles.staffStepNumBoxDone
-                                    : isStepInProgress
-                                    ? styles.staffStepNumBoxActive
-                                    : styles.staffStepNumBoxPending,
-                                ]}
-                              >
-                                {isStepDone ? (
-                                  <Ionicons
-                                    name="checkmark"
-                                    size={15}
-                                    color="#ffffff"
-                                  />
-                                ) : (
-                                  <Text
+                          <View key={stepInstanceId || idx}>
+                            {/* Nối luồng dọc gọn giữa các bước có ràng buộc */}
+                            {idx > 0 ? (
+                              <View style={styles.mobileStepConnectorWrap}>
+                                <View
+                                  style={[
+                                    styles.mobileStepConnectorLine,
+                                    readiness.hasDependencies &&
+                                      (readiness.canDoNow
+                                        ? styles.mobileStepConnectorLineDone
+                                        : styles.mobileStepConnectorLineDep),
+                                  ]}
+                                />
+                                {readiness.hasDependencies ? (
+                                  <View
                                     style={[
-                                      styles.staffStepNumText,
-                                      !isStepInProgress &&
-                                        styles.staffStepNumTextPending,
+                                      styles.mobileStepConnectorDot,
+                                      readiness.canDoNow
+                                        ? styles.mobileStepConnectorDotDone
+                                        : styles.mobileStepConnectorDotDep,
                                     ]}
                                   >
-                                    {idx + 1}
-                                  </Text>
-                                )}
-                              </View>
-
-                              <View style={{ flex: 1 }}>
-                                <Text style={styles.staffStepTitleText}>
-                                  {stepLabel}
-                                </Text>
-                              </View>
-
-                              <View
-                                style={[
-                                  styles.staffStepStatusPill,
-                                  isStepDone
-                                    ? styles.staffStepStatusPillDone
-                                    : isStepInProgress
-                                    ? styles.staffStepStatusPillActive
-                                    : styles.staffStepStatusPillPending,
-                                ]}
-                              >
-                                {isStepInProgress ? (
-                                  <View style={styles.staffStepStatusDot} />
+                                    <Ionicons
+                                      name="arrow-down"
+                                      size={10}
+                                      color={
+                                        readiness.canDoNow
+                                          ? '#059669'
+                                          : '#d97706'
+                                      }
+                                    />
+                                  </View>
                                 ) : null}
-                                <Text
+                                <View
                                   style={[
-                                    styles.staffStepStatusPillText,
-                                    isStepDone
-                                      ? styles.staffStepStatusTextDone
-                                      : isStepInProgress
-                                      ? styles.staffStepStatusTextActive
-                                      : styles.staffStepStatusTextPending,
+                                    styles.mobileStepConnectorLine,
+                                    readiness.hasDependencies &&
+                                      (readiness.canDoNow
+                                        ? styles.mobileStepConnectorLineDone
+                                        : styles.mobileStepConnectorLineDep),
                                   ]}
-                                >
-                                  {isStepDone
-                                    ? 'ĐÃ XONG'
-                                    : isStepInProgress
-                                    ? 'ĐANG XỬ LÝ'
-                                    : 'CHỜ XỬ LÝ'}
-                                </Text>
+                                />
                               </View>
-                            </View>
+                            ) : null}
 
-                            {/* Khối thông tin người phụ trách & điều kiện sẵn sàng */}
+                            {/* Thẻ bước full-width tối ưu cho màn hình Mobile */}
                             <View
                               style={[
-                                styles.staffStepMetaBox,
-                                isStepInProgress && styles.staffStepMetaBoxActive,
+                                styles.mobileStepCard,
+                                !isMyStep || isLockedForMe
+                                  ? styles.mobileStepCardMuted
+                                  : isStepInProgress
+                                  ? styles.mobileStepCardActive
+                                  : styles.mobileStepCardDefault,
                               ]}
                             >
-                              <View style={styles.staffStepMetaRow}>
-                                <Ionicons
-                                  name="person-outline"
-                                  size={13}
-                                  color={isStepInProgress ? '#ea580c' : '#64748b'}
-                                />
-                                <Text style={styles.staffStepAssigneeText} numberOfLines={1}>
-                                  Phụ trách:{' '}
-                                  <Text style={styles.staffStepAssigneeName}>
-                                    {readiness.assigneeName}
+                              {/* Hàng 1: Badge số bước + Vai trò (trái) | Trạng thái (phải) */}
+                              <View style={styles.mobileStepTopBar}>
+                                <View style={styles.mobileStepTopLeft}>
+                                  <View
+                                    style={[
+                                      styles.mobileStepNumPill,
+                                      isDone
+                                        ? styles.mobileStepNumPillDone
+                                        : isMyStep && canOperate && isStepInProgress
+                                        ? styles.mobileStepNumPillActive
+                                        : isMyStep && canOperate
+                                        ? styles.mobileStepNumPillReady
+                                        : styles.mobileStepNumPillMuted,
+                                    ]}
+                                  >
+                                    {isDone ? (
+                                      <Ionicons
+                                        name="checkmark"
+                                        size={11}
+                                        color="#ffffff"
+                                      />
+                                    ) : isLockedForMe ? (
+                                      <Ionicons
+                                        name="lock-closed"
+                                        size={10}
+                                        color="#64748b"
+                                      />
+                                    ) : null}
+                                    <Text
+                                      style={[
+                                        styles.mobileStepNumPillText,
+                                        isDone ||
+                                        (isMyStep && canOperate && isStepInProgress)
+                                          ? { color: '#ffffff' }
+                                          : isMyStep && canOperate
+                                          ? { color: '#ea580c' }
+                                          : { color: '#64748b' },
+                                      ]}
+                                    >
+                                      Bước {stepNumber}
+                                    </Text>
+                                  </View>
+
+                                  {isMyStep ? (
+                                    <Text style={styles.mobileOwnerMineText}>
+                                      Của bạn
+                                    </Text>
+                                  ) : (
+                                    <View style={styles.readOnlyTag}>
+                                      <Ionicons
+                                        name="lock-closed-outline"
+                                        size={11}
+                                        color="#94a3b8"
+                                      />
+                                      <Text style={styles.readOnlyText}>
+                                        Chỉ xem
+                                      </Text>
+                                    </View>
+                                  )}
+                                </View>
+
+                                <View
+                                  style={[
+                                    styles.staffStepStatusPill,
+                                    {
+                                      backgroundColor: statusPill.bg,
+                                      borderColor: statusPill.border,
+                                    },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.staffStepStatusPillText,
+                                      { color: statusPill.color },
+                                    ]}
+                                  >
+                                    {statusPill.label}
                                   </Text>
-                                </Text>
+                                </View>
                               </View>
 
-                              {!isStepDone ? (
-                                <View style={styles.staffStepMetaRow}>
+                              {/* Hàng 2: Tiêu đề bước full-width rõ ràng */}
+                              <Text
+                                style={[
+                                  styles.mobileStepTitle,
+                                  (!isMyStep || isLockedForMe) &&
+                                    styles.mobileStepTitleMuted,
+                                ]}
+                              >
+                                {stepLabel}
+                              </Text>
+
+                              {/* Ghi chú thực của bước (nếu có) */}
+                              {cleanNotes ? (
+                                <Text style={styles.stepNoteText}>
+                                  {cleanNotes}
+                                </Text>
+                              ) : null}
+
+                              {/* Hàng 3: Cán bộ phụ trách + Chip ràng buộc dependsOn */}
+                              <View style={styles.mobileStepMetaBlock}>
+                                <View style={styles.stepAssigneeInline}>
                                   <Ionicons
-                                    name={
-                                      readiness.canDoNow
-                                        ? 'flash-outline'
-                                        : 'time-outline'
-                                    }
-                                    size={13}
-                                    color={readiness.canDoNow ? '#f97316' : '#64748b'}
+                                    name="person-circle-outline"
+                                    size={15}
+                                    color={isMyStep ? '#ea580c' : '#94a3b8'}
                                   />
                                   <Text
                                     style={[
-                                      styles.staffReadinessText,
-                                      readiness.canDoNow
-                                        ? styles.staffReadinessTextReady
-                                        : styles.staffReadinessTextWait,
+                                      styles.stepAssigneeNameText,
+                                      isMyStep && {
+                                        color: '#1e293b',
+                                        fontWeight: '600',
+                                      },
                                     ]}
+                                    numberOfLines={1}
                                   >
-                                    {readiness.canDoNow
-                                      ? 'Sẵn sàng thực hiện ngay'
-                                      : `Chờ hoàn tất: ${readiness.pendingDependencies
-                                          .map((d) => d.name)
-                                          .join(', ')}`}
+                                    {readiness.assigneeName}
                                   </Text>
                                 </View>
-                              ) : null}
-                            </View>
 
-                            {/* Các nút thao tác giải quyết bước (bố cục lưới 2 cột cân đối, đồng bộ màu cam) */}
-                            {!isTicketCompleted && stepStatus !== 'COMPLETED' ? (
-                              <View style={styles.staffStepActionsContainer}>
-                                {/* Hàng thao tác chính chuyển trạng thái bước */}
-                                {isStepInProgress ? (
-                                  <TouchableOpacity
-                                    style={styles.staffStepPrimaryFullBtn}
-                                    disabled={isUpdatingThis}
-                                    activeOpacity={0.85}
-                                    onPress={() =>
-                                      handleStaffStepStatusChange(
-                                        stepInstanceId,
-                                        'RESOLVED',
-                                        stepLabel
-                                      )
-                                    }
-                                  >
-                                    {isUpdatingThis ? (
-                                      <ActivityIndicator
-                                        size="small"
-                                        color="#ffffff"
-                                      />
-                                    ) : (
-                                      <>
-                                        <Ionicons
-                                          name="checkmark-circle"
-                                          size={16}
-                                          color="#ffffff"
-                                        />
-                                        <Text
-                                          style={styles.staffStepPrimaryFullBtnText}
-                                          numberOfLines={1}
-                                        >
-                                          Hoàn thành bước này
-                                        </Text>
-                                      </>
+                                {readiness.hasDependencies &&
+                                readiness.dependencies.length > 0 ? (
+                                  <View style={styles.depRowInline}>
+                                    <Ionicons
+                                      name="link-outline"
+                                      size={13}
+                                      color={
+                                        readiness.canDoNow
+                                          ? '#059669'
+                                          : '#d97706'
+                                      }
+                                    />
+                                    {readiness.dependencies.map(
+                                      (dep, depIdx) => {
+                                        const depNum =
+                                          typeof dep.orderIndex === 'number'
+                                            ? dep.orderIndex + 1
+                                            : null;
+                                        return (
+                                          <View
+                                            key={dep.id || depIdx}
+                                            style={[
+                                              styles.depChip,
+                                              dep.isDone
+                                                ? styles.depChipDone
+                                                : styles.depChipPending,
+                                            ]}
+                                          >
+                                            <Ionicons
+                                              name={
+                                                dep.isDone
+                                                  ? 'checkmark'
+                                                  : 'lock-closed'
+                                              }
+                                              size={11}
+                                              color={
+                                                dep.isDone
+                                                  ? '#059669'
+                                                  : '#d97706'
+                                              }
+                                            />
+                                            {depNum !== null ? (
+                                              <Text
+                                                style={[
+                                                  styles.depChipNum,
+                                                  dep.isDone
+                                                    ? { color: '#047857' }
+                                                    : { color: '#92400e' },
+                                                ]}
+                                              >
+                                                B{depNum}
+                                              </Text>
+                                            ) : null}
+                                            <Text
+                                              style={[
+                                                styles.depChipName,
+                                                dep.isDone
+                                                  ? { color: '#047857' }
+                                                  : { color: '#78350f' },
+                                              ]}
+                                              numberOfLines={1}
+                                            >
+                                              {dep.name}
+                                            </Text>
+                                          </View>
+                                        );
+                                      }
                                     )}
-                                  </TouchableOpacity>
-                                ) : !isStepDone ? (
-                                  <View style={styles.staffStepActionRowGrid}>
-                                    <TouchableOpacity
-                                      style={styles.staffStepBtnStart}
-                                      disabled={isUpdatingThis}
-                                      activeOpacity={0.85}
-                                      onPress={() =>
-                                        handleStaffStepStatusChange(
-                                          stepInstanceId,
-                                          'IN_PROGRESS',
-                                          stepLabel
-                                        )
-                                      }
-                                    >
-                                      {isUpdatingThis ? (
-                                        <ActivityIndicator
-                                          size="small"
-                                          color="#ea580c"
-                                        />
-                                      ) : (
-                                        <>
-                                          <Ionicons
-                                            name="play-circle-outline"
-                                            size={15}
-                                            color="#ea580c"
-                                          />
-                                          <Text
-                                            style={styles.staffStepBtnStartText}
-                                            numberOfLines={1}
-                                          >
-                                            Bắt đầu bước
-                                          </Text>
-                                        </>
-                                      )}
-                                    </TouchableOpacity>
-
-                                    <TouchableOpacity
-                                      style={styles.staffStepBtnResolveOutline}
-                                      disabled={isUpdatingThis}
-                                      activeOpacity={0.85}
-                                      onPress={() =>
-                                        handleStaffStepStatusChange(
-                                          stepInstanceId,
-                                          'RESOLVED',
-                                          stepLabel
-                                        )
-                                      }
-                                    >
-                                      {isUpdatingThis ? (
-                                        <ActivityIndicator
-                                          size="small"
-                                          color="#c2410c"
-                                        />
-                                      ) : (
-                                        <>
-                                          <Ionicons
-                                            name="checkmark-circle-outline"
-                                            size={15}
-                                            color="#c2410c"
-                                          />
-                                          <Text
-                                            style={
-                                              styles.staffStepBtnResolveOutlineText
-                                            }
-                                            numberOfLines={1}
-                                          >
-                                            Hoàn thành
-                                          </Text>
-                                        </>
-                                      )}
-                                    </TouchableOpacity>
                                   </View>
                                 ) : null}
 
-                                {/* Hàng thao tác phụ: Chụp hiện trường & Báo vướng mắc (2 cột đều nhau) */}
-                                <View style={styles.staffStepActionRowGrid}>
-                                  <TouchableOpacity
-                                    style={[
-                                      styles.staffStepSubBtnCamera,
-                                      isStepInProgress &&
-                                        styles.staffStepSubBtnCameraActive,
-                                    ]}
-                                    activeOpacity={0.85}
-                                    onPress={() =>
-                                      handleOpenEvidenceModal(stepInstanceId)
-                                    }
-                                  >
+                                {isLockedForMe && isLockedByActiveStep ? (
+                                  <View style={styles.activeLockInlinePill}>
                                     <Ionicons
-                                      name="camera-outline"
+                                      name="lock-closed-outline"
+                                      size={11}
+                                      color="#64748b"
+                                    />
+                                    <Text style={styles.activeLockInlineText}>
+                                      Chờ xong B{blockingActiveIndex + 1}
+                                    </Text>
+                                  </View>
+                                ) : null}
+                              </View>
+
+                              {/* Ảnh minh chứng đã nộp của bước */}
+                              {stItem.evidences &&
+                              stItem.evidences.length > 0 ? (
+                                <View style={styles.staffStepEvidenceBox}>
+                                  <View style={styles.staffStepEvidenceHeader}>
+                                    <Ionicons
+                                      name="images-outline"
+                                      size={13}
+                                      color="#64748b"
+                                    />
+                                    <Text style={styles.staffStepEvidenceLabel}>
+                                      Minh chứng ({stItem.evidences.length})
+                                    </Text>
+                                  </View>
+                                  <ScrollView
+                                    horizontal
+                                    showsHorizontalScrollIndicator={false}
+                                    contentContainerStyle={{
+                                      gap: 8,
+                                      marginTop: 6,
+                                    }}
+                                  >
+                                    {stItem.evidences.map((ev, evIdx) => (
+                                      <TouchableOpacity
+                                        key={ev.evidenceId || evIdx}
+                                        style={styles.staffEvidenceThumbWrap}
+                                        onPress={() =>
+                                          setFullscreenImage(ev.imageUrl)
+                                        }
+                                        activeOpacity={0.85}
+                                      >
+                                        <Image
+                                          source={{ uri: ev.imageUrl }}
+                                          style={styles.staffEvidenceThumb}
+                                          resizeMode="cover"
+                                        />
+                                      </TouchableOpacity>
+                                    ))}
+                                  </ScrollView>
+                                </View>
+                              ) : null}
+
+                              {/* Vùng thao tác cảm ứng tối ưu Mobile — chỉ hiện trên bước của bạn đã mở khóa */}
+                              {isMyStep ? (
+                                isCompleted ? (
+                                  <View style={styles.stepFooterDoneRow}>
+                                    <Ionicons
+                                      name="checkmark-circle"
                                       size={15}
-                                      color="#ea580c"
+                                      color="#16a34a"
                                     />
-                                    <Text
-                                      style={styles.staffStepSubBtnCameraText}
-                                      numberOfLines={1}
-                                    >
-                                      {isStepDone
-                                        ? 'Bổ sung ảnh'
-                                        : 'Chụp hiện trường'}
+                                    <Text style={styles.stepFooterDoneText}>
+                                      Đã duyệt hoàn thành
                                     </Text>
-                                  </TouchableOpacity>
+                                  </View>
+                                ) : isLockedForMe ? null : !isTicketCompleted ? (
+                                  <View style={styles.stepFooterActionBlock}>
+                                    {needsEvidenceHint ? (
+                                      <View style={styles.missingEvidencePill}>
+                                        <View style={styles.missingEvidenceDot} />
+                                        <Text style={styles.missingEvidenceText}>
+                                          Chụp minh chứng để hoàn tất bước này
+                                        </Text>
+                                      </View>
+                                    ) : null}
 
-                                  <TouchableOpacity
-                                    style={styles.staffStepSubBtnReport}
-                                    activeOpacity={0.85}
-                                    onPress={() =>
-                                      handleOpenRequestModal(
-                                        stepInstanceId,
-                                        `Yêu cầu hỗ trợ bước: ${stepLabel}`
-                                      )
-                                    }
-                                  >
-                                    <Ionicons
-                                      name="chatbubble-ellipses-outline"
-                                      size={14}
-                                      color="#475569"
-                                    />
-                                    <Text
-                                      style={styles.staffStepSubBtnReportText}
-                                      numberOfLines={1}
-                                    >
-                                      Báo vướng mắc
-                                    </Text>
-                                  </TouchableOpacity>
-                                </View>
-                              </View>
-                            ) : null}
+                                    {/* 1. Chưa bắt đầu (PENDING / ASSIGNED) -> CTA chính: Bắt đầu xử lý */}
+                                    {!isDone && !isStepInProgress ? (
+                                      <>
+                                        <TouchableOpacity
+                                          style={styles.mobilePrimaryCtaBtn}
+                                          disabled={isUpdatingThis}
+                                          activeOpacity={0.85}
+                                          onPress={() =>
+                                            handleStaffStepStatusChange(
+                                              stepInstanceId,
+                                              'IN_PROGRESS',
+                                              stepLabel
+                                            )
+                                          }
+                                        >
+                                          {isUpdatingThis ? (
+                                            <ActivityIndicator
+                                              size="small"
+                                              color="#ffffff"
+                                            />
+                                          ) : (
+                                            <>
+                                              <Ionicons
+                                                name="play-circle"
+                                                size={18}
+                                                color="#ffffff"
+                                              />
+                                              <Text
+                                                style={
+                                                  styles.mobilePrimaryCtaText
+                                                }
+                                              >
+                                                Bắt đầu thực hiện
+                                              </Text>
+                                            </>
+                                          )}
+                                        </TouchableOpacity>
 
-                            {/* Danh sách ảnh bằng chứng đã nộp của bước này */}
-                            {stItem.evidences && stItem.evidences.length > 0 ? (
-                              <View style={styles.staffStepEvidenceBox}>
-                                <View style={styles.staffStepEvidenceHeader}>
-                                  <Ionicons
-                                    name="images-outline"
-                                    size={13}
-                                    color="#ea580c"
-                                  />
-                                  <Text style={styles.staffStepEvidenceLabel}>
-                                    Minh chứng đã nộp ({stItem.evidences.length} ảnh)
-                                  </Text>
-                                </View>
-                                <ScrollView
-                                  horizontal
-                                  showsHorizontalScrollIndicator={false}
-                                  contentContainerStyle={{ gap: 8, marginTop: 6 }}
-                                >
-                                  {stItem.evidences.map((ev, evIdx) => (
-                                    <TouchableOpacity
-                                      key={ev.evidenceId || evIdx}
-                                      style={styles.staffEvidenceThumbWrap}
-                                      onPress={() => setFullscreenImage(ev.imageUrl)}
-                                      activeOpacity={0.85}
-                                    >
-                                      <Image
-                                        source={{ uri: ev.imageUrl }}
-                                        style={styles.staffEvidenceThumb}
-                                        resizeMode="cover"
-                                      />
-                                    </TouchableOpacity>
-                                  ))}
-                                </ScrollView>
-                              </View>
-                            ) : null}
+                                        <View
+                                          style={styles.staffStepActionRowGrid}
+                                        >
+                                          <TouchableOpacity
+                                            style={styles.mobileSecondaryBtn}
+                                            activeOpacity={0.85}
+                                            onPress={() =>
+                                              handleOpenEvidenceModal(
+                                                stepInstanceId
+                                              )
+                                            }
+                                          >
+                                            <Ionicons
+                                              name="camera-outline"
+                                              size={16}
+                                              color="#ea580c"
+                                            />
+                                            <Text
+                                              style={
+                                                styles.mobileSecondaryBtnOrangeText
+                                              }
+                                              numberOfLines={1}
+                                            >
+                                              Tải minh chứng
+                                            </Text>
+                                          </TouchableOpacity>
+
+                                          <TouchableOpacity
+                                            style={styles.mobileSecondaryBtn}
+                                            activeOpacity={0.85}
+                                            onPress={() =>
+                                              handleOpenRequestModal(
+                                                stepInstanceId,
+                                                `Yêu cầu hỗ trợ bước: ${stepLabel}`
+                                              )
+                                            }
+                                          >
+                                            <Ionicons
+                                              name="chatbubble-ellipses-outline"
+                                              size={15}
+                                              color="#475569"
+                                            />
+                                            <Text
+                                              style={
+                                                styles.mobileSecondaryBtnText
+                                              }
+                                              numberOfLines={1}
+                                            >
+                                              Báo vướng mắc
+                                            </Text>
+                                          </TouchableOpacity>
+                                        </View>
+                                      </>
+                                    ) : isStepInProgress && !hasEvidence ? (
+                                      /* 2. Đang xử lý & chưa có minh chứng -> CTA chính dẫn thẳng tới Chụp minh chứng */
+                                      <>
+                                        <TouchableOpacity
+                                          style={styles.mobilePrimaryCtaBtn}
+                                          activeOpacity={0.85}
+                                          onPress={() =>
+                                            handleOpenEvidenceModal(
+                                              stepInstanceId
+                                            )
+                                          }
+                                        >
+                                          <Ionicons
+                                            name="camera"
+                                            size={18}
+                                            color="#ffffff"
+                                          />
+                                          <Text
+                                            style={styles.mobilePrimaryCtaText}
+                                          >
+                                            Chụp & tải minh chứng
+                                          </Text>
+                                        </TouchableOpacity>
+
+                                        <TouchableOpacity
+                                          style={styles.mobileSecondaryFullBtn}
+                                          activeOpacity={0.85}
+                                          onPress={() =>
+                                            handleOpenRequestModal(
+                                              stepInstanceId,
+                                              `Yêu cầu hỗ trợ bước: ${stepLabel}`
+                                            )
+                                          }
+                                        >
+                                          <Ionicons
+                                            name="chatbubble-ellipses-outline"
+                                            size={15}
+                                            color="#475569"
+                                          />
+                                          <Text
+                                            style={
+                                              styles.mobileSecondaryBtnText
+                                            }
+                                          >
+                                            Báo vướng mắc
+                                          </Text>
+                                        </TouchableOpacity>
+                                      </>
+                                    ) : isStepInProgress && hasEvidence ? (
+                                      /* 3. Đang xử lý & đã có minh chứng -> CTA chính: Đánh dấu đã giải quyết */
+                                      <>
+                                        <TouchableOpacity
+                                          style={styles.mobilePrimaryCtaBtn}
+                                          disabled={isUpdatingThis}
+                                          activeOpacity={0.85}
+                                          onPress={() =>
+                                            handleStaffStepStatusChange(
+                                              stepInstanceId,
+                                              'RESOLVED',
+                                              stepLabel
+                                            )
+                                          }
+                                        >
+                                          {isUpdatingThis ? (
+                                            <ActivityIndicator
+                                              size="small"
+                                              color="#ffffff"
+                                            />
+                                          ) : (
+                                            <>
+                                              <Ionicons
+                                                name="checkmark-circle"
+                                                size={18}
+                                                color="#ffffff"
+                                              />
+                                              <Text
+                                                style={
+                                                  styles.mobilePrimaryCtaText
+                                                }
+                                              >
+                                                Đánh dấu đã giải quyết
+                                              </Text>
+                                            </>
+                                          )}
+                                        </TouchableOpacity>
+
+                                        <View
+                                          style={styles.staffStepActionRowGrid}
+                                        >
+                                          <TouchableOpacity
+                                            style={styles.mobileSecondaryBtn}
+                                            activeOpacity={0.85}
+                                            onPress={() =>
+                                              handleOpenEvidenceModal(
+                                                stepInstanceId
+                                              )
+                                            }
+                                          >
+                                            <Ionicons
+                                              name="camera-outline"
+                                              size={16}
+                                              color="#ea580c"
+                                            />
+                                            <Text
+                                              style={
+                                                styles.mobileSecondaryBtnOrangeText
+                                              }
+                                              numberOfLines={1}
+                                            >
+                                              Thêm minh chứng
+                                            </Text>
+                                          </TouchableOpacity>
+
+                                          <TouchableOpacity
+                                            style={styles.mobileSecondaryBtn}
+                                            activeOpacity={0.85}
+                                            onPress={() =>
+                                              handleOpenRequestModal(
+                                                stepInstanceId,
+                                                `Yêu cầu hỗ trợ bước: ${stepLabel}`
+                                              )
+                                            }
+                                          >
+                                            <Ionicons
+                                              name="chatbubble-ellipses-outline"
+                                              size={15}
+                                              color="#475569"
+                                            />
+                                            <Text
+                                              style={
+                                                styles.mobileSecondaryBtnText
+                                              }
+                                              numberOfLines={1}
+                                            >
+                                              Báo vướng mắc
+                                            </Text>
+                                          </TouchableOpacity>
+                                        </View>
+                                      </>
+                                    ) : (
+                                      /* 4. Đã giải quyết (chờ quản lý duyệt) -> Bổ sung minh chứng / Báo vướng mắc */
+                                      <View
+                                        style={styles.staffStepActionRowGrid}
+                                      >
+                                        <TouchableOpacity
+                                          style={styles.mobileSecondaryBtn}
+                                          activeOpacity={0.85}
+                                          onPress={() =>
+                                            handleOpenEvidenceModal(
+                                              stepInstanceId
+                                            )
+                                          }
+                                        >
+                                          <Ionicons
+                                            name="camera-outline"
+                                            size={16}
+                                            color="#ea580c"
+                                          />
+                                          <Text
+                                            style={
+                                              styles.mobileSecondaryBtnOrangeText
+                                            }
+                                            numberOfLines={1}
+                                          >
+                                            Bổ sung minh chứng
+                                          </Text>
+                                        </TouchableOpacity>
+
+                                        <TouchableOpacity
+                                          style={styles.mobileSecondaryBtn}
+                                          activeOpacity={0.85}
+                                          onPress={() =>
+                                            handleOpenRequestModal(
+                                              stepInstanceId,
+                                              `Yêu cầu hỗ trợ bước: ${stepLabel}`
+                                            )
+                                          }
+                                        >
+                                          <Ionicons
+                                            name="chatbubble-ellipses-outline"
+                                            size={15}
+                                            color="#475569"
+                                          />
+                                          <Text
+                                            style={
+                                              styles.mobileSecondaryBtnText
+                                            }
+                                            numberOfLines={1}
+                                          >
+                                            Báo vướng mắc
+                                          </Text>
+                                        </TouchableOpacity>
+                                      </View>
+                                    )}
+                                  </View>
+                                ) : null
+                              ) : null}
+                            </View>
                           </View>
                         );
                       })}
@@ -1309,7 +2035,7 @@ export default function StaffTicketDetailScreen({
         ticketLat={ticketData?.latitude}
         ticketLng={ticketData?.longitude}
         staffName={authUser?.fullName}
-        steps={myStaffSteps.length > 0 ? myStaffSteps : staffSteps}
+        steps={eligibleStepsForEvidence}
         initialStepId={evidenceTargetStepId}
         onSuccess={handleEvidenceUploaded}
       />
@@ -1976,75 +2702,56 @@ const styles = StyleSheet.create({
     color: '#ffffff',
     letterSpacing: 0.4,
   },
-  staffProgressBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
+  workflowHeaderSub: {
+    fontSize: 11,
+    color: '#64748b',
+    marginTop: 2,
+  },
+  workflowCountPill: {
     backgroundColor: '#fff7ed',
     borderWidth: 1,
     borderColor: '#fed7aa',
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
   },
-  staffProgressBadgeText: {
-    fontSize: 11,
-    fontWeight: '800',
+  workflowCountText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748b',
+  },
+  workflowCountHighlight: {
     color: '#ea580c',
-  },
-  staffTopActionRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  staffPrimaryBtn: {
-    flex: 1.45,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    backgroundColor: '#f97316',
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    shadowColor: '#f97316',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.22,
-    shadowRadius: 6,
-    elevation: 3,
-  },
-  staffPrimaryBtnText: {
-    fontSize: 12,
     fontWeight: '800',
-    color: '#ffffff',
-    letterSpacing: 0.2,
   },
-  staffSecondaryBtn: {
+  segmentedProgressRow: {
+    flexDirection: 'row',
+    gap: 5,
+    marginBottom: 4,
+  },
+  segmentedBarItem: {
     flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#fff7ed',
-    borderWidth: 1,
-    borderColor: '#fed7aa',
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderRadius: 12,
+    height: 6,
+    borderRadius: 999,
   },
-  staffSecondaryBtnText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#ea580c',
+  segmentedBarDone: {
+    backgroundColor: '#16a34a',
+  },
+  segmentedBarActive: {
+    backgroundColor: '#f97316',
+  },
+  segmentedBarPending: {
+    backgroundColor: '#e2e8f0',
   },
   staffEmptyStepsBox: {
     alignItems: 'center',
     paddingVertical: 22,
     paddingHorizontal: 16,
     gap: 8,
-    backgroundColor: '#fffaf5',
-    borderRadius: 14,
+    backgroundColor: '#f8fafc',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: '#ffedd5',
+    borderColor: '#e2e8f0',
   },
   staffEmptyIconWrap: {
     width: 44,
@@ -2060,259 +2767,311 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 18,
   },
-  staffStepList: {
-    gap: 12,
+  mobileStepStack: {
+    marginTop: 2,
   },
-  staffStepItemCard: {
-    backgroundColor: '#f8fafc',
+  mobileStepConnectorWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: 22,
+  },
+  mobileStepConnectorLine: {
+    width: 2,
+    flex: 1,
+    backgroundColor: '#e2e8f0',
+  },
+  mobileStepConnectorLineDep: {
+    backgroundColor: '#fde68a',
+  },
+  mobileStepConnectorLineDone: {
+    backgroundColor: '#a7f3d0',
+  },
+  mobileStepConnectorDot: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mobileStepConnectorDotDep: {
+    backgroundColor: '#fffbeb',
+    borderColor: '#fde68a',
+  },
+  mobileStepConnectorDotDone: {
+    backgroundColor: '#ecfdf5',
+    borderColor: '#a7f3d0',
+  },
+  mobileStepCard: {
     borderRadius: 16,
+    borderWidth: 1,
     padding: 14,
     gap: 10,
   },
-  staffStepItemActive: {
+  mobileStepCardDefault: {
+    backgroundColor: '#ffffff',
+    borderColor: '#e2e8f0',
+  },
+  mobileStepCardActive: {
     backgroundColor: '#ffffff',
     borderWidth: 1.5,
     borderColor: '#fb923c',
     shadowColor: '#f97316',
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.08,
+    shadowOpacity: 0.1,
     shadowRadius: 8,
     elevation: 2,
   },
-  staffStepItemDone: {
-    backgroundColor: '#fffaf5',
+  mobileStepCardMuted: {
+    backgroundColor: '#f8fafc',
+    borderColor: '#e2e8f0',
+  },
+  mobileStepTopBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  mobileStepTopLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  mobileStepNumPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  mobileStepNumPillDone: {
+    backgroundColor: '#16a34a',
+    borderColor: '#16a34a',
+  },
+  mobileStepNumPillActive: {
+    backgroundColor: '#ea580c',
+    borderColor: '#ea580c',
+  },
+  mobileStepNumPillReady: {
+    backgroundColor: '#fff7ed',
     borderColor: '#fed7aa',
   },
-  staffStepHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+  mobileStepNumPillMuted: {
+    backgroundColor: '#f1f5f9',
+    borderColor: '#e2e8f0',
   },
-  staffStepNumBox: {
-    width: 28,
-    height: 28,
-    borderRadius: 9,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  staffStepNumBoxActive: {
-    backgroundColor: '#f97316',
-  },
-  staffStepNumBoxDone: {
-    backgroundColor: '#f97316',
-  },
-  staffStepNumBoxPending: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#cbd5e1',
-  },
-  staffStepNumText: {
-    fontSize: 12,
+  mobileStepNumPillText: {
+    fontSize: 11,
     fontWeight: '800',
-    color: '#ffffff',
   },
-  staffStepNumTextPending: {
-    color: '#64748b',
+  mobileOwnerMineText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#ea580c',
   },
-  staffStepTitleText: {
-    fontSize: 14,
+  mobileStepTitle: {
+    fontSize: 15,
     fontWeight: '700',
     color: '#0f172a',
-    lineHeight: 19,
+    lineHeight: 21,
+  },
+  mobileStepTitleMuted: {
+    color: '#475569',
   },
   staffStepStatusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
   },
-  staffStepStatusPillActive: {
-    backgroundColor: '#fff7ed',
-    borderColor: '#fdba74',
-  },
-  staffStepStatusPillDone: {
-    backgroundColor: '#ffedd5',
-    borderColor: '#fed7aa',
-  },
-  staffStepStatusPillPending: {
-    backgroundColor: '#ffffff',
-    borderColor: '#e2e8f0',
-  },
-  staffStepStatusDot: {
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-    backgroundColor: '#f97316',
-  },
   staffStepStatusPillText: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.3,
+    fontSize: 10.5,
+    fontWeight: '700',
   },
-  staffStepStatusTextActive: {
-    color: '#ea580c',
+  mobileStepMetaBlock: {
+    gap: 7,
   },
-  staffStepStatusTextDone: {
-    color: '#c2410c',
-  },
-  staffStepStatusTextPending: {
-    color: '#64748b',
-  },
-  staffStepMetaBox: {
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    borderRadius: 11,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
-    gap: 5,
-  },
-  staffStepMetaBoxActive: {
-    backgroundColor: '#fffaf5',
-    borderColor: '#ffedd5',
-  },
-  staffStepMetaRow: {
+  stepAssigneeInline: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  staffStepAssigneeText: {
-    fontSize: 12,
+  stepAssigneeNameText: {
+    fontSize: 12.5,
     color: '#64748b',
     flex: 1,
   },
-  staffStepAssigneeName: {
-    fontWeight: '700',
-    color: '#334155',
+  readOnlyTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
-  staffReadinessText: {
+  readOnlyText: {
+    fontSize: 11,
+    color: '#94a3b8',
+    fontWeight: '500',
+  },
+  depRowInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  depChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    maxWidth: '92%',
+  },
+  depChipDone: {
+    backgroundColor: '#ecfdf5',
+    borderColor: '#a7f3d0',
+  },
+  depChipPending: {
+    backgroundColor: '#fffbeb',
+    borderColor: '#fde68a',
+  },
+  depChipNum: {
+    fontSize: 10.5,
+    fontWeight: '800',
+  },
+  depChipName: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
+  activeLockInlinePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    backgroundColor: '#f1f5f9',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
+  activeLockInlineText: {
     fontSize: 11,
     fontWeight: '600',
-    flex: 1,
-    lineHeight: 16,
-  },
-  staffReadinessTextReady: {
-    color: '#ea580c',
-    fontWeight: '700',
-  },
-  staffReadinessTextWait: {
     color: '#64748b',
   },
-  staffStepActionsContainer: {
-    gap: 8,
-    marginTop: 2,
+  stepNoteText: {
+    fontSize: 12.5,
+    color: '#64748b',
+    lineHeight: 18,
   },
-  staffStepPrimaryFullBtn: {
+  stepFooterDoneRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+  },
+  stepFooterDoneText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#15803d',
+  },
+  stepFooterActionBlock: {
+    gap: 8,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+  },
+  missingEvidencePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 6,
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  missingEvidenceDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#f97316',
+  },
+  missingEvidenceText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#c2410c',
+  },
+  mobilePrimaryCtaBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    backgroundColor: '#f97316',
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    borderRadius: 11,
-    shadowColor: '#f97316',
-    shadowOffset: { width: 0, height: 2 },
+    gap: 7,
+    backgroundColor: '#ea580c',
+    height: 44,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    shadowColor: '#ea580c',
+    shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.2,
-    shadowRadius: 5,
+    shadowRadius: 6,
     elevation: 2,
   },
-  staffStepPrimaryFullBtnText: {
-    fontSize: 12,
-    fontWeight: '800',
+  mobilePrimaryCtaText: {
+    fontSize: 13.5,
+    fontWeight: '700',
     color: '#ffffff',
-    letterSpacing: 0.2,
   },
   staffStepActionRowGrid: {
     flexDirection: 'row',
     gap: 8,
   },
-  staffStepBtnStart: {
+  mobileSecondaryBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
-    backgroundColor: '#fff7ed',
-    borderWidth: 1,
-    borderColor: '#f97316',
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-    borderRadius: 11,
-  },
-  staffStepBtnStartText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#ea580c',
-  },
-  staffStepBtnResolveOutline: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: '#ffffff',
-    borderWidth: 1,
-    borderColor: '#fed7aa',
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-    borderRadius: 11,
-  },
-  staffStepBtnResolveOutlineText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#c2410c',
-  },
-  staffStepSubBtnCamera: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
+    gap: 6,
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: '#e2e8f0',
+    height: 40,
     paddingHorizontal: 10,
-    paddingVertical: 9,
     borderRadius: 11,
   },
-  staffStepSubBtnCameraActive: {
-    backgroundColor: '#fff7ed',
-    borderColor: '#fed7aa',
-  },
-  staffStepSubBtnCameraText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#ea580c',
-  },
-  staffStepSubBtnReport: {
-    flex: 1,
+  mobileSecondaryFullBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 5,
+    gap: 6,
     backgroundColor: '#ffffff',
     borderWidth: 1,
     borderColor: '#e2e8f0',
-    paddingHorizontal: 10,
-    paddingVertical: 9,
+    height: 40,
+    paddingHorizontal: 12,
     borderRadius: 11,
   },
-  staffStepSubBtnReportText: {
-    fontSize: 12,
+  mobileSecondaryBtnOrangeText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#ea580c',
+  },
+  mobileSecondaryBtnText: {
+    fontSize: 12.5,
     fontWeight: '600',
     color: '#475569',
   },
   staffStepEvidenceBox: {
-    borderTopWidth: 1,
-    borderTopColor: '#f1f5f9',
-    paddingTop: 10,
-    marginTop: 2,
+    paddingTop: 4,
   },
   staffStepEvidenceHeader: {
     flexDirection: 'row',
@@ -2320,17 +3079,17 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   staffStepEvidenceLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#475569',
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: '#64748b',
   },
   staffEvidenceThumbWrap: {
-    width: 88,
-    height: 66,
+    width: 84,
+    height: 62,
     borderRadius: 10,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: '#fed7aa',
+    borderColor: '#e2e8f0',
   },
   staffEvidenceThumb: {
     width: '100%',
