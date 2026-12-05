@@ -17,6 +17,8 @@ import {
   formatDepartmentLevel,
   matchesSearch,
   ApiError,
+  validateStrongPassword,
+  PASSWORD_REQUIREMENT_TEXT,
 } from '../services';
 import {
   VN_PROVINCES_2025,
@@ -306,9 +308,18 @@ export default function UserManagement() {
       setFormError('Địa chỉ email không đúng định dạng');
       return;
     }
-    if (modal === 'create' && (!form.password || form.password.length < 6)) {
-      setFormError('Mật khẩu tối thiểu 6 ký tự');
-      return;
+    if (modal === 'create') {
+      const pwErr = validateStrongPassword(form.password);
+      if (pwErr) {
+        setFormError(pwErr);
+        return;
+      }
+    } else if (form.password.trim()) {
+      const pwErr = validateStrongPassword(form.password);
+      if (pwErr) {
+        setFormError(pwErr);
+        return;
+      }
     }
     const cleanPhone = form.phoneNumber.replace(/\s/g, '').trim();
     if (!cleanPhone || !/^0\d{9,10}$/.test(cleanPhone)) {
@@ -346,9 +357,11 @@ export default function UserManagement() {
       const formattedWard = formatWardName(form.ward);
       const formattedAddress = formatStandardAddress(form.address);
 
+      const normalizedEmail = form.email.trim().toLowerCase();
+
       if (modal === 'create') {
         const created = await createAdminUser({
-          email: form.email,
+          email: normalizedEmail,
           password: form.password,
           fullName: form.fullName,
           phoneNumber: form.phoneNumber,
@@ -378,7 +391,7 @@ export default function UserManagement() {
       } else if (modal === 'edit' && selected) {
         const targetId = selected.id || selected.userId || '';
         const updated = await updateAdminUser(targetId, {
-          email: form.email,
+          email: normalizedEmail,
           fullName: form.fullName,
           phoneNumber: form.phoneNumber,
           province: formattedProvince,
@@ -972,9 +985,10 @@ export default function UserManagement() {
                       type="password"
                       value={form.password}
                       onChange={(e) => setField('password', e.target.value)}
-                      placeholder={modal === 'create' ? '••••••••' : 'Để trống nếu không đổi'}
+                      placeholder={modal === 'create' ? 'Tối thiểu 10 ký tự (Hoa, thường, số, đặc biệt)' : 'Để trống nếu không đổi'}
                       className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs text-gray-900 outline-none focus:border-orange-500 transition-colors"
                     />
+                    <p className="text-[10.5px] text-slate-400 mt-1">{PASSWORD_REQUIREMENT_TEXT}</p>
                   </div>
 
                   <div className="space-y-1.5">

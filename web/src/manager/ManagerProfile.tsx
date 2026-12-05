@@ -29,6 +29,7 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
   const [saving, setSaving] = useState(false);
   const [editForm, setEditForm] = useState({
     fullName: '',
+    email: '',
     phoneNumber: '',
     address: '',
     province: '',
@@ -88,6 +89,7 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
   function startEdit() {
     setEditForm({
       fullName: profile.fullName || currentUser.fullName || '',
+      email: profile.email || currentUser.email || '',
       phoneNumber: profile.phoneNumber || currentUser.phoneNumber || '',
       address: profile.address || currentUser.address || '',
       province: profile.province || currentUser.province || '',
@@ -106,6 +108,11 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
     e.preventDefault();
     if (!editForm.fullName.trim() || editForm.fullName.trim().length < 2) {
       setFeedback({ type: 'error', message: 'Vui lòng nhập họ và tên hợp lệ (tối thiểu 2 ký tự).' });
+      return;
+    }
+    const cleanEmail = editForm.email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setFeedback({ type: 'error', message: 'Vui lòng nhập địa chỉ email hợp lệ (không được để trống).' });
       return;
     }
     const cleanPhone = editForm.phoneNumber.replace(/\s/g, '').trim();
@@ -131,6 +138,7 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
 
     try {
       const updated = await updateProfile({
+        email: cleanEmail,
         fullName: editForm.fullName.trim(),
         phoneNumber: cleanPhone,
         address: formatStandardAddress(editForm.address.trim()),
@@ -272,6 +280,20 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
                 onChange={(e) => setEditForm({ ...editForm, fullName: e.target.value })}
                 className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-[13px] text-gray-800 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
                 placeholder="Nhập họ và tên"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-gray-500  mb-1">
+                Email *
+              </label>
+              <input
+                type="email"
+                value={editForm.email}
+                onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-[13px] text-gray-800 font-mono-cf focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
+                placeholder="example@gmail.com"
                 required
               />
             </div>

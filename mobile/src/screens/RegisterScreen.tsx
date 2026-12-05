@@ -19,7 +19,7 @@ import {
   FlatList,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ApiError, register } from '../api';
+import { ApiError, register, validateStrongPassword, getPasswordRuleChecks } from '../api';
 import {
   VN_PROVINCES_2025,
   Province2025,
@@ -426,24 +426,32 @@ export default function RegisterScreen({ navigate, goBack, onRegistered }: Props
     };
   }, []);
 
-  // Calculate password strength
+  // Calculate password strength (khớp regex BE: >=10 ký tự, hoa, thường, số, ký tự đặc biệt)
+  const pwChecks = useMemo(() => getPasswordRuleChecks(password), [password]);
   const strength = useMemo(() => {
     const len = password.length;
-    const hasLetterAndNum = /[a-zA-Z]/.test(password) && /\d/.test(password);
     if (len === 0) {
-      return { score: 0, text: 'Chưa nhập', subText: 'Tối thiểu 8 ký tự', color: '#cbd5e1', bgColor: '#f1f5f9' };
+      return { score: 0, text: 'Chưa nhập', subText: 'Tối thiểu 10 ký tự', color: '#cbd5e1', bgColor: '#f1f5f9' };
     }
-    if (len < 6) {
-      return { score: 1, text: 'Yếu', subText: 'Quá ngắn, dễ bị đoán', color: '#ef4444', bgColor: '#fef2f2' };
+    const passedRules = [
+      pwChecks.hasMinLen,
+      pwChecks.hasUpper,
+      pwChecks.hasLower,
+      pwChecks.hasDigit,
+      pwChecks.hasSpecial,
+    ].filter(Boolean).length;
+
+    if (passedRules <= 2) {
+      return { score: 1, text: 'Yếu', subText: 'Thiếu điều kiện bắt buộc', color: '#ef4444', bgColor: '#fef2f2' };
     }
-    if (len < 8) {
-      return { score: 2, text: 'Trung bình', subText: 'Cần đủ ít nhất 8 ký tự', color: '#f97316', bgColor: '#fff7ed' };
+    if (passedRules === 3) {
+      return { score: 2, text: 'Trung bình', subText: 'Cần đủ hoa, thường, số, đặc biệt', color: '#f97316', bgColor: '#fff7ed' };
     }
-    if (len < 11 && !hasLetterAndNum) {
-      return { score: 3, text: 'Tốt', subText: 'Đạt độ dài tiêu chuẩn', color: '#eab308', bgColor: '#fefce8' };
+    if (passedRules === 4) {
+      return { score: 3, text: 'Khá mạnh', subText: 'Còn thiếu 1 điều kiện nữa', color: '#eab308', bgColor: '#fefce8' };
     }
-    return { score: 4, text: 'Rất mạnh', subText: 'Mật khẩu rất an toàn!', color: '#16a34a', bgColor: '#f0fdf4' };
-  }, [password]);
+    return { score: 4, text: 'Rất mạnh', subText: 'Đạt chuẩn bảo mật!', color: '#16a34a', bgColor: '#f0fdf4' };
+  }, [password, pwChecks]);
 
   // Animate Fluid Password Strength Bar whenever strength.score changes
   useEffect(() => {
@@ -463,8 +471,8 @@ export default function RegisterScreen({ navigate, goBack, onRegistered }: Props
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) count++;
     if (province.trim().length > 0) count++;
     if (ward.trim().length > 0) count++;
-    if (password.length >= 8) count++;
-    if (confirmPw.length >= 8 && confirmPw === password) count++;
+    if (!validateStrongPassword(password)) count++;
+    if (!validateStrongPassword(password) && confirmPw === password) count++;
     return count;
   }, [fullName, phone, email, province, ward, password, confirmPw]);
 
@@ -540,7 +548,8 @@ export default function RegisterScreen({ navigate, goBack, onRegistered }: Props
       e.address = 'Vui lòng nhập số nhà, tên đường nơi cư trú.';
     }
 
-    if (password.length < 8) e.password = 'Mật khẩu cần tối thiểu 8 ký tự.';
+    const pwErr = validateStrongPassword(password);
+    if (pwErr) e.password = pwErr;
     if (!confirmPw || confirmPw !== password) e.confirmPw = 'Mật khẩu xác nhận chưa trùng khớp.';
     return e;
   };
@@ -554,22 +563,23 @@ export default function RegisterScreen({ navigate, goBack, onRegistered }: Props
       return;
     }
 
+    const normalizedEmail = email.trim().toLowerCase();
     setLoading(true);
     setFormError('');
     try {
       await register({
         fullName,
         phoneNumber: phone,
-        email,
+        email: normalizedEmail,
         province: formatProvinceName(province),
         ward: formatWardName(ward),
         address: formatStandardAddress(address),
         password,
       });
       try {
-        await AsyncStorage.setItem('@cityfix_last_login_email', email.trim());
+        await AsyncStorage.setItem('@cityfix_last_login_email', normalizedEmail);
       } catch {}
-      onRegistered(phone.replace(/\s/g, '').trim(), email.trim());
+      onRegistered(phone.replace(/\s/g, '').trim(), normalizedEmail);
     } catch (err) {
       setFormError(
         err instanceof ApiError ? err.message : 'Không thể tạo tài khoản. Vui lòng thử lại.',
@@ -589,8 +599,6 @@ export default function RegisterScreen({ navigate, goBack, onRegistered }: Props
     outputRange: [10, -10],
   });
 
-  const hasMinLen = password.length >= 8;
-  const hasLetterAndNum = /[a-zA-Z]/.test(password) && /\d/.test(password);
   const isPwMatched = confirmPw.length > 0 && confirmPw === password;
 
   const emailPrefix = email.split('@')[0].trim();
@@ -1000,7 +1008,7 @@ export default function RegisterScreen({ navigate, goBack, onRegistered }: Props
             <AnimatedField
               label="MẬT KHẨU"
               required
-              placeholder="Tối thiểu 8 ký tự"
+              placeholder="Tối thiểu 10 ký tự (Hoa, thường, số, đặc biệt)"
               type="password"
               icon="lock-closed-outline"
               iconFocused="lock-closed"
@@ -1052,38 +1060,25 @@ export default function RegisterScreen({ navigate, goBack, onRegistered }: Props
 
                 {/* Real-time Security Checklist Chips */}
                 <View style={styles.securityChipsRow}>
-                  <View style={[styles.secChip, hasMinLen && styles.secChipValid]}>
-                    <Ionicons
-                      name={hasMinLen ? 'checkmark-circle' : 'ellipse-outline'}
-                      size={12}
-                      color={hasMinLen ? '#16a34a' : '#94a3b8'}
-                    />
-                    <Text style={[styles.secChipText, hasMinLen && styles.secChipTextValid]}>
-                      8+ ký tự
-                    </Text>
-                  </View>
-
-                  <View style={[styles.secChip, hasLetterAndNum && styles.secChipValid]}>
-                    <Ionicons
-                      name={hasLetterAndNum ? 'checkmark-circle' : 'ellipse-outline'}
-                      size={12}
-                      color={hasLetterAndNum ? '#16a34a' : '#94a3b8'}
-                    />
-                    <Text style={[styles.secChipText, hasLetterAndNum && styles.secChipTextValid]}>
-                      Chữ & số
-                    </Text>
-                  </View>
-
-                  <View style={[styles.secChip, isPwMatched && styles.secChipValid]}>
-                    <Ionicons
-                      name={isPwMatched ? 'checkmark-circle' : 'ellipse-outline'}
-                      size={12}
-                      color={isPwMatched ? '#16a34a' : '#94a3b8'}
-                    />
-                    <Text style={[styles.secChipText, isPwMatched && styles.secChipTextValid]}>
-                      Khớp xác nhận
-                    </Text>
-                  </View>
+                  {[
+                    { ok: pwChecks.hasMinLen, label: '10+ ký tự' },
+                    { ok: pwChecks.hasUpper, label: 'Chữ hoa' },
+                    { ok: pwChecks.hasLower, label: 'Chữ thường' },
+                    { ok: pwChecks.hasDigit, label: 'Chữ số' },
+                    { ok: pwChecks.hasSpecial, label: 'Ký tự đặc biệt' },
+                    { ok: isPwMatched, label: 'Khớp xác nhận' },
+                  ].map((chip) => (
+                    <View key={chip.label} style={[styles.secChip, chip.ok && styles.secChipValid]}>
+                      <Ionicons
+                        name={chip.ok ? 'checkmark-circle' : 'ellipse-outline'}
+                        size={12}
+                        color={chip.ok ? '#16a34a' : '#94a3b8'}
+                      />
+                      <Text style={[styles.secChipText, chip.ok && styles.secChipTextValid]}>
+                        {chip.label}
+                      </Text>
+                    </View>
+                  ))}
                 </View>
               </View>
             ) : null}

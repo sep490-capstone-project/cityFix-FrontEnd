@@ -29,6 +29,7 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
   const [saving, setSaving] = useState(false);
   const [editForm, setEditForm] = useState({
     fullName: '',
+    email: '',
     phoneNumber: '',
     address: '',
     province: '',
@@ -88,6 +89,7 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
   function startEdit() {
     setEditForm({
       fullName: profile.fullName || currentUser.fullName || '',
+      email: profile.email || currentUser.email || '',
       phoneNumber: profile.phoneNumber || currentUser.phoneNumber || '',
       address: profile.address || currentUser.address || '',
       province: profile.province || currentUser.province || '',
@@ -106,6 +108,11 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
     e.preventDefault();
     if (!editForm.fullName.trim() || editForm.fullName.trim().length < 2) {
       setFeedback({ type: 'error', message: 'Vui lòng nhập họ và tên hợp lệ (tối thiểu 2 ký tự).' });
+      return;
+    }
+    const cleanEmail = editForm.email.trim().toLowerCase();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setFeedback({ type: 'error', message: 'Vui lòng nhập địa chỉ email hợp lệ (không được để trống).' });
       return;
     }
     const cleanPhone = editForm.phoneNumber.replace(/\s/g, '').trim();
@@ -131,6 +138,7 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
 
     try {
       const updated = await updateProfile({
+        email: cleanEmail,
         fullName: editForm.fullName.trim(),
         phoneNumber: cleanPhone,
         address: formatStandardAddress(editForm.address.trim()),
@@ -279,6 +287,20 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
 
             <div>
               <label className="block text-[11px] font-bold text-gray-500  mb-1">
+                Email *
+              </label>
+              <input
+                type="email"
+                value={editForm.email}
+                onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 text-[13px] text-gray-800 font-mono-cf focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
+                placeholder="example@gmail.com"
+                required
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-gray-500  mb-1">
                 Số điện thoại
               </label>
               <input
@@ -290,7 +312,7 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-bold text-gray-500  mb-1">
                   Tỉnh / Thành phố
@@ -365,11 +387,11 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
           </div>
           <div className="divide-y divide-slate-100">
             {fields.map((f) => (
-              <div key={f.label} className="flex items-start justify-between px-5 py-3 gap-4">
-                <p className="text-[11px] font-semibold text-slate-500  flex-shrink-0 mt-0.5 w-36">
+              <div key={f.label} className="flex flex-col sm:flex-row sm:items-start sm:justify-between px-4 sm:px-5 py-3 gap-1 sm:gap-4">
+                <p className="text-[11px] font-semibold text-slate-500 flex-shrink-0 sm:mt-0.5 sm:w-36">
                   {f.label}
                 </p>
-                <p className={`text-[13px] text-slate-800 text-right ${f.mono ? 'font-mono-cf' : ''}`}>
+                <p className={`text-[13px] text-slate-800 sm:text-right break-words min-w-0 ${f.mono ? 'font-mono-cf' : ''}`}>
                   {f.val ?? '—'}
                 </p>
               </div>
@@ -381,7 +403,7 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
       {/* Department detail card */}
       {dept && (
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden card-depth">
-          <div className="px-5 pt-3.5 pb-3 border-b border-slate-200">
+          <div className="px-4 sm:px-5 pt-3.5 pb-3 border-b border-slate-200">
             <div className="flex items-center gap-2">
               <div className="flex flex-col gap-0.5 opacity-70">
                 <div className="h-0.5 w-3 rounded-full bg-orange-500 opacity-90" />
@@ -400,11 +422,11 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
               { label: 'Điện thoại', val: dept.phoneNumber, mono: true },
               { label: 'Email', val: dept.contactEmail, mono: true },
             ].map((f) => (
-              <div key={f.label} className="flex items-start justify-between px-5 py-3 gap-4">
-                <p className="text-[11px] font-semibold text-slate-500  flex-shrink-0 mt-0.5 w-36">
+              <div key={f.label} className="flex flex-col sm:flex-row sm:items-start sm:justify-between px-4 sm:px-5 py-3 gap-1 sm:gap-4">
+                <p className="text-[11px] font-semibold text-slate-500 flex-shrink-0 sm:mt-0.5 sm:w-36">
                   {f.label}
                 </p>
-                <p className={`text-[13px] text-slate-800 text-right ${f.mono ? 'font-mono-cf' : ''}`}>
+                <p className={`text-[13px] text-slate-800 sm:text-right break-words min-w-0 ${f.mono ? 'font-mono-cf' : ''}`}>
                   {f.val ?? '—'}
                 </p>
               </div>

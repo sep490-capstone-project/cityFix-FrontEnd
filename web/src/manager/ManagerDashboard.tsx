@@ -313,7 +313,7 @@ export default function ManagerDashboard({
     } else if (activeTab === 'ASSIGNED') {
       list = assignedTickets;
     } else if (activeTab === 'IN_PROGRESS') {
-      list = inProgressOnlyTickets;
+      list = inProgressTickets;
     } else if (activeTab === 'RESOLVED') {
       list = resolvedTickets;
     } else if (activeTab === 'COMPLETED') {
@@ -666,9 +666,9 @@ export default function ManagerDashboard({
         </div>
       )}
 
-      {/* 3. 8 THẺ ĐỦ TRẠNG THÁI TRÊN CÙNG 1 HÀNG NGANG (SCALE TINH GỌN, HOVER RÕ, KHÔNG BIẾN DẠNG) */}
+      {/* 3. 7 THẺ ĐỦ TRẠNG THÁI TRÊN CÙNG 1 HÀNG NGANG (ĐÃ GỘP ĐÃ PHÂN CÔNG VÀO ĐANG XỬ LÝ) */}
       <div className="space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 xl:gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 xl:gap-2.5">
           {[
             {
               label: 'Tổng hồ sơ',
@@ -683,14 +683,8 @@ export default function ManagerDashboard({
               tab: 'INITIATED' as TabKey,
             },
             {
-              label: 'Đã phân công',
-              val: assignedTickets.length,
-              sub: 'Đã giao cán bộ',
-              tab: 'ASSIGNED' as TabKey,
-            },
-            {
               label: 'Đang xử lý',
-              val: inProgressOnlyTickets.length,
+              val: inProgressTickets.length,
               sub: 'Tại hiện trường',
               tab: 'IN_PROGRESS' as TabKey,
             },

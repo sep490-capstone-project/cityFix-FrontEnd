@@ -455,10 +455,12 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
   function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     if (!e.target.files) return;
     const files = Array.from(e.target.files);
-    setEvidenceFiles((prev) => [...prev, ...files]);
+    if (files.length === 0) return;
+    setEvidenceFiles((prev) => [...prev, ...files].slice(0, 7));
 
     const newPreviews = files.map((file) => URL.createObjectURL(file));
-    setEvidencePreviews((prev) => [...prev, ...newPreviews]);
+    setEvidencePreviews((prev) => [...prev, ...newPreviews].slice(0, 7));
+    e.target.value = '';
   }
 
   function handleRemoveFile(index: number) {
@@ -812,7 +814,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
           </>
         }
         subtitle={
-          <span className="inline-flex items-center gap-1 truncate max-w-xl">
+          <span className="inline-flex items-center gap-1 truncate max-w-full sm:max-w-xl">
             <MapPinIcon className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" /> {ticket.address || 'Chưa xác định địa chỉ hiện trường'}
           </span>
         }
@@ -1165,9 +1167,9 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
 
                       {/* CỘT PHẢI: Thẻ bước */}
                       <div className={`flex-1 min-w-0 ${isLast ? '' : 'pb-4'}`}>
-                        <div className={`rounded-xl border transition-colors p-4 space-y-3 ${cardClass}`}>
+                        <div className={`rounded-xl border transition-colors p-3 sm:p-4 space-y-3 ${cardClass}`}>
                           {/* Hàng tiêu đề & trạng thái */}
-                          <div className="flex items-start justify-between gap-3">
+                          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 sm:gap-3">
                             <div className="min-w-0 space-y-1.5">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <h4
@@ -1315,10 +1317,10 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                 </div>
                               ) : null
                             ) : (
-                              <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2.5 flex-wrap">
+                              <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                 <div className="flex items-center gap-2 flex-wrap">
                                   <div
-                                    className={`h-8 inline-flex items-center gap-1.5 rounded-lg px-2.5 border text-[12px] ${
+                                    className={`h-9 sm:h-8 inline-flex items-center gap-1.5 rounded-lg px-2.5 border text-[12px] ${
                                       !canOperate || submitting
                                         ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
                                         : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
@@ -1361,7 +1363,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                 </div>
 
                                 {!isTicketCompleted && (
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex items-center gap-2 w-full sm:w-auto">
                                     <button
                                       type="button"
                                       disabled={submitting || !canOperate}
@@ -1371,7 +1373,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                           `Yêu cầu hỗ trợ bước: ${getStepTitle(st, i)}`
                                         )
                                       }
-                                      className="h-8 px-3 rounded-lg text-[12px] font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                      className="h-9 sm:h-8 px-3 rounded-lg text-[12px] font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex-1 sm:flex-none"
                                       title="Báo vướng mắc cho Quản lý điều phối"
                                     >
                                       <MessageSquareIcon className="w-3.5 h-3.5 text-slate-500" />
@@ -1382,7 +1384,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                       type="button"
                                       disabled={submitting || !canOperate}
                                       onClick={() => openEvidenceForStep(stepInstanceId)}
-                                      className="h-8 px-3 rounded-lg text-[12px] font-semibold bg-orange-600 hover:bg-orange-700 text-white shadow-2xs transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                      className="h-9 sm:h-8 px-3 rounded-lg text-[12px] font-semibold bg-orange-600 hover:bg-orange-700 text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex-1 sm:flex-none"
                                       title="Tải ảnh/video minh chứng cho bước này"
                                     >
                                       <CameraIcon className="w-3.5 h-3.5 text-white" />
@@ -1468,8 +1470,8 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
 
       {/* ================= MODAL: GỬI YÊU CẦU TỚI QUẢN LÝ (POST /api/v1/staff/requests) ================= */}
       {modalType === 'request' && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-gray-200 max-w-lg w-full p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-2xl border border-gray-200 max-w-lg w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <div className="flex items-center gap-2">
                 <span className="w-8 h-8 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center text-orange-600 text-sm">
@@ -1629,8 +1631,8 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
 
       {/* ================= MODAL: GỬI MINH CHỨNG XỬ LÝ (API 5) ================= */}
       {modalType === 'evidence' && (
-        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl border border-gray-200 max-w-lg w-full p-6 space-y-4 shadow-xl">
+        <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-white rounded-2xl border border-gray-200 max-w-lg w-full max-h-[90dvh] overflow-y-auto p-4 sm:p-6 space-y-4 shadow-xl">
             <div className="flex items-center justify-between border-b border-gray-100 pb-3">
               <h3 className="text-base font-bold text-gray-900 flex items-center gap-1.5"><CameraIcon className="w-4 h-4 text-gray-700" /> Tải lên minh chứng xử lý</h3>
               <button onClick={() => setModalType(null)} className="text-gray-400 hover:text-gray-700 cursor-pointer">✕</button>
@@ -1678,18 +1680,35 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               </div>
             )}
 
-            {/* Chọn tệp */}
-            <div>
-              <label className="text-[11px] font-bold text-gray-500 block mb-1.5">
-                Chọn tệp minh chứng (ảnh/video, tối đa 7 tệp):
+            {/* Chọn tệp & Chụp ảnh trực tiếp trên điện thoại */}
+            <div className="space-y-2">
+              <label className="text-[11px] font-bold text-gray-500 block">
+                Chọn tệp minh chứng (ảnh/video, tối đa 7 tệp — hiện có {evidenceFiles.length}/7):
               </label>
-              <input
-                type="file"
-                multiple
-                accept="image/*,video/*"
-                onChange={handleFileSelect}
-                className="w-full text-xs text-gray-500 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100 cursor-pointer"
-              />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <label className="h-10 px-3 rounded-xl border border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-700 text-[12px] font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                  <CameraIcon className="w-4 h-4 text-orange-600" />
+                  <span>Chụp ảnh ngay (Camera)</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={handleFileSelect}
+                    className="hidden"
+                  />
+                </label>
+
+                <label className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[12px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                  <span>Chọn từ thư viện / máy</span>
+                  <input
+                    type="file"
+                    multiple
+                    accept="image/*,video/*"
+                    onChange={handleFileSelect}
+                    className="hidden"
+                  />
+                </label>
+              </div>
             </div>
 
             {/* Previews */}

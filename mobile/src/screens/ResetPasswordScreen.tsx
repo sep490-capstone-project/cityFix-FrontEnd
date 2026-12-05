@@ -18,7 +18,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { WebView } from 'react-native-webview';
-import { ApiError, resetPassword } from '../api';
+import { ApiError, resetPassword, validateStrongPassword, getPasswordRuleChecks } from '../api';
 import {
   FIREBASE_CONFIG,
   formatPhoneNumberE164,
@@ -410,8 +410,9 @@ export default function ResetPasswordScreen({ goBack, onSuccess }: Props) {
     Keyboard.dismiss();
     setError('');
 
-    if (newPassword.length < 6) {
-      setError('Mật khẩu mới phải có ít nhất 6 ký tự.');
+    const pwErr = validateStrongPassword(newPassword);
+    if (pwErr) {
+      setError(pwErr);
       triggerErrorShake();
       return;
     }
@@ -704,7 +705,7 @@ export default function ResetPasswordScreen({ goBack, onSuccess }: Props) {
                     <Ionicons name="lock-closed-outline" size={18} color="#ea580c" />
                     <TextInput
                       style={styles.textInput}
-                      placeholder="Tối thiểu 6 ký tự"
+                      placeholder="Tối thiểu 10 ký tự (Hoa, thường, số, đặc biệt)"
                       placeholderTextColor="#94a3b8"
                       secureTextEntry={!showNewPw}
                       autoCapitalize="none"
@@ -722,6 +723,54 @@ export default function ResetPasswordScreen({ goBack, onSuccess }: Props) {
                       />
                     </Pressable>
                   </View>
+
+                  {(() => {
+                    const c = getPasswordRuleChecks(newPassword);
+                    const rules = [
+                      { ok: c.hasMinLen, label: '10+ ký tự' },
+                      { ok: c.hasUpper, label: 'Chữ hoa' },
+                      { ok: c.hasLower, label: 'Chữ thường' },
+                      { ok: c.hasDigit, label: 'Chữ số' },
+                      { ok: c.hasSpecial, label: 'Ký tự đặc biệt' },
+                    ];
+                    return (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          flexWrap: 'wrap',
+                          gap: 6,
+                          marginTop: 8,
+                          padding: 10,
+                          borderRadius: 12,
+                          backgroundColor: '#f8fafc',
+                          borderWidth: 1,
+                          borderColor: '#e2e8f0',
+                        }}
+                      >
+                        {rules.map((r) => (
+                          <View
+                            key={r.label}
+                            style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}
+                          >
+                            <Ionicons
+                              name={r.ok ? 'checkmark-circle' : 'ellipse-outline'}
+                              size={13}
+                              color={r.ok ? '#16a34a' : '#94a3b8'}
+                            />
+                            <Text
+                              style={{
+                                fontSize: 11,
+                                fontWeight: '600',
+                                color: r.ok ? '#15803d' : '#64748b',
+                              }}
+                            >
+                              {r.label}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    );
+                  })()}
 
                   <Text style={[styles.fieldLabel, { marginTop: 14 }]}>
                     XÁC NHẬN MẬT KHẨU MỚI *

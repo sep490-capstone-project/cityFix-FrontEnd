@@ -91,6 +91,7 @@ export default function ManagerApp({ userId, onLogout }: Props) {
     setCurrentUser((prev) => ({
       ...prev,
       fullName: updated.fullName || prev.fullName,
+      email: updated.email || prev.email,
       phoneNumber: updated.phoneNumber || prev.phoneNumber,
       address: updated.address || prev.address,
       province: updated.province || prev.province,

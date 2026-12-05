@@ -549,9 +549,9 @@ function MainApp() {
               {adminTopTitle}
             </h1>
           </div>
-          <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 text-[12px] font-semibold hidden sm:inline-block">
+          {/* <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 text-[12px] font-semibold hidden sm:inline-block">
             Quản trị viên
-          </span>
+          </span> */}
           <NotificationBell onOpenTicket={(ticketId) => navigate('ticket-detail', ticketId)} />
           <div className="w-px h-4 bg-slate-200 hidden sm:block" />
           <p className="font-mono-cf text-[12px] text-slate-500">

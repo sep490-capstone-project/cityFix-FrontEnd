@@ -52,6 +52,7 @@ export default function LoginScreen({ navigate, onLogin }: Props) {
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [lockSeconds, setLockSeconds] = useState(0);
   const [focusedField, setFocusedField] = useState<'email' | 'password' | null>(null);
   const [rememberedEmail, setRememberedEmail] = useState<string>('');
 
@@ -175,6 +176,19 @@ export default function LoginScreen({ navigate, onLogin }: Props) {
     };
   }, []);
 
+  useEffect(() => {
+    if (lockSeconds > 0) {
+      const t = setTimeout(() => setLockSeconds((s) => Math.max(0, s - 1)), 1000);
+      return () => clearTimeout(t);
+    }
+  }, [lockSeconds]);
+
+  const formatCountdown = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
+
   const handleFocusField = (field: 'email' | 'password') => {
     setFocusedField(field);
     const targetAnim = field === 'email' ? emailIconScale : pwIconScale;
@@ -260,14 +274,16 @@ export default function LoginScreen({ navigate, onLogin }: Props) {
 
   const handleLogin = async () => {
     Keyboard.dismiss();
+    if (lockSeconds > 0) return;
     setError('');
 
-    if (!email.trim()) {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail) {
       setError('Vui lòng nhập địa chỉ email của bạn.');
       triggerErrorShake();
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setError('Địa chỉ email không đúng định dạng.');
       triggerErrorShake();
       return;
@@ -280,7 +296,7 @@ export default function LoginScreen({ navigate, onLogin }: Props) {
 
     setLoading(true);
     try {
-      const result = await login(email, password);
+      const result = await login(normalizedEmail, password);
 
       // Lưu access token, refresh token & email đăng nhập gần nhất
       await AsyncStorage.setItem('accessToken', result.accessToken);
@@ -288,7 +304,7 @@ export default function LoginScreen({ navigate, onLogin }: Props) {
         await AsyncStorage.setItem('refreshToken', result.refreshToken);
       }
       try {
-        await AsyncStorage.setItem(LAST_EMAIL_STORAGE_KEY, email.trim());
+        await AsyncStorage.setItem(LAST_EMAIL_STORAGE_KEY, normalizedEmail);
       } catch {}
 
       console.log('✅ Access token saved:', result.accessToken);
@@ -340,13 +356,23 @@ export default function LoginScreen({ navigate, onLogin }: Props) {
         console.warn('⚠️ Lỗi lưu session người dùng:', storageErr);
       }
 
+      setLockSeconds(0);
       onLogin?.(formattedUser, result.accessToken);
     } catch (err) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : 'Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.',
-      );
+      if (err instanceof ApiError && err.status === 429) {
+        const waitSec = err.retryAfterSeconds || 120;
+        setLockSeconds(waitSec);
+        setError(
+          err.message ||
+            'Bạn đã nhập sai mật khẩu quá 5 lần. Tài khoản tạm khóa đăng nhập trong 2 phút, vui lòng thử lại sau.',
+        );
+      } else {
+        setError(
+          err instanceof ApiError
+            ? err.message
+            : 'Email hoặc mật khẩu không chính xác. Vui lòng kiểm tra lại.',
+        );
+      }
       triggerErrorShake();
     } finally {
       setLoading(false);
@@ -738,17 +764,24 @@ export default function LoginScreen({ navigate, onLogin }: Props) {
           >
             <Animated.View style={{ transform: [{ scale: btnScale }] }}>
               <TouchableOpacity
-                style={[styles.loginBtn, loading && styles.loginBtnDisabled]}
+                style={[styles.loginBtn, (loading || lockSeconds > 0) && styles.loginBtnDisabled]}
                 onPress={handleLogin}
                 onPressIn={handleBtnPressIn}
                 onPressOut={handleBtnPressOut}
-                disabled={loading}
+                disabled={loading || lockSeconds > 0}
                 activeOpacity={0.9}
               >
                 {loading ? (
                   <View style={styles.btnContent}>
                     <ActivityIndicator color="#ffffff" size="small" />
                     <Text style={styles.btnText}>ĐANG XÁC THỰC...</Text>
+                  </View>
+                ) : lockSeconds > 0 ? (
+                  <View style={styles.btnContent}>
+                    <Ionicons name="time-outline" size={18} color="#ffffff" />
+                    <Text style={styles.btnText}>
+                      TẠM KHÓA ({formatCountdown(lockSeconds)})
+                    </Text>
                   </View>
                 ) : (
                   <View style={styles.btnContentBetween}>

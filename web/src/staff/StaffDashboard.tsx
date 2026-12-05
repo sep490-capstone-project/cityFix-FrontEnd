@@ -202,7 +202,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
     if (filterTab === 'ASSIGNED') {
       list = assignedTickets;
     } else if (filterTab === 'IN_PROGRESS') {
-      list = inProgressOnlyTickets;
+      list = inProgressTickets;
     } else if (filterTab === 'COMPLETED') {
       list = completedTickets;
     } else if (filterTab === 'RESOLVED') {
@@ -367,14 +367,14 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
 
             <button
               onClick={handleExportCsv}
-              className="h-9 px-3.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[12px] font-semibold transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center h-9 px-3.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[12px] font-semibold transition-colors cursor-pointer"
             >
               Xuất CSV
             </button>
 
             <button
               onClick={handleExportExcel}
-              className="h-9 px-3.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[12px] font-semibold transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center h-9 px-3.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 text-[12px] font-semibold transition-colors cursor-pointer"
             >
               Xuất báo cáo (.xls)
             </button>
@@ -417,10 +417,10 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
       )}
 
       {/* =========================================================================
-          3. 6 THẺ ĐỦ TRẠNG THÁI ĐƯỢC GIAO TRÊN CÙNG 1 HÀNG NGANG (SCALE TINH GỌN, HOVER RÕ)
+          3. 5 THẺ ĐỦ TRẠNG THÁI ĐƯỢC GIAO TRÊN CÙNG 1 HÀNG NGANG (ĐÃ GỘP ĐÃ PHÂN CÔNG VÀO ĐANG XỬ LÝ)
          ========================================================================= */}
       <div className="space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 xl:gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 xl:gap-2.5">
           {[
             {
               label: 'Tổng được giao',
@@ -429,14 +429,8 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
               tab: 'all' as FilterTab,
             },
             {
-              label: 'Đã phân công',
-              val: assignedTickets.length,
-              sub: 'Chờ bắt đầu bước',
-              tab: 'ASSIGNED' as FilterTab,
-            },
-            {
               label: 'Đang xử lý',
-              val: inProgressOnlyTickets.length,
+              val: inProgressTickets.length,
               sub: `${activeSteps.length} bước cần làm`,
               tab: 'IN_PROGRESS' as FilterTab,
             },
@@ -636,12 +630,12 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex flex-wrap items-center gap-2 flex-shrink-0 w-full sm:w-auto">
                 {latestV?.ticketId && (
                   <button
                     type="button"
                     onClick={() => onOpenTicket(latestV.ticketId)}
-                    className="h-8 px-3 rounded-xl bg-white border border-red-200 hover:bg-red-50 text-red-700 text-[12px] font-semibold transition-colors cursor-pointer"
+                    className="h-9 sm:h-8 px-3 rounded-xl bg-white border border-red-200 hover:bg-red-50 text-red-700 text-[12px] font-semibold transition-colors cursor-pointer flex-1 sm:flex-none text-center"
                   >
                     Mở hồ sơ #{latestV.ticketId.slice(0, 8)}
                   </button>
@@ -649,7 +643,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
                 <button
                   type="button"
                   onClick={() => setShowViolationsModal(true)}
-                  className={`h-8 px-3.5 rounded-xl text-[12px] font-semibold transition-colors cursor-pointer ${
+                  className={`h-9 sm:h-8 px-3.5 rounded-xl text-[12px] font-semibold transition-colors cursor-pointer flex-1 sm:flex-none text-center ${
                     vCount > 0
                       ? 'bg-red-600 hover:bg-red-700 text-white'
                       : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
@@ -761,19 +755,19 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
                         {t.description || catName}
                       </p>
 
-                      <div className="flex items-center gap-2.5 text-[11px] text-slate-400">
-                        <span className="flex items-center gap-1 truncate max-w-[260px]">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-400">
+                        <span className="flex items-center gap-1 min-w-0 max-w-full sm:max-w-[260px]">
                           <MapPinIcon className={`w-3 h-3 flex-shrink-0 ${isSos ? 'text-red-600' : 'text-orange-500'}`} />
-                          <span>{t.address || 'Hiện trường'}</span>
+                          <span className="truncate">{t.address || 'Hiện trường'}</span>
                         </span>
-                        <span>•</span>
+                        <span className="hidden sm:inline">•</span>
                         <span className="font-mono-cf text-[10px]">
                           {formatVnDateTime(t.createdAt, 'Vừa xong')}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 flex-shrink-0 self-end sm:self-auto">
+                    <div className="flex flex-wrap items-center justify-between sm:justify-end gap-2 flex-shrink-0 w-full sm:w-auto pt-1 sm:pt-0 border-t sm:border-t-0 border-slate-100">
                       {isSos ? (
                         <SosBadge size="sm" />
                       ) : isClosedSos ? (

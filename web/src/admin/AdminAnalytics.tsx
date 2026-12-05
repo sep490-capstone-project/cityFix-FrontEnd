@@ -693,9 +693,9 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
       )}
 
       {/* =========================================================================
-          3. 8 THẺ ĐỦ TRẠNG THÁI TRÊN CÙNG 1 HÀNG NGANG (SCALE TINH GỌN, HOVER RÕ, KHÔNG BIẾN DẠNG)
+          3. 7 THẺ ĐỦ TRẠNG THÁI TRÊN CÙNG 1 HÀNG NGANG (ĐÃ GỘP ĐÃ PHÂN CÔNG VÀO ĐANG XỬ LÝ)
          ========================================================================= */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 xl:gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 xl:gap-2.5">
         {[
           {
             label: 'Tổng hồ sơ',
@@ -714,16 +714,8 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
             subCls: 'text-slate-400',
           },
           {
-            label: 'Đã phân công',
-            val: summary.assigned.toLocaleString('vi-VN'),
-            unit: 'hồ sơ',
-            sub: 'Đã giao đơn vị',
-            valCls: 'text-slate-900',
-            subCls: 'text-slate-400',
-          },
-          {
             label: 'Đang xử lý',
-            val: summary.inProgressOnly.toLocaleString('vi-VN'),
+            val: (summary.assigned + summary.inProgressOnly).toLocaleString('vi-VN'),
             unit: 'hồ sơ',
             sub: `Quá hạn SLA: ${summary.overdue}`,
             valCls: 'text-slate-900',

@@ -123,6 +123,10 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
         if (['IN_PROGRESS', 'COMPLETED', 'RESOLVED', 'CANCELLED', 'REJECTED'].includes(st)) {
           return false;
         }
+      } else if (statusF === 'IN_PROGRESS') {
+        if (['COMPLETED', 'RESOLVED', 'CANCELLED', 'REJECTED'].includes(st)) {
+          return false;
+        }
       } else if (statusF === 'CANCELLED') {
         if (!['CANCELLED', 'REJECTED'].includes(st)) return false;
       } else if (st !== statusF) {
@@ -248,7 +252,7 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
             <button
               type="button"
               onClick={handleExportCsv}
-              className="h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[12px] font-semibold transition-colors cursor-pointer"
+              className="hidden sm:inline-flex items-center h-9 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[12px] font-semibold transition-colors cursor-pointer"
             >
               Xuất CSV
             </button>
@@ -256,7 +260,7 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
             <button
               type="button"
               onClick={handleExportExcel}
-              className="h-9 px-3.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[12px] font-semibold transition-colors shadow-2xs cursor-pointer"
+              className="hidden sm:inline-flex items-center h-9 px-3.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[12px] font-semibold transition-colors shadow-2xs cursor-pointer"
             >
               Xuất báo cáo (.xls)
             </button>
@@ -313,8 +317,8 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
         </div>
       )}
 
-      {/* 6 Thẻ Đủ Trạng Thái Được Giao Trên Cùng 1 Hàng Ngang (Scale tinh gọn, hover rõ) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 xl:gap-2.5">
+      {/* 5 Thẻ Đủ Trạng Thái Được Giao Trên Cùng 1 Hàng Ngang (Đã gộp Đã phân công vào Đang xử lý) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 xl:gap-2.5">
         {[
           {
             key: 'all' as StaffStatusCardKey,
@@ -323,15 +327,9 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
             sub: `Hoàn thành: ${completionRate}%`,
           },
           {
-            key: 'ASSIGNED' as StaffStatusCardKey,
-            label: 'Đã phân công',
-            val: assignedCount,
-            sub: 'Chờ bắt đầu bước',
-          },
-          {
             key: 'IN_PROGRESS' as StaffStatusCardKey,
             label: 'Đang xử lý',
-            val: inProgressOnlyCount,
+            val: assignedCount + inProgressOnlyCount,
             sub: 'Tại hiện trường',
           },
           {
@@ -403,8 +401,8 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
       </div>
 
       {/* 2. Thanh công cụ tìm kiếm và lọc dữ liệu (đã bỏ dropdown trạng thái trùng lặp) */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-3.5 flex flex-wrap items-center gap-2.5 shadow-xs">
-        <div className="relative flex-1 min-w-[240px] sm:min-w-[280px]">
+      <div className="bg-white border border-slate-200 rounded-2xl p-3 sm:p-3.5 flex flex-wrap items-center gap-2.5 shadow-xs">
+        <div className="relative w-full sm:flex-1 sm:min-w-[240px]">
           <svg
             className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
             viewBox="0 0 24 24"
@@ -469,8 +467,102 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
         )}
       </div>
 
-      {/* 3. Bảng dữ liệu hồ sơ */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
+      {/* 3. Danh sách hồ sơ dạng Thẻ cho điện thoại (< md) */}
+      <div className="md:hidden space-y-2.5">
+        {filtered.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-2xl px-4 py-12 text-center shadow-xs">
+            {loading ? (
+              <div className="inline-flex items-center gap-2 text-slate-600 text-[13px] font-medium">
+                <svg
+                  className="w-4 h-4 animate-spin text-orange-600"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <circle cx="12" cy="12" r="10" strokeDasharray="32" strokeLinecap="round" />
+                </svg>
+                <span>Đang đồng bộ dữ liệu hồ sơ...</span>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <p className="text-[14px] font-bold text-slate-700">Không tìm thấy hồ sơ phù hợp</p>
+                <p className="text-[12px] text-slate-400">
+                  Thử thay đổi từ khóa tìm kiếm hoặc làm mới lại các bộ lọc phía trên
+                </p>
+              </div>
+            )}
+          </div>
+        ) : (
+          filtered.map((t) => {
+            const ticketId = t.id || t.ticketId || '';
+            const si = statusInfo(t.status as any);
+            const isSos = isTicketActiveSos(t);
+            const isClosedSos = !isSos && hasTicketSosFlag(t);
+            const catName =
+              t.categoryName ||
+              (Array.isArray(t.subCategories) &&
+                (t.subCategories[0]?.name || (t.subCategories[0] as any)?.subCategoryName)) ||
+              'Sự cố hạ tầng';
+
+            return (
+              <div
+                key={`card-${ticketId}`}
+                onClick={() => onOpenTicket(t)}
+                className={`relative overflow-hidden rounded-2xl border p-3.5 space-y-2.5 shadow-2xs transition-colors cursor-pointer active:scale-[0.99] ${
+                  isSos
+                    ? 'bg-red-50/90 border-red-300 ring-1 ring-inset ring-red-200'
+                    : 'bg-white border-slate-200 active:bg-orange-50/40'
+                }`}
+              >
+                {isSos && <SosLeftAccentBar />}
+
+                <div className="flex items-center justify-between gap-2 flex-wrap pl-1">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <TicketIdBadge id={ticketId} isSos={isSos} isClosedSos={isClosedSos} />
+                    {isSos ? (
+                      <SosBadge size="sm" />
+                    ) : isClosedSos ? (
+                      <span className="inline-flex items-center whitespace-nowrap text-[10px] font-semibold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-200">
+                        SOS · Đã đóng
+                      </span>
+                    ) : (
+                      <PriorityBadge priority={t.priority || t.subCategories?.[0]?.priority} size="xs" />
+                    )}
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1 whitespace-nowrap text-[10.5px] font-semibold px-2.5 py-0.5 rounded-full border ${si.cls}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${si.dot}`} />
+                    {si.label}
+                  </span>
+                </div>
+
+                <div className="pl-1 space-y-1">
+                  <p className={`text-[14px] font-bold leading-snug ${isSos ? 'text-red-950' : 'text-slate-900'}`}>
+                    {catName}
+                  </p>
+                  <p className="text-[12px] text-slate-600 leading-relaxed line-clamp-2">
+                    {t.address || 'Chưa có địa chỉ cụ thể'}
+                  </p>
+                </div>
+
+                <div className="pl-1 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px]">
+                  <span className="font-mono-cf text-slate-400">
+                    {formatVnDateTime(t.createdAt)}
+                  </span>
+                  <span className="px-3 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 font-bold">
+                    Chi tiết →
+                  </span>
+                </div>
+              </div>
+            );
+          })
+        )}
+      </div>
+
+      {/* 3. Bảng dữ liệu hồ sơ (Desktop / Tablet >= md) */}
+      <div className="hidden md:block bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse min-w-[880px]">
             <thead>

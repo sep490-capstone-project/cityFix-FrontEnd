@@ -217,6 +217,8 @@ export default function AdminTickets({ onOpenTicket }: Props) {
             ].includes(t.status)
           : statusFilter === 'ASSIGNED'
           ? t.status === 'ASSIGNED' || t.status === 'OPEN'
+          : statusFilter === 'IN_PROGRESS'
+          ? t.status === 'IN_PROGRESS' || t.status === 'ASSIGNED' || t.status === 'OPEN'
           : t.status === statusFilter;
 
       const matchSev = severityFilter === 'ALL' || t.severity === severityFilter;
@@ -528,9 +530,9 @@ export default function AdminTickets({ onOpenTicket }: Props) {
       )}
 
       {/* =========================================================================
-          2. 8 THẺ ĐỦ TRẠNG THÁI TRÊN CÙNG 1 HÀNG NGANG (SCALE TINH GỌN, HOVER RÕ, KHÔNG BIẾN DẠNG)
+          2. 7 THẺ ĐỦ TRẠNG THÁI TRÊN CÙNG 1 HÀNG NGANG (ĐÃ GỘP ĐÃ PHÂN CÔNG VÀO ĐANG XỬ LÝ)
          ========================================================================= */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 xl:gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 xl:gap-2.5">
         {[
           {
             key: 'ALL' as StatusKey | 'ALL',
@@ -545,15 +547,9 @@ export default function AdminTickets({ onOpenTicket }: Props) {
             sub: 'Chờ xét duyệt',
           },
           {
-            key: 'ASSIGNED' as StatusKey | 'ALL',
-            label: 'Đã phân công',
-            val: countAssigned,
-            sub: 'Đã giao đơn vị',
-          },
-          {
             key: 'IN_PROGRESS' as StatusKey | 'ALL',
             label: 'Đang xử lý',
-            val: countInProgress,
+            val: countAssigned + countInProgress,
             sub: 'Tại hiện trường',
           },
           {

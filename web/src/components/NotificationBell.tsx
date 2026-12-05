@@ -244,7 +244,7 @@ export default function NotificationBell({ onOpenTicket }: Props) {
       </button>
 
       {isOpen && (
-        <div className="absolute right-0 z-50 mt-2 flex max-h-[min(620px,85vh)] w-[min(390px,calc(100vw-2rem))] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+        <div className="fixed left-3 right-3 top-14 z-50 flex max-h-[min(620px,calc(100dvh-5rem))] flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:max-h-[min(620px,85vh)] sm:w-[390px]">
           {/* Header */}
           <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3.5">
             <div className="min-w-0">

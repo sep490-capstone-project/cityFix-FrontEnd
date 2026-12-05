@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import cityfixLogo from '../assets/cityfix-logo.png';
 import registerBackground from '../assets/register-city-background.jpg';
-import { register, verifyPhoneFirebase, ApiError } from '../services';
+import { register, verifyPhoneFirebase, ApiError, validateStrongPassword, getPasswordRuleChecks } from '../services';
 import { setDocumentTitle } from '../components/PageHeader';
 import {
   VN_PROVINCES_2025,
@@ -195,10 +195,9 @@ export default function Register({
     if (!/^0\d{9,10}$/.test(cleanPhone)) {
       e.phone = 'Số điện thoại phải gồm 10–11 chữ số và bắt đầu bằng số 0';
     }
-    if (form.password.length < 6) {
-      e.password = 'Mật khẩu tối thiểu 6 ký tự';
-    } else if (form.password.length > 100) {
-      e.password = 'Mật khẩu không vượt quá 100 ký tự';
+    const pwErr = validateStrongPassword(form.password);
+    if (pwErr) {
+      e.password = pwErr;
     }
     if (form.password !== form.confirmPassword) {
       e.confirmPassword = 'Mật khẩu không khớp';
@@ -237,7 +236,7 @@ export default function Register({
 
     try {
       await register({
-        email: form.email.trim(),
+        email: form.email.trim().toLowerCase(),
         password: form.password,
         fullName: form.fullName.trim(),
         phoneNumber: form.phone.replace(/\s/g, ''),
@@ -602,7 +601,7 @@ export default function Register({
                     type="password"
                     value={form.password}
                     onChange={(e) => set('password', e.target.value)}
-                    placeholder="••••••••"
+                    placeholder="Tối thiểu 10 ký tự..."
                     className={inputCls(errors.password)}
                   />
                 </Field>
@@ -611,11 +610,36 @@ export default function Register({
                     type="password"
                     value={form.confirmPassword}
                     onChange={(e) => set('confirmPassword', e.target.value)}
-                    placeholder="••••••••"
+                    placeholder="Nhập lại mật khẩu"
                     className={inputCls(errors.confirmPassword)}
                   />
                 </Field>
               </div>
+              {(() => {
+                const checks = getPasswordRuleChecks(form.password);
+                const rules = [
+                  { ok: checks.hasMinLen, label: '≥ 10 ký tự' },
+                  { ok: checks.hasUpper, label: 'Chữ hoa (A-Z)' },
+                  { ok: checks.hasLower, label: 'Chữ thường (a-z)' },
+                  { ok: checks.hasDigit, label: 'Chữ số (0-9)' },
+                  { ok: checks.hasSpecial, label: 'Ký tự đặc biệt' },
+                ];
+                return (
+                  <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2 flex flex-wrap gap-x-3 gap-y-1">
+                    {rules.map((r) => (
+                      <span
+                        key={r.label}
+                        className={`text-[11px] font-medium inline-flex items-center gap-1 ${
+                          r.ok ? 'text-emerald-600' : 'text-slate-400'
+                        }`}
+                      >
+                        <span>{r.ok ? '✓' : '•'}</span>
+                        <span>{r.label}</span>
+                      </span>
+                    ))}
+                  </div>
+                );
+              })()}
               <button
                 type="button"
                 onClick={handleNext}
