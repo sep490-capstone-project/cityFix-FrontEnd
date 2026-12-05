@@ -27,6 +27,7 @@ export interface LoginResult {
 }
 
 export interface UpdateProfilePayload {
+  email?: string;
   fullName: string;
   phoneNumber: string;
   address?: string;
@@ -432,11 +433,95 @@ export function formatShortTicketCode(rawId?: string | null): string {
   return `#${shortHex.toLowerCase()}`;
 }
 
+export const PASSWORD_MIN_LENGTH = 10;
+export const PASSWORD_MAX_LENGTH = 100;
+export const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s])\S{10,100}$/;
+export const PASSWORD_REQUIREMENT_TEXT =
+  'Mật khẩu cần ít nhất 10 ký tự, bao gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.';
+
+export interface PasswordRuleChecks {
+  hasMinLen: boolean;
+  hasUpper: boolean;
+  hasLower: boolean;
+  hasDigit: boolean;
+  hasSpecial: boolean;
+  hasNoSpaces: boolean;
+}
+
+export function getPasswordRuleChecks(password: string): PasswordRuleChecks {
+  const pw = password || '';
+  return {
+    hasMinLen: pw.length >= PASSWORD_MIN_LENGTH,
+    hasUpper: /[A-Z]/.test(pw),
+    hasLower: /[a-z]/.test(pw),
+    hasDigit: /\d/.test(pw),
+    hasSpecial: /[^A-Za-z0-9\s]/.test(pw),
+    hasNoSpaces: !/\s/.test(pw),
+  };
+}
+
+export function validateStrongPassword(password: string): string | null {
+  if (!password) {
+    return 'Vui lòng nhập mật khẩu.';
+  }
+  if (password.length < PASSWORD_MIN_LENGTH) {
+    return `Mật khẩu phải có tối thiểu ${PASSWORD_MIN_LENGTH} ký tự.`;
+  }
+  if (password.length > PASSWORD_MAX_LENGTH) {
+    return `Mật khẩu không được vượt quá ${PASSWORD_MAX_LENGTH} ký tự.`;
+  }
+  if (/\s/.test(password)) {
+    return 'Mật khẩu không được chứa khoảng trắng.';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'Mật khẩu phải chứa ít nhất 1 chữ cái viết hoa (A-Z).';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'Mật khẩu phải chứa ít nhất 1 chữ cái viết thường (a-z).';
+  }
+  if (!/\d/.test(password)) {
+    return 'Mật khẩu phải chứa ít nhất 1 chữ số (0-9).';
+  }
+  if (!/[^A-Za-z0-9\s]/.test(password)) {
+    return 'Mật khẩu phải chứa ít nhất 1 ký tự đặc biệt (VD: @, #, $, !, %, ...).';
+  }
+  return null;
+}
+
+function extractRetryAfterSeconds(response: Response, message?: string): number {
+  const header = response.headers?.get?.('Retry-After');
+  if (header) {
+    const asNum = Number(header.trim());
+    if (Number.isFinite(asNum) && asNum > 0) {
+      return Math.ceil(asNum);
+    }
+    const asDate = Date.parse(header);
+    if (!Number.isNaN(asDate)) {
+      const diffSec = Math.ceil((asDate - Date.now()) / 1000);
+      if (diffSec > 0) return diffSec;
+    }
+  }
+  if (message) {
+    const secMatch = message.match(/(\d+)\s*(giây|s\b|sec)/i);
+    if (secMatch) {
+      const s = Number(secMatch[1]);
+      if (s > 0) return s;
+    }
+    const minMatch = message.match(/(\d+)\s*(phút|p\b|min)/i);
+    if (minMatch) {
+      const m = Number(minMatch[1]);
+      if (m > 0) return m * 60;
+    }
+  }
+  return 120;
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status?: number,
-    skipUnauthorizedNotify: boolean = false
+    skipUnauthorizedNotify: boolean = false,
+    public readonly retryAfterSeconds?: number
   ) {
     super(message);
     this.name = 'ApiError';
@@ -472,7 +557,7 @@ export async function login(
           Accept: 'application/json',
         },
         body: JSON.stringify({
-          email: email.trim(),
+          email: email.trim().toLowerCase(),
           password,
         }),
       }
@@ -490,16 +575,22 @@ export async function login(
     | ApiResponse<LoginData>
     | null;
 
+  const isRateLimited = response.status === 429;
+  const retryAfterSeconds = isRateLimited
+    ? extractRetryAfterSeconds(response, payload?.message)
+    : undefined;
   const message =
     payload?.message ||
-    'Đăng nhập không thành công. Vui lòng thử lại.';
+    (isRateLimited
+      ? 'Bạn đã nhập sai mật khẩu quá 5 lần. Tài khoản tạm khóa đăng nhập trong 2 phút, vui lòng thử lại sau.'
+      : 'Đăng nhập không thành công. Vui lòng thử lại.');
 
   if (
     !response.ok ||
     !payload?.success ||
     !payload.data?.accessToken
   ) {
-    throw new ApiError(message, response.status, true);
+    throw new ApiError(message, response.status, true, retryAfterSeconds);
   }
 
   // Lưu đồng bộ accessToken và refreshToken ngay khi login thành công
@@ -581,7 +672,10 @@ export async function updateProfile(
         Accept: 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify(data),
+      body: JSON.stringify({
+        ...data,
+        ...(data.email !== undefined ? { email: data.email.trim().toLowerCase() } : {}),
+      }),
     });
   } catch {
     throw new ApiError('Không thể kết nối đến máy chủ. Vui lòng thử lại.');
@@ -710,7 +804,7 @@ export async function register(
 ): Promise<void> {
   await post('/api/v1/auth/register', {
     ...payload,
-    email: payload.email.trim(),
+    email: payload.email.trim().toLowerCase(),
     fullName: payload.fullName.trim(),
     phoneNumber: payload.phoneNumber.replace(/\s/g, ''),
     province: payload.province.trim(),
@@ -764,8 +858,9 @@ export async function resetPassword(
   if (!firebaseIdToken || !firebaseIdToken.trim()) {
     throw new ApiError('Thiếu mã xác thực Firebase ID Token.');
   }
-  if (!newPassword || newPassword.length < 6) {
-    throw new ApiError('Mật khẩu mới phải có tối thiểu 6 ký tự.');
+  const pwErr = validateStrongPassword(newPassword);
+  if (pwErr) {
+    throw new ApiError(pwErr);
   }
   await post('/api/v1/auth/reset-password', {
     firebaseIdToken: firebaseIdToken.trim(),

@@ -4,10 +4,10 @@ import type { ReactNode } from 'react';
  * Chuẩn khung, thang chữ (Type Scale) & tiêu đề trang dùng chung cho cả 3 cổng
  * Admin – Manager – Staff trên hệ thống Web CityFix.
  */
-export const PAGE_CONTAINER = 'w-full max-w-7xl mx-auto p-6 space-y-5 screen-enter';
+export const PAGE_CONTAINER = 'w-full max-w-7xl mx-auto p-3 sm:p-5 lg:p-6 space-y-4 sm:space-y-5 screen-enter';
 
-export const PAGE_HEADER_CARD = 'bg-white border border-slate-200 rounded-2xl p-5 shadow-xs';
-export const PAGE_TITLE = 'font-display text-[20px] leading-7 font-bold text-slate-900 tracking-tight';
+export const PAGE_HEADER_CARD = 'bg-white border border-slate-200 rounded-2xl p-3.5 sm:p-5 shadow-xs';
+export const PAGE_TITLE = 'font-display text-[18px] sm:text-[20px] leading-6 sm:leading-7 font-bold text-slate-900 tracking-tight';
 export const PAGE_SUBTITLE = 'text-[13px] leading-5 text-slate-500 mt-1';
 export const SECTION_TITLE = 'font-display text-[15px] leading-6 font-bold text-slate-900';
 export const KPI_LABEL = 'text-[11px] leading-4 font-semibold text-slate-600';

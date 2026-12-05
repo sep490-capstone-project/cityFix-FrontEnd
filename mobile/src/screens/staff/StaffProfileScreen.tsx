@@ -246,7 +246,9 @@ export default function StaffProfileScreen({
       const finalWard = formatWardName(editWard.trim());
       const finalAddress = formatStandardAddress(editAddress.trim());
 
+      const finalEmail = (editEmail || authUser.email || '').trim().toLowerCase();
       const updatedProfile = await updateProfile({
+        ...(finalEmail ? { email: finalEmail } : {}),
         fullName: trimmedFullName,
         phoneNumber: cleanPhone,
         address: finalAddress,
@@ -256,6 +258,7 @@ export default function StaffProfileScreen({
 
       const updatedUser: AuthUser = {
         ...authUser,
+        email: updatedProfile.email || finalEmail || authUser.email,
         fullName: updatedProfile.fullName || trimmedFullName,
         phone: updatedProfile.phoneNumber || cleanPhone,
         address: updatedProfile.address ?? finalAddress,

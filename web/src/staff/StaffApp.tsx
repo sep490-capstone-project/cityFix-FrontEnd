@@ -21,6 +21,7 @@ export default function StaffApp({ userId, onLogout }: Props) {
   const [page, setPage] = useState<StaffPage>('dashboard');
   const [previousStaffPage, setPreviousStaffPage] = useState<StaffPage>('dashboard');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const initialUser: User = getUser(userId) ?? {
     userId: userId || 'STAFF',
@@ -167,15 +168,31 @@ export default function StaffApp({ userId, onLogout }: Props) {
   }, [staffTopTitle]);
 
   const NAV = [
-    { key: 'dashboard', label: 'Tổng quan', icon: <GridIcon /> },
-    { key: 'tickets', label: 'Hồ sơ tiếp nhận', icon: <TicketIcon /> },
-    { key: 'profile', label: 'Hồ sơ cá nhân', icon: <UserIcon /> },
+    { key: 'dashboard', label: 'Tổng quan', shortLabel: 'Tổng quan', icon: <GridIcon /> },
+    { key: 'tickets', label: 'Hồ sơ tiếp nhận', shortLabel: 'Hồ sơ', icon: <TicketIcon /> },
+    { key: 'profile', label: 'Hồ sơ cá nhân', shortLabel: 'Cá nhân', icon: <UserIcon /> },
   ] as const;
 
+  const handleSelectNav = (target: StaffPage) => {
+    setPage(target);
+    setMobileMenuOpen(false);
+  };
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
+  const showMobileBottomNav = page !== 'ticket-detail';
+
   return (
-    <div className="flex h-screen bg-slate-50 overflow-hidden">
-      {/* Sidebar */}
-      <aside className="w-60 h-screen bg-white border-r border-slate-200 flex flex-col flex-shrink-0">
+    <div className="flex h-[100dvh] bg-slate-50 overflow-hidden">
+      {/* Desktop Sidebar (giữ nguyên 100% trên laptop / desktop >= 1024px) */}
+      <aside className="hidden lg:flex w-60 h-full bg-white border-r border-slate-200 flex-col flex-shrink-0">
         {/* Logo */}
         <div className="relative px-4 py-3 border-b border-slate-100">
           <div className="absolute top-0 left-0 right-0 h-[3px] hazard-stripe-thin" />
@@ -194,7 +211,7 @@ export default function StaffApp({ userId, onLogout }: Props) {
             return (
               <button
                 key={item.key}
-                onClick={() => setPage(item.key as StaffPage)}
+                onClick={() => handleSelectNav(item.key as StaffPage)}
                 className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer ${
                   active
                     ? 'bg-orange-50 border border-orange-200 text-orange-600 font-bold'
@@ -243,27 +260,130 @@ export default function StaffApp({ userId, onLogout }: Props) {
         </div>
       </aside>
 
+      {/* Mobile Slide-over Drawer (< 1024px) */}
+      {mobileMenuOpen && (
+        <div className="lg:hidden fixed inset-0 z-50 flex">
+          <div
+            onClick={() => setMobileMenuOpen(false)}
+            className="fixed inset-0 bg-slate-900/45 backdrop-blur-[1px]"
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 w-72 max-w-[84vw] h-full bg-white border-r border-slate-200 flex flex-col shadow-2xl">
+            <div className="relative px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
+              <div className="absolute top-0 left-0 right-0 h-[3px] hazard-stripe-thin" />
+              <div className="flex items-center gap-2 min-w-0">
+                <img src={cityfixLogo} alt="CityFix" className="h-10 w-20 object-contain object-left flex-shrink-0" />
+                <span className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200 text-[10.5px] font-semibold truncate">
+                  Cán bộ kỹ thuật
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen(false)}
+                className="w-9 h-9 rounded-xl flex items-center justify-center text-slate-500 hover:bg-slate-100 active:scale-95 transition-all cursor-pointer flex-shrink-0"
+                aria-label="Đóng menu"
+              >
+                <CloseIcon />
+              </button>
+            </div>
+
+            <nav className="flex-1 px-3 py-3 space-y-1.5 overflow-y-auto">
+              {NAV.map((item) => {
+                const active = page === item.key || (page === 'ticket-detail' && item.key === 'tickets');
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => handleSelectNav(item.key as StaffPage)}
+                    className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl text-left transition-all cursor-pointer ${
+                      active
+                        ? 'bg-orange-50 border border-orange-200 text-orange-600 font-bold'
+                        : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900 border border-transparent font-medium'
+                    }`}
+                  >
+                    <span className={`flex-shrink-0 ${active ? 'text-orange-600' : 'text-gray-400'}`}>
+                      {item.icon}
+                    </span>
+                    <span className="text-[14px] flex-1">{item.label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div className="mx-3 mb-2.5 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+              <p className="text-[11px] font-semibold text-slate-500 mb-0.5">
+                Cơ quan phụ trách
+              </p>
+              <p className="text-[12px] text-slate-800 font-semibold leading-snug">
+                {resolvedDeptLabel}
+              </p>
+            </div>
+
+            <div className="px-3.5 py-3 border-t border-slate-100 bg-slate-50/70 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
+              <div className="flex items-center gap-2.5 mb-2.5">
+                <div className="w-9 h-9 rounded-xl bg-orange-600 flex items-center justify-center flex-shrink-0 text-white font-bold text-xs">
+                  {currentUser?.fullName ? currentUser.fullName.charAt(0).toUpperCase() : 'S'}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-bold text-slate-900 truncate">
+                    {currentUser?.fullName || 'Cán bộ kỹ thuật'}
+                  </p>
+                  <p className="text-[11px] text-slate-500 truncate">{currentUser?.email || 'Cán bộ kỹ thuật'}</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onLogout();
+                }}
+                className="w-full h-10 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 border border-red-200 text-[13px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <LogoutIcon />
+                <span>Đăng xuất</span>
+              </button>
+            </div>
+          </aside>
+        </div>
+      )}
+
       {/* Main Container */}
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Header trên cùng */}
-        <header className="relative z-30 h-14 bg-white border-b border-slate-200 flex items-center px-6 gap-3 flex-shrink-0">
+        <header className="relative z-30 h-14 bg-white border-b border-slate-200 flex items-center px-3 sm:px-6 gap-2 sm:gap-3 flex-shrink-0">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(true)}
+            className="lg:hidden flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 active:scale-95 transition-all flex-shrink-0 cursor-pointer"
+            aria-label="Mở menu điều hướng"
+          >
+            <MenuIcon />
+          </button>
+
           <div className="flex-1 min-w-0">
             <h1 className="font-display text-[15px] font-bold text-slate-900 tracking-tight truncate">
               {staffTopTitle}
             </h1>
+            <p className="lg:hidden text-[11px] text-slate-500 truncate leading-tight">
+              {resolvedDeptLabel}
+            </p>
           </div>
-          <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 text-[12px] font-semibold hidden sm:inline-block truncate max-w-[260px]">
+          <span className="px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 border border-orange-200 text-[12px] font-semibold hidden md:inline-block truncate max-w-[260px]">
             {resolvedDeptLabel}
           </span>
           <NotificationBell onOpenTicket={(ticketId) => openTicket(ticketId)} />
           <div className="w-px h-4 bg-slate-200 hidden sm:block" />
-          <p className="font-mono-cf text-[12px] text-slate-500">
+          <p className="hidden sm:block font-mono-cf text-[12px] text-slate-500 flex-shrink-0">
             {formatVnDate(new Date())}
           </p>
         </header>
 
         {/* Content */}
-        <main className="flex-1 overflow-y-auto scrollbar-thin workspace-bg">
+        <main
+          className={`flex-1 overflow-y-auto scrollbar-thin workspace-bg ${
+            showMobileBottomNav ? 'pb-20 lg:pb-0' : 'pb-6 lg:pb-0'
+          }`}
+        >
           {page === 'dashboard' && <StaffDashboard currentUser={currentUser} onOpenTicket={openTicket} onViewAll={() => setPage('tickets')} />}
           {page === 'tickets' && <StaffTickets currentUser={currentUser} onOpenTicket={openTicket} />}
           {page === 'ticket-detail' && selectedTicket && (
@@ -278,11 +398,47 @@ export default function StaffApp({ userId, onLogout }: Props) {
             <StaffProfile currentUser={currentUser} onProfileUpdated={handleProfileUpdated} />
           )}
         </main>
+
+        {/* Mobile Bottom Navigation Bar (< 1024px) */}
+        {showMobileBottomNav && (
+          <nav
+            aria-label="Điều hướng nhanh cán bộ"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_16px_rgba(15,23,42,0.06)] pb-[env(safe-area-inset-bottom)]"
+          >
+            <div className="grid grid-cols-3 h-16 px-2">
+              {NAV.map((item) => {
+                const active = page === item.key;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => handleSelectNav(item.key as StaffPage)}
+                    className={`relative flex flex-col items-center justify-center gap-1 rounded-xl my-1 transition-colors cursor-pointer ${
+                      active
+                        ? 'text-orange-600 font-bold bg-orange-50/80'
+                        : 'text-slate-500 hover:text-slate-800 font-medium'
+                    }`}
+                  >
+                    {active && (
+                      <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 rounded-full bg-orange-600" />
+                    )}
+                    <span className={active ? 'text-orange-600' : 'text-slate-400'}>
+                      {item.icon}
+                    </span>
+                    <span className="text-[11px] leading-none">{item.shortLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        )}
       </div>
     </div>
   );
 }
 
+function MenuIcon()   { return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>; }
+function CloseIcon()  { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>; }
 function GridIcon()   { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>; }
 function TicketIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5v2M15 11v2M15 17v2M5 5h14a2 2 0 012 2v3a2 2 0 000 4v3a2 2 0 01-2 2H5a2 2 0 01-2-2v-3a2 2 0 000-4V7a2 2 0 012-2z"/></svg>; }
 function UserIcon()   { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>; }

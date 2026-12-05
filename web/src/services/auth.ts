@@ -6,11 +6,95 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public readonly status?: number,
-    public readonly data?: any
+    public readonly data?: any,
+    public readonly retryAfterSeconds?: number
   ) {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+export const PASSWORD_MIN_LENGTH = 10;
+export const PASSWORD_MAX_LENGTH = 100;
+export const PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s])\S{10,100}$/;
+export const PASSWORD_REQUIREMENT_TEXT =
+  'Mật khẩu cần ít nhất 10 ký tự, bao gồm chữ hoa, chữ thường, chữ số và ký tự đặc biệt.';
+
+export interface PasswordRuleChecks {
+  hasMinLen: boolean;
+  hasUpper: boolean;
+  hasLower: boolean;
+  hasDigit: boolean;
+  hasSpecial: boolean;
+  hasNoSpaces: boolean;
+}
+
+export function getPasswordRuleChecks(password: string): PasswordRuleChecks {
+  const pw = password || '';
+  return {
+    hasMinLen: pw.length >= PASSWORD_MIN_LENGTH,
+    hasUpper: /[A-Z]/.test(pw),
+    hasLower: /[a-z]/.test(pw),
+    hasDigit: /\d/.test(pw),
+    hasSpecial: /[^A-Za-z0-9\s]/.test(pw),
+    hasNoSpaces: !/\s/.test(pw),
+  };
+}
+
+export function validateStrongPassword(password: string): string | null {
+  if (!password) {
+    return 'Vui lòng nhập mật khẩu.';
+  }
+  if (password.length < PASSWORD_MIN_LENGTH) {
+    return `Mật khẩu phải có tối thiểu ${PASSWORD_MIN_LENGTH} ký tự.`;
+  }
+  if (password.length > PASSWORD_MAX_LENGTH) {
+    return `Mật khẩu không được vượt quá ${PASSWORD_MAX_LENGTH} ký tự.`;
+  }
+  if (/\s/.test(password)) {
+    return 'Mật khẩu không được chứa khoảng trắng.';
+  }
+  if (!/[A-Z]/.test(password)) {
+    return 'Mật khẩu phải chứa ít nhất 1 chữ cái viết hoa (A-Z).';
+  }
+  if (!/[a-z]/.test(password)) {
+    return 'Mật khẩu phải chứa ít nhất 1 chữ cái viết thường (a-z).';
+  }
+  if (!/\d/.test(password)) {
+    return 'Mật khẩu phải chứa ít nhất 1 chữ số (0-9).';
+  }
+  if (!/[^A-Za-z0-9\s]/.test(password)) {
+    return 'Mật khẩu phải chứa ít nhất 1 ký tự đặc biệt (VD: @, #, $, !, %, ...).';
+  }
+  return null;
+}
+
+function extractRetryAfterSeconds(response: Response, message?: string): number {
+  const header = response.headers.get('Retry-After');
+  if (header) {
+    const asNum = Number(header.trim());
+    if (Number.isFinite(asNum) && asNum > 0) {
+      return Math.ceil(asNum);
+    }
+    const asDate = Date.parse(header);
+    if (!Number.isNaN(asDate)) {
+      const diffSec = Math.ceil((asDate - Date.now()) / 1000);
+      if (diffSec > 0) return diffSec;
+    }
+  }
+  if (message) {
+    const secMatch = message.match(/(\d+)\s*(giây|s\b|sec)/i);
+    if (secMatch) {
+      const s = Number(secMatch[1]);
+      if (s > 0) return s;
+    }
+    const minMatch = message.match(/(\d+)\s*(phút|p\b|min)/i);
+    if (minMatch) {
+      const m = Number(minMatch[1]);
+      if (m > 0) return m * 60;
+    }
+  }
+  return 120;
 }
 
 export interface ApiResponse<T = any> {
@@ -65,6 +149,7 @@ export interface UserProfile {
 }
 
 export interface UpdateProfilePayload {
+  email?: string;
   fullName: string;
   phoneNumber: string;
   address: string;
@@ -443,10 +528,18 @@ async function request<T>(
   }
 
   const payload = (await response.json().catch(() => null)) as ApiResponse<T> | null;
-  const message = payload?.message || `Yêu cầu thất bại (${response.status})`;
+  const isRateLimited = response.status === 429;
+  const retryAfterSeconds = isRateLimited
+    ? extractRetryAfterSeconds(response, payload?.message)
+    : undefined;
+  const message =
+    payload?.message ||
+    (isRateLimited
+      ? 'Bạn đã nhập sai mật khẩu quá 5 lần. Tài khoản tạm khóa đăng nhập trong 2 phút, vui lòng thử lại sau.'
+      : `Yêu cầu thất bại (${response.status})`);
 
   if (!response.ok || (payload && payload.success === false)) {
-    throw new ApiError(message, response.status, payload);
+    throw new ApiError(message, response.status, payload, retryAfterSeconds);
   }
 
   return payload || { success: true };
@@ -464,7 +557,7 @@ export async function login(payload: LoginPayload): Promise<LoginData> {
   const res = await request<LoginData>('/api/v1/auth/login', {
     method: 'POST',
     body: JSON.stringify({
-      email: payload.email.trim(),
+      email: payload.email.trim().toLowerCase(),
       password: payload.password,
     }),
   });
@@ -522,7 +615,7 @@ export async function register(payload: RegisterPayload): Promise<void> {
   await request<void>('/api/v1/auth/register', {
     method: 'POST',
     body: JSON.stringify({
-      email: payload.email.trim(),
+      email: payload.email.trim().toLowerCase(),
       password: payload.password,
       fullName: payload.fullName.trim(),
       phoneNumber: payload.phoneNumber.replace(/\s/g, ''),
@@ -571,8 +664,9 @@ export async function resetPassword(
   if (!firebaseIdToken || !firebaseIdToken.trim()) {
     throw new ApiError('Thiếu mã xác thực Firebase ID Token.');
   }
-  if (!newPassword || newPassword.length < 6) {
-    throw new ApiError('Mật khẩu mới phải có tối thiểu 6 ký tự.');
+  const pwErr = validateStrongPassword(newPassword);
+  if (pwErr) {
+    throw new ApiError(pwErr);
   }
   await request<void>('/api/v1/auth/reset-password', {
     method: 'POST',
@@ -591,7 +685,7 @@ export async function resendOtp(payload: ResendOtpPayload): Promise<void> {
   await request<void>('/api/v1/auth/resend-otp', {
     method: 'POST',
     body: JSON.stringify({
-      email: payload.email.trim(),
+      email: payload.email.trim().toLowerCase(),
     }),
   });
 }
@@ -604,7 +698,7 @@ export async function verifyEmail(payload: VerifyEmailPayload): Promise<void> {
   await request<void>('/api/v1/auth/verify-email', {
     method: 'POST',
     body: JSON.stringify({
-      email: payload.email.trim(),
+      email: payload.email.trim().toLowerCase(),
       otp: payload.otp.trim(),
     }),
   });
@@ -642,10 +736,15 @@ export async function updateProfile(payload: UpdateProfilePayload, token?: strin
     headers.Authorization = `Bearer ${token}`;
   }
 
+  const bodyPayload: UpdateProfilePayload = {
+    ...payload,
+    ...(payload.email !== undefined ? { email: payload.email.trim().toLowerCase() } : {}),
+  };
+
   const res = await request<UserProfile>('/api/v1/profile', {
     method: 'PUT',
     headers,
-    body: JSON.stringify(payload),
+    body: JSON.stringify(bodyPayload),
   });
 
   if (!res.data) {

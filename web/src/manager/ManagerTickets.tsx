@@ -168,6 +168,8 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
         }
       } else if (statusF === 'ASSIGNED') {
         if (!['ASSIGNED', 'OPEN'].includes(st)) return false;
+      } else if (statusF === 'IN_PROGRESS') {
+        if (!['IN_PROGRESS', 'ASSIGNED', 'OPEN'].includes(st)) return false;
       } else if (st !== statusF) {
         return false;
       }
@@ -372,8 +374,8 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
         </div>
       )}
 
-      {/* 8 Thẻ Đủ Trạng Thái Trên Cùng 1 Hàng Ngang (Scale tinh gọn, hover rõ, không biến dạng) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 xl:gap-2.5">
+      {/* 7 Thẻ Đủ Trạng Thái Trên Cùng 1 Hàng Ngang (Đã gộp Đã phân công vào Đang xử lý) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 xl:gap-2.5">
         {[
           {
             key: 'all' as ManagerStatusCardKey,
@@ -388,15 +390,9 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
             sub: 'Chờ điều phối',
           },
           {
-            key: 'ASSIGNED' as ManagerStatusCardKey,
-            label: 'Đã phân công',
-            val: assignedCount,
-            sub: 'Đã giao cán bộ',
-          },
-          {
             key: 'IN_PROGRESS' as ManagerStatusCardKey,
             label: 'Đang xử lý',
-            val: inProgressOnlyCount,
+            val: assignedCount + inProgressOnlyCount,
             sub: 'Tại hiện trường',
           },
           {

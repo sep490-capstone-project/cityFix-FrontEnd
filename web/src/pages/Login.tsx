@@ -1,7 +1,15 @@
 import { useState, useEffect, useRef } from 'react';
 import cityfixLogo from '../assets/cityfix-logo.png';
 import registerBackground from '../assets/register-city-background.jpg';
-import { login, decodeJwt, ApiError, getProfile, resetPassword } from '../services';
+import {
+  login,
+  decodeJwt,
+  ApiError,
+  getProfile,
+  resetPassword,
+  validateStrongPassword,
+  getPasswordRuleChecks,
+} from '../services';
 import { setDocumentTitle } from '../components/PageHeader';
 import {
   loadFirebaseSdk,
@@ -26,6 +34,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
   const [error, setError] = useState('');
   const [successBanner, setSuccessBanner] = useState('');
   const [loading, setLoading] = useState(false);
+  const [lockSeconds, setLockSeconds] = useState(0);
 
   // Luồng Quên mật khẩu (3 bước qua Firebase SMS OTP -> POST /api/v1/auth/reset-password)
   const [resetMode, setResetMode] = useState(false);
@@ -53,6 +62,19 @@ export default function Login({ onLogin, onGoRegister }: Props) {
       return () => clearTimeout(t);
     }
   }, [resendTimer]);
+
+  useEffect(() => {
+    if (lockSeconds > 0) {
+      const t = setTimeout(() => setLockSeconds((s) => Math.max(0, s - 1)), 1000);
+      return () => clearTimeout(t);
+    }
+  }, [lockSeconds]);
+
+  const formatCountdown = (secs: number) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
 
   useEffect(() => {
     return () => {
@@ -178,12 +200,9 @@ export default function Login({ onLogin, onGoRegister }: Props) {
       setResetError('Phiên xác thực OTP không hợp lệ hoặc đã hết hạn. Vui lòng xác thực lại số điện thoại.');
       return;
     }
-    if (newPassword.length < 6) {
-      setResetError('Mật khẩu mới phải có tối thiểu 6 ký tự.');
-      return;
-    }
-    if (newPassword.length > 100) {
-      setResetError('Mật khẩu mới không được vượt quá 100 ký tự.');
+    const pwErr = validateStrongPassword(newPassword);
+    if (pwErr) {
+      setResetError(pwErr);
       return;
     }
     if (newPassword !== confirmNewPassword) {
@@ -233,15 +252,16 @@ export default function Login({ onLogin, onGoRegister }: Props) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (lockSeconds > 0) return;
     setError('');
     setSuccessBanner('');
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!normalizedEmail || !password) {
       setError('Vui lòng nhập đầy đủ email và mật khẩu.');
       return;
     }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       setError('Địa chỉ email không đúng định dạng.');
       return;
     }
@@ -249,7 +269,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
     setLoading(true);
 
     try {
-      const res = await login({ email, password });
+      const res = await login({ email: normalizedEmail, password });
 
       // Decode JWT token để lấy role hoặc userId nếu có
       const decoded = decodeJwt(res.accessToken);
@@ -290,19 +310,29 @@ export default function Login({ onLogin, onGoRegister }: Props) {
         role = 'STAFF';
       }
 
-      const uid = decoded?.userId || decoded?.sub || decoded?.id || email;
-      onLogin(email.trim(), role, uid);
+      const uid = decoded?.userId || decoded?.sub || decoded?.id || normalizedEmail;
+      setLockSeconds(0);
+      onLogin(normalizedEmail, role, uid);
     } catch (err: any) {
       console.warn('⚠️ Login API error:', err);
-      const msg = err instanceof ApiError ? err.message : 'Đăng nhập không thành công. Vui lòng thử lại.';
-      setError(msg);
+      if (err instanceof ApiError && err.status === 429) {
+        const waitSec = err.retryAfterSeconds || 120;
+        setLockSeconds(waitSec);
+        setError(
+          err.message ||
+            'Bạn đã nhập sai mật khẩu quá 5 lần. Tài khoản tạm khóa đăng nhập trong 2 phút, vui lòng thử lại sau.'
+        );
+      } else {
+        const msg = err instanceof ApiError ? err.message : 'Đăng nhập không thành công. Vui lòng thử lại.';
+        setError(msg);
+      }
     } finally {
       setLoading(false);
     }
   }
 
   return (
-    <div className="min-h-screen bg-[#f8fafc] flex items-center justify-center relative overflow-hidden select-none">
+    <div className="min-h-[100dvh] bg-[#f8fafc] flex items-center justify-center relative overflow-x-hidden overflow-y-auto select-none">
       {/* 1. NỀN THÀNH PHỐ VIỆT NAM HIỆN ĐẠI */}
       <img
         src={registerBackground}
@@ -525,7 +555,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                         setError('');
                       }}
                       placeholder="admin@cityfix.gov.vn"
-                      className="w-full bg-slate-50/90 border border-slate-300 rounded-xl pl-9 pr-3.5 py-2.5 text-[13px] text-slate-800 placeholder-slate-400 outline-none focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-500/15 transition-all"
+                      className="w-full bg-slate-50/90 border border-slate-300 rounded-xl pl-9 pr-3.5 py-2.5 text-[16px] sm:text-[13px] text-slate-800 placeholder-slate-400 outline-none focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-500/15 transition-all"
                     />
                   </div>
                 </div>
@@ -559,7 +589,7 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                         setError('');
                       }}
                       placeholder="••••••••••••"
-                      className="w-full bg-slate-50/90 border border-slate-300 rounded-xl pl-9 pr-9 py-2.5 text-[13px] text-slate-800 placeholder-slate-400 outline-none focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-500/15 transition-all"
+                      className="w-full bg-slate-50/90 border border-slate-300 rounded-xl pl-9 pr-9 py-2.5 text-[16px] sm:text-[13px] text-slate-800 placeholder-slate-400 outline-none focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-500/15 transition-all"
                     />
                     <button
                       type="button"
@@ -581,18 +611,23 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                   </div>
                 </div>
 
-                {/* Error Message */}
+                {/* Error / Rate-limit Message */}
                 {error && (
-                  <div className="rounded-xl border border-red-200 bg-red-50 p-2.5">
+                  <div className="rounded-xl border border-red-200 bg-red-50 p-2.5 space-y-1">
                     <p className="text-[12px] font-medium text-red-600">{error}</p>
+                    {lockSeconds > 0 && (
+                      <p className="text-[11px] font-bold text-red-700">
+                        Vui lòng chờ <span className="font-mono">{formatCountdown(lockSeconds)}</span> trước khi thử đăng nhập lại.
+                      </p>
+                    )}
                   </div>
                 )}
 
                 {/* Button Đăng nhập */}
                 <button
                   type="submit"
-                  disabled={loading}
-                  className="w-full relative group overflow-hidden rounded-xl py-2.5 px-4 active:scale-[0.98] transition-all duration-200 shadow-md hover:shadow-orange-500/25 disabled:opacity-60 cursor-pointer mt-1"
+                  disabled={loading || lockSeconds > 0}
+                  className="w-full relative group overflow-hidden rounded-xl py-2.5 px-4 active:scale-[0.98] transition-all duration-200 shadow-md hover:shadow-orange-500/25 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer mt-1"
                 >
                   <div className="absolute inset-0 bg-gradient-to-r from-[#ea580c] to-[#f97316] group-hover:from-[#c2410c] group-hover:to-[#ea580c] transition-all" />
                   <div className="absolute inset-0 opacity-0 group-hover:opacity-15 bg-gradient-to-r from-transparent via-white to-transparent transition-opacity" />
@@ -605,6 +640,8 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                         </svg>
                         <span>Đang xác thực...</span>
                       </>
+                    ) : lockSeconds > 0 ? (
+                      <span>Tạm khóa đăng nhập ({formatCountdown(lockSeconds)})</span>
                     ) : (
                       <>
                         <span>Đăng nhập</span>
@@ -763,9 +800,34 @@ export default function Login({ onLogin, onGoRegister }: Props) {
                         setNewPassword(e.target.value);
                         setResetError('');
                       }}
-                      placeholder="Tối thiểu 6 ký tự"
+                      placeholder="Tối thiểu 10 ký tự (Hoa, thường, số, đặc biệt)"
                       className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3.5 py-2.5 text-[13px] text-slate-800 outline-none focus:border-orange-500"
                     />
+                    {(() => {
+                      const checks = getPasswordRuleChecks(newPassword);
+                      const rules = [
+                        { ok: checks.hasMinLen, label: '≥ 10 ký tự' },
+                        { ok: checks.hasUpper, label: 'Chữ hoa' },
+                        { ok: checks.hasLower, label: 'Chữ thường' },
+                        { ok: checks.hasDigit, label: 'Chữ số' },
+                        { ok: checks.hasSpecial, label: 'Ký tự đặc biệt' },
+                      ];
+                      return (
+                        <div className="rounded-xl bg-slate-50 border border-slate-200/80 px-3 py-2 flex flex-wrap gap-x-2.5 gap-y-1">
+                          {rules.map((r) => (
+                            <span
+                              key={r.label}
+                              className={`text-[10.5px] font-medium inline-flex items-center gap-1 ${
+                                r.ok ? 'text-emerald-600' : 'text-slate-400'
+                              }`}
+                            >
+                              <span>{r.ok ? '✓' : '•'}</span>
+                              <span>{r.label}</span>
+                            </span>
+                          ))}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="space-y-1.5">

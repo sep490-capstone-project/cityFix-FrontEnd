@@ -295,7 +295,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
     let base = tickets;
     if (activeTab === 'INITIATED') base = initiatedList;
     else if (activeTab === 'ASSIGNED') base = assignedList;
-    else if (activeTab === 'IN_PROGRESS') base = inProgressOnlyList;
+    else if (activeTab === 'IN_PROGRESS') base = [...assignedList, ...inProgressOnlyList];
     else if (activeTab === 'RESOLVED') base = resolvedOnlyList;
     else if (activeTab === 'COMPLETED') base = completedOnlyList;
     else if (activeTab === 'REJECTED') base = rejectedOnlyList;
@@ -568,10 +568,10 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
       )}
 
       {/* =========================================================================
-          3. 8 THẺ ĐỦ TRẠNG THÁI TRÊN CÙNG 1 HÀNG NGANG (SCALE TINH GỌN, HOVER RÕ, KHÔNG BIẾN DẠNG)
+          3. 7 THẺ ĐỦ TRẠNG THÁI TRÊN CÙNG 1 HÀNG NGANG (ĐÃ GỘP ĐÃ PHÂN CÔNG VÀO ĐANG XỬ LÝ)
          ========================================================================= */}
       <div className="space-y-4">
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 xl:gap-2.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 xl:gap-2.5">
           {[
             {
               key: 'all' as TicketTabKey,
@@ -586,15 +586,9 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
               sub: unassignedCount > 0 ? `${unassignedCount} chưa gán đơn vị` : 'Chờ xét duyệt',
             },
             {
-              key: 'ASSIGNED' as TicketTabKey,
-              label: 'Đã phân công',
-              val: assignedCount,
-              sub: 'Đã giao đơn vị',
-            },
-            {
               key: 'IN_PROGRESS' as TicketTabKey,
               label: 'Đang xử lý',
-              val: inProgressOnlyCount,
+              val: inProgressTickets,
               sub: 'Tại hiện trường',
             },
             {
