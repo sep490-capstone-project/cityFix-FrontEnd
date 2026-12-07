@@ -37,7 +37,7 @@ const ACTION_LABEL: Record<string, string> = {
 };
 
 const STEP_STATUS_BADGE: Record<string, { label: string; cls: string }> = {
-  COMPLETED:   { label: 'Đã hoàn thành', cls: 'bg-slate-100 text-slate-800 border-slate-300' },
+  COMPLETED:   { label: 'Đã hoàn thành', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   RESOLVED:    { label: 'Đã giải quyết', cls: 'bg-orange-100 text-orange-800 border-orange-300' },
   IN_PROGRESS: { label: 'Đang xử lý',    cls: 'bg-orange-50 text-orange-700 border-orange-200' },
   ASSIGNED:    { label: 'Đã phân công',  cls: 'bg-orange-50 text-orange-700 border-orange-200' },

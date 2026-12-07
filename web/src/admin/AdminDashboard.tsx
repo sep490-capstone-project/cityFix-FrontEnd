@@ -729,7 +729,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
               {completedTickets > 0 && (
                 <div
                   title={`Đã hoàn tất (Đã giải quyết & Hoàn thành): ${completedTickets} hồ sơ (${completionRate}%)`}
-                  className="h-full bg-orange-600 transition-all duration-500"
+                  className="h-full bg-emerald-500 transition-all duration-500"
                   style={{ width: `${Math.max(2, completionRate)}%` }}
                 />
               )}
@@ -758,7 +758,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
 
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[11px] font-semibold text-slate-600">
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-orange-600" />
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
                 Đã hoàn tất: <strong className="text-slate-900">{completedTickets}</strong> ({completionRate}%)
               </span>
               <span className="inline-flex items-center gap-1.5">

@@ -1,5 +1,6 @@
 import { createSlice, PayloadAction } from '@reduxjs/toolkit';
 import { SettingsTab } from '../admin/AdminSettings';
+import { getAccessToken, decodeJwt } from '../services';
 
 interface AppState {
   currentPage: 'dashboard' | 'tickets' | 'ticket-detail' | 'analytics' | 'users' | 'settings' | 'steps' | 'ai-prompts';
@@ -10,13 +11,43 @@ interface AppState {
   userId: string;
 }
 
+function resolveInitialUserFromToken(): Pick<AppState, 'userEmail' | 'userRole' | 'userId'> {
+  try {
+    const token = getAccessToken();
+    if (!token) return { userEmail: '', userRole: 'ADMIN', userId: '' };
+    const decoded = decodeJwt(token);
+    if (!decoded) return { userEmail: '', userRole: 'ADMIN', userId: '' };
+    const email = decoded.sub || decoded.email || '';
+    const roleCandidate =
+      decoded.role ||
+      (Array.isArray(decoded.roles) ? decoded.roles[0] : decoded.roles) ||
+      decoded.roleName ||
+      (Array.isArray(decoded.authorities) ? decoded.authorities[0] : decoded.authorities) ||
+      decoded['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] ||
+      decoded.scope ||
+      '';
+    const rawRole = String(roleCandidate).toUpperCase();
+    const userRole: AppState['userRole'] = rawRole.includes('MANAGER')
+      ? 'MANAGER'
+      : rawRole.includes('STAFF')
+      ? 'STAFF'
+      : 'ADMIN';
+    const userId = decoded.userId || decoded.sub || '';
+    return { userEmail: email, userRole, userId };
+  } catch {
+    return { userEmail: '', userRole: 'ADMIN', userId: '' };
+  }
+}
+
+const initialUser = resolveInitialUserFromToken();
+
 const initialState: AppState = {
   currentPage: 'dashboard',
   selectedTicketId: null,
   settingsTab: 'categories',
-  userEmail: '',
-  userRole: 'ADMIN',
-  userId: '',
+  userEmail: initialUser.userEmail,
+  userRole: initialUser.userRole,
+  userId: initialUser.userId,
 };
 
 export const appSlice = createSlice({
@@ -48,6 +79,7 @@ export const appSlice = createSlice({
       state.userRole = 'ADMIN';
       state.userId = '';
       state.currentPage = 'dashboard';
+      state.selectedTicketId = null;
     },
   },
 });

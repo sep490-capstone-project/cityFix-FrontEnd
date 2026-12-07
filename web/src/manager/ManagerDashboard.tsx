@@ -767,7 +767,7 @@ export default function ManagerDashboard({
               <span className="font-bold text-slate-800">Tiến độ giải quyết của đơn vị</span>
               <div className="flex items-center gap-3 flex-wrap text-[11px] font-semibold text-slate-600">
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-orange-600" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
                   Hoàn thành: <strong className="text-slate-900">{completedTickets.length}</strong> ({resolutionMetrics.completedPct}%)
                 </span>
                 <span className="flex items-center gap-1.5">
@@ -793,7 +793,7 @@ export default function ManagerDashboard({
             <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex gap-0.5">
               <div
                 title={`Hoàn thành: ${completedTickets.length}`}
-                className="h-full bg-orange-600 transition-all duration-500"
+                className="h-full bg-emerald-500 transition-all duration-500"
                 style={{ width: `${resolutionMetrics.completedPct}%` }}
               />
               <div

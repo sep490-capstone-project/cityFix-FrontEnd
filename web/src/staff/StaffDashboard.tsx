@@ -509,7 +509,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
               </span>
               <div className="flex items-center gap-3 flex-wrap text-[11px] font-semibold text-slate-600">
                 <span className="flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-orange-600" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
                   Đã hoàn thành: <strong className="text-slate-900">{completedTickets.length}</strong> ({completionRate}%)
                 </span>
                 <span className="flex items-center gap-1.5">
@@ -526,7 +526,7 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
             <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex gap-0.5">
               <div
                 title={`Đã hoàn thành: ${completedTickets.length}`}
-                className="h-full bg-orange-600 transition-all duration-500"
+                className="h-full bg-emerald-500 transition-all duration-500"
                 style={{ width: `${completionRate}%` }}
               />
               <div
@@ -581,44 +581,49 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
 
           return (
             <div
-              className={`rounded-2xl border px-5 py-3.5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+              className={`rounded-2xl border px-5 py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
                 vCount > 0
                   ? 'bg-red-50/60 border-red-200'
                   : 'bg-white border-slate-200'
               }`}
             >
-              <div className="flex items-start sm:items-center gap-3 min-w-0">
+              <div className="flex items-start sm:items-center gap-4 min-w-0">
                 <div
-                  className={`w-10 h-10 rounded-xl border flex flex-col items-center justify-center flex-shrink-0 ${
+                  className={`min-w-[84px] px-3.5 py-2.5 rounded-2xl border shadow-2xs flex flex-col items-center justify-center flex-shrink-0 ${
                     vCount > 0
                       ? 'bg-white border-red-200 text-red-600'
                       : 'bg-emerald-50 border-emerald-200 text-emerald-600'
                   }`}
                 >
-                  <span className="font-display text-base font-extrabold leading-none tabular-nums">
+                  <span className="font-display text-2xl font-extrabold leading-none tabular-nums">
                     {loadingViolations ? '…' : vCount}
                   </span>
-                  <span className="text-[9px] font-bold uppercase tracking-tight mt-0.5">
-                    trễ hạn
+                  <span className="text-[11px] font-bold uppercase tracking-wide whitespace-nowrap mt-1">
+                    {vCount > 0 ? 'Trễ hạn' : 'Đúng hạn'}
                   </span>
                 </div>
 
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[13px] font-bold text-slate-900">
+                    <span className="text-[14px] font-bold text-slate-900">
                       Thống kê trễ deadline cá nhân (Tháng {String(vMonth).padStart(2, '0')}/{vYear})
                     </span>
                     <span
-                      className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                      className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
                         vCount > 0
-                          ? 'bg-red-100 text-red-700 border-red-200'
+                          ? 'bg-red-100/90 text-red-700 border-red-200'
                           : 'bg-emerald-50 text-emerald-700 border-emerald-200'
                       }`}
                     >
-                      {vCount > 0 ? `${vCount} lần trễ` : 'Đúng hạn 100%'}
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
+                          vCount > 0 ? 'bg-red-500' : 'bg-emerald-500'
+                        }`}
+                      />
+                      <span>{vCount > 0 ? `${vCount} lần trễ` : 'Đúng hạn 100%'}</span>
                     </span>
                   </div>
-                  <p className="text-[12px] text-slate-600 mt-0.5 truncate">
+                  <p className="text-[12.5px] text-slate-600 mt-1 truncate">
                     {loadingViolations
                       ? 'Đang tải thống kê trễ deadline trong tháng...'
                       : vCount === 0
