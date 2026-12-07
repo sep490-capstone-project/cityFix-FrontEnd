@@ -1610,7 +1610,7 @@ export async function upvoteTicket(
   if (!response.ok || (payload && payload.success === false)) {
     throw new ApiError(
       payload?.message ||
-      `Đồng tình thất bại (${response.status})`,
+      `Theo dõi sự cố thất bại (${response.status})`,
       response.status
     );
   }
@@ -2405,7 +2405,7 @@ export async function getMyUpvotedTickets(
   if (!response.ok || !payload?.success) {
     const defaultMsg = response.status >= 500
       ? 'Máy chủ backend đang gặp sự cố tạm thời (500). Vui lòng thử lại sau.'
-      : `Không thể tải danh sách hồ sơ báo cáo đã đồng tình (${response.status})`;
+      : `Không thể tải danh sách hồ sơ đang theo dõi (${response.status})`;
     throw new ApiError(
       payload?.message && payload?.message !== 'An unexpected error occurred'
         ? payload.message

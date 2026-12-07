@@ -39,8 +39,8 @@ export const QUICK_SUGGESTIONS: Array<{ id: string; label: string; prompt: strin
   },
   {
     id: 'duplicate-upvote',
-    label: 'Đồng tình sự cố trùng lặp 50m',
-    prompt: 'Tính năng phát hiện sự cố trùng lặp trong bán kính 50m và Đồng tình hoạt động thế nào?',
+    label: 'Theo dõi sự cố trùng lặp 50m',
+    prompt: 'Tính năng phát hiện sự cố trùng lặp trong bán kính 50m và Theo dõi hoạt động thế nào?',
   },
   {
     id: 'cancel-rate',

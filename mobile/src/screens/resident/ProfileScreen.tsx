@@ -1540,11 +1540,11 @@ export default function ProfileScreen({
                 <View style={styles.termsSectionHeader}>
                   <Ionicons name="people-outline" size={17} color="#9333ea" />
                   <Text style={styles.termsSectionTitle}>
-                    5. Quyền Đồng tình (Upvote) & Giám sát cộng đồng
+                    5. Quyền Theo dõi sự cố & Giám sát cộng đồng
                   </Text>
                 </View>
                 <Text style={styles.termsSectionBody}>
-                  • Công dân có quyền xem các sự cố đang xử lý trên bản đồ khu vực và bấm "Đồng tình" (Upvote) cho các sự cố nghiêm trọng để giúp cơ quan quản lý ưu tiên nguồn lực khắc phục sớm.
+                  • Công dân có quyền xem các sự cố đang xử lý trên bản đồ khu vực và bấm "Theo dõi" các sự cố nghiêm trọng để nhận cập nhật tiến độ và giúp cơ quan quản lý ưu tiên nguồn lực khắc phục sớm.
                 </Text>
               </View>
             </ScrollView>

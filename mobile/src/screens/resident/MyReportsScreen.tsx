@@ -241,7 +241,7 @@ export default function MyReportsScreen({ navigate, authUser, openTicket, filter
         err?.message ||
         (activeTab === 'my_reports'
           ? 'Không thể tải danh sách báo cáo từ máy chủ.'
-          : 'Không thể tải danh sách hồ sơ báo cáo đã đồng tình từ máy chủ.')
+          : 'Không thể tải danh sách hồ sơ đang theo dõi từ máy chủ.')
       );
     } finally {
       setLoading(false);
@@ -379,11 +379,11 @@ export default function MyReportsScreen({ navigate, authUser, openTicket, filter
         <View style={styles.headerTitleRow}>
           <View style={styles.orangeIndicator} />
           <Text style={styles.headerTitle}>
-            {activeTab === 'my_reports' ? 'HỒ SƠ BÁO CÁO CỦA TÔI' : 'HỒ SƠ BÁO CÁO TÔI ĐÃ ĐỒNG TÌNH'}
+            {activeTab === 'my_reports' ? 'HỒ SƠ BÁO CÁO CỦA TÔI' : 'HỒ SƠ SỰ CỐ ĐANG THEO DÕI'}
           </Text>
         </View>
         <Text style={styles.headerSub}>
-          {authUser?.fullName ?? 'Người dân'} · {tickets.length} {activeTab === 'my_reports' ? 'hồ sơ báo cáo' : 'hồ sơ đã đồng tình'}
+          {authUser?.fullName ?? 'Người dân'} · {tickets.length} {activeTab === 'my_reports' ? 'hồ sơ báo cáo' : 'hồ sơ đang theo dõi'}
         </Text>
 
         {/* Tab switch */}
@@ -423,12 +423,12 @@ export default function MyReportsScreen({ navigate, authUser, openTicket, filter
             activeOpacity={0.8}
           >
             <Ionicons
-              name="thumbs-up"
+              name="bookmark"
               size={15}
               color={activeTab === 'upvoted' ? '#ea580c' : '#64748b'}
             />
             <Text style={[styles.tabSwitchText, activeTab === 'upvoted' && styles.tabSwitchTextActive]}>
-              Hồ sơ báo cáo đã đồng tình
+              Hồ sơ đang theo dõi
             </Text>
           </TouchableOpacity>
         </View>
@@ -521,7 +521,7 @@ export default function MyReportsScreen({ navigate, authUser, openTicket, filter
             <View style={styles.emptyContainer}>
               <View style={styles.emptyIconBox}>
                 <Ionicons
-                  name={activeTab === 'my_reports' ? 'document-text-outline' : 'thumbs-up-outline'}
+                  name={activeTab === 'my_reports' ? 'document-text-outline' : 'bookmark-outline'}
                   size={32}
                   color="#94a3b8"
                 />
@@ -530,7 +530,7 @@ export default function MyReportsScreen({ navigate, authUser, openTicket, filter
                 {filter === 'all'
                   ? (activeTab === 'my_reports'
                       ? 'Bạn chưa gửi báo cáo sự cố nào'
-                      : 'Bạn chưa đồng tình sự cố nào')
+                      : 'Bạn chưa theo dõi sự cố nào')
                   : 'Không tìm thấy hồ sơ báo cáo ở trạng thái này'}
               </Text>
               {filter === 'all' ? (

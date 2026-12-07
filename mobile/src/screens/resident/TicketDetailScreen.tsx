@@ -619,8 +619,8 @@ export default function TicketDetailScreen({
                 </View>
 
                 <View style={styles.upvoteChip}>
-                  <Feather name="thumbs-up" size={12} color="#f97316" />
-                  <Text style={styles.upvoteChipText}>{ticket.upvotes} đồng tình</Text>
+                  <Feather name="bookmark" size={12} color="#f97316" />
+                  <Text style={styles.upvoteChipText}>{ticket.upvotes} theo dõi</Text>
                 </View>
               </TouchableOpacity>
 
@@ -665,8 +665,8 @@ export default function TicketDetailScreen({
                   </Text>
                 </View>
                 <View style={styles.upvoteChipInline}>
-                  <Feather name="thumbs-up" size={12} color="#f97316" />
-                  <Text style={styles.upvoteChipText}>{ticket.upvotes} đồng tình</Text>
+                  <Feather name="bookmark" size={12} color="#f97316" />
+                  <Text style={styles.upvoteChipText}>{ticket.upvotes} theo dõi</Text>
                 </View>
               </View>
             </View>
@@ -955,12 +955,12 @@ export default function TicketDetailScreen({
 
           {/* Upvote Info Banner */}
           <View style={styles.upvoteBanner}>
-            <Feather name="thumbs-up" size={16} color="#f97316" />
+            <Feather name="bookmark" size={16} color="#f97316" />
             <Text style={styles.upvoteBannerText}>
               <Text style={{ fontWeight: '700', color: '#ea580c' }}>
                 {ticket.upvotes} người
               </Text>{' '}
-              đã đồng tình hồ sơ báo cáo này — được xếp ưu tiên xử lý cao hơn.
+              đang theo dõi hồ sơ báo cáo này — được xếp ưu tiên xử lý cao hơn.
             </Text>
           </View>
 

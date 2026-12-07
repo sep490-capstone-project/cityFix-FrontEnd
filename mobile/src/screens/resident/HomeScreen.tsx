@@ -349,15 +349,15 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
           )
         );
         Alert.alert(
-          'Đã ghi nhận đồng tình',
-          'Cảm ơn bạn đã đóng góp tiếng nói cộng đồng để sự cố sớm được ưu tiên xử lý.'
+          'Đã theo dõi sự cố',
+          'Bạn sẽ nhận được cập nhật tiến độ và giúp sự cố sớm được ưu tiên xử lý.'
         );
       } catch (err: any) {
         const msg = err?.message || '';
         if (msg.toLowerCase().includes('đã') || msg.toLowerCase().includes('already')) {
           setUpvotedIds((prev) => ({ ...prev, [ticketId]: true }));
         }
-        Alert.alert('Thông báo', msg || 'Không thể đồng tình sự cố này.');
+        Alert.alert('Thông báo', msg || 'Không thể theo dõi sự cố này.');
       } finally {
         setUpvotingId(null);
       }
@@ -549,7 +549,7 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
       }
     });
 
-    // C. Sự cố người dùng đã đồng tình (GET /api/v1/tickets/my-upvoted)
+    // C. Sự cố người dùng đang theo dõi (GET /api/v1/tickets/my-upvoted)
     upvotedTickets.forEach((t) => {
       const cat =
         t.categories?.[0]?.categoryName ||
@@ -560,7 +560,7 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
         id: `upv-${t.id}`,
         user: 'Bạn',
         avatar: getInitials(authUser?.fullName || 'Bạn'),
-        action: `đã đồng tình sự cố ${cat.toLowerCase()}`,
+        action: `đang theo dõi sự cố ${cat.toLowerCase()}`,
         loc: t.address || 'Khu vực lân cận',
         time: formatRelativeTime(t.createdAt),
         timestamp: ts,
@@ -1136,7 +1136,7 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
                     </View>
                     <View style={styles.upvoteBadge}>
                       <Feather
-                        name="thumbs-up"
+                        name="bookmark"
                         size={10}
                         color={isUpvoted ? '#16a34a' : '#f97316'}
                       />
@@ -1146,7 +1146,7 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
                           isUpvoted && { color: '#16a34a' },
                         ]}
                       >
-                        {`${t.upvoteCount ?? 0} lượt`}
+                        {`${t.upvoteCount ?? 0} theo dõi`}
                       </Text>
                     </View>
 
@@ -1185,8 +1185,8 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
                             {isUpvoting
                               ? 'Đang gửi...'
                               : isUpvoted
-                              ? '✓ Đã đồng tình'
-                              : 'Đồng tình'}
+                              ? '✓ Đang theo dõi'
+                              : 'Theo dõi'}
                           </Text>
                         </TouchableOpacity>
                       </View>
