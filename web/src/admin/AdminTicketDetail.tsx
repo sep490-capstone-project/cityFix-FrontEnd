@@ -14,6 +14,7 @@ import {
 } from '../services';
 import { MapPinIcon, CameraIcon } from '../components/Icons';
 import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
+import { WorkflowDagGraph } from '../components';
 import { formatVnDateTime } from '../utils/datetime';
 
 interface Props {
@@ -546,70 +547,9 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                 </div>
               </div>
 
-              {/* Sơ đồ trực quan chuỗi bước xử lý (Horizontal Stepper Pipeline) */}
-              <div className="p-4 rounded-xl bg-slate-50/70 border border-gray-200/80 mb-4 overflow-x-auto scrollbar-thin">
-                <div className="flex items-center gap-2 min-w-max py-1">
-                  {steps.map((s, idx) => {
-                    const stKey = String(s.status || 'PENDING').toUpperCase();
-                    const isDone = stKey === 'COMPLETED' || stKey === 'RESOLVED';
-                    const isInProg = stKey === 'IN_PROGRESS' || stKey === 'ASSIGNED';
-
-                    return (
-                      <React.Fragment key={s.id || s.stepId || idx}>
-                        <div
-                          className={`w-44 p-3 rounded-xl border flex flex-col justify-between transition-all ${
-                            isDone
-                              ? 'bg-slate-100/90 border-slate-300 text-slate-900 shadow-2xs'
-                              : isInProg
-                              ? 'bg-orange-50/90 border-orange-300 text-orange-950 shadow-xs ring-2 ring-orange-500/15'
-                              : 'bg-white border-gray-200 text-gray-500'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-1 mb-1.5">
-                            <span
-                              className={`w-5 h-5 rounded-md flex items-center justify-center font-mono-cf text-[10px] font-bold ${
-                                isDone
-                                  ? 'bg-slate-800 text-white'
-                                  : isInProg
-                                  ? 'bg-orange-600 text-white animate-pulse'
-                                  : 'bg-gray-100 text-gray-500'
-                              }`}
-                            >
-                              {isDone ? '✓' : idx + 1}
-                            </span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                isDone
-                                  ? 'bg-white text-slate-700 border border-slate-200'
-                                  : isInProg
-                                  ? 'bg-orange-100 text-orange-700'
-                                  : 'bg-gray-100 text-gray-500'
-                              }`}
-                            >
-                              {isDone ? 'Xong' : isInProg ? 'Đang làm' : 'Chờ'}
-                            </span>
-                          </div>
-
-                          <div className="font-bold text-xs truncate text-gray-900" title={s.stepName}>
-                            {s.stepName || `Bước #${idx + 1}`}
-                          </div>
-
-                          <div className="text-[10px] text-gray-500 truncate mt-1">
-                            {s.assigneeName ? `Cán bộ kỹ thuật: ${s.assigneeName}` : 'Chưa phân công'}
-                          </div>
-                        </div>
-
-                        {idx < steps.length - 1 && (
-                          <div className="flex items-center text-gray-300 flex-shrink-0 px-0.5">
-                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                              <polyline points="9 18 15 12 9 6" />
-                            </svg>
-                          </div>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </div>
+              {/* Sơ đồ đồ thị phụ thuộc DAG thực tế theo dependsOnStepIds */}
+              <div className="p-3.5 rounded-xl bg-slate-50/70 border border-gray-200/80 mb-4">
+                <WorkflowDagGraph steps={steps} showAssignee />
               </div>
 
               <div className="space-y-3">

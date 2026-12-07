@@ -782,6 +782,12 @@ export default function ManagerDashboard({
                   <span className="w-2 h-2 rounded-full bg-slate-300" />
                   Chờ điều phối: <strong className="text-slate-900">{pendingDispatchTickets.length}</strong> ({resolutionMetrics.unassignedPct}%)
                 </span>
+                {rejectedTickets.length > 0 && (
+                  <span className="flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-red-400" />
+                    Từ chối / Hủy: <strong className="text-slate-900">{rejectedTickets.length}</strong> ({resolutionMetrics.rejectedPct}%)
+                  </span>
+                )}
               </div>
             </div>
             <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden flex gap-0.5">
@@ -805,6 +811,13 @@ export default function ManagerDashboard({
                 className="h-full bg-slate-300 transition-all duration-500"
                 style={{ width: `${resolutionMetrics.unassignedPct}%` }}
               />
+              {rejectedTickets.length > 0 && (
+                <div
+                  title={`Từ chối / Hủy: ${rejectedTickets.length}`}
+                  className="h-full bg-red-400 transition-all duration-500"
+                  style={{ width: `${resolutionMetrics.rejectedPct}%` }}
+                />
+              )}
             </div>
           </div>
 

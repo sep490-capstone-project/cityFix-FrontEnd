@@ -498,6 +498,59 @@ export function matchesLocation(actual?: string | null, selected?: string | null
   return actKey === selKey || actKey.includes(selKey) || selKey.includes(actKey);
 }
 
+const ADMIN_WARD_PREFIX_RE = /^(Phường|Xã|Thị trấn|Đặc khu|P\.|X\.|TT\.)\s+/i;
+const NON_WARD_PREFIX_RE = /^(Quận|Huyện|Thị xã|Thành phố|Tỉnh|TP\.|Q\.|H\.|TX\.)\s+/i;
+// Chỉ các từ khóa chắc chắn là địa chỉ đường/hẻm (dùng để kiểm tra cả chuỗi có tiền tố P./X.)
+const STRICT_STREET_RE = /(^|\s)(hẻm|hem|ngõ|ngo|ngách|ngach|kiệt|kiet|đường|duong|số\s+\d|so\s+\d|quốc lộ|quoc lo|tỉnh lộ|tinh lo)(\s|$|\d)/i;
+// Từ khóa mở rộng khi chuỗi KHÔNG có tiền tố Phường/Xã/P./X.
+const STREET_OR_LANDMARK_RE =
+  /(^|\s)(hẻm|hem|ngõ|ngo|ngách|ngach|kiệt|kiet|đường|duong|số\s+\d|so\s+\d|trường\s+(tiểu|trung|thpt|thcs|mầm|đại|cao)|truong\s+(tieu|trung|thpt|thcs|mam|dai|cao)|bệnh viện|benh vien|chung cư|chung cu|tòa nhà|toa nha|khu phố|khu pho|tổ\s+\d|to\s+\d|ấp\s+\d|ap\s+\d|quốc lộ|quoc lo|tỉnh lộ|tinh lo|đại lộ|dai lo|công viên|cong vien|ngã tư|nga tu|ngã ba|nga ba|vòng xoay|vong xoay|siêu thị|sieu thi|nhà hàng|nha hang|khách sạn|khach san|công ty|cong ty|học viện|hoc vien|đại học|dai hoc)(\s|$|\d)/i;
+
+/**
+ * Làm sạch và kiểm tra một chuỗi có thực sự là tên Phường / Xã / Thị trấn / Đặc khu hợp lệ hay không.
+ * Loại bỏ số nhà, tên hẻm, tên đường, tên trường học/địa điểm hoặc cấp Quận/Tỉnh bị lẫn vào dữ liệu ward.
+ * Giữ đầy đủ các phường/xã hợp lệ (kể cả P. Cầu Kiệu, P. Cầu Ông Lãnh, P. Chợ Quán, P. Chợ Lớn, P. Trường Thọ, Phường 1...).
+ */
+export function sanitizeAdminWard(rawWard?: string | null): string {
+  if (!rawWard) return '';
+  let candidate = String(rawWard).trim().replace(/\s+/g, ' ');
+  if (!candidate || candidate.toLowerCase() === 'chưa xác định' || candidate === '—' || candidate === '-') {
+    return '';
+  }
+
+  // Nếu chuỗi có dấu phẩy (địa chỉ ghép), chỉ lấy đoạn có tiền tố hành chính cấp Phường/Xã
+  if (candidate.includes(',')) {
+    const parts = candidate
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const explicit = parts.find((p) => ADMIN_WARD_PREFIX_RE.test(p));
+    if (!explicit) return '';
+    candidate = explicit;
+  }
+
+  const hasExplicitWardPrefix = ADMIN_WARD_PREFIX_RE.test(candidate);
+  if (hasExplicitWardPrefix) {
+    // Vẫn chặn nếu bên trong đoạn có từ khóa hẻm/ngõ/đường/số nhà (dữ liệu bẩn)
+    const stripped = candidate.replace(ADMIN_WARD_PREFIX_RE, '').trim();
+    if (!stripped || stripped.length > 35 || STRICT_STREET_RE.test(stripped)) {
+      return '';
+    }
+    return candidate;
+  }
+
+  // Không có tiền tố hành chính: loại bỏ số nhà (68 ..., 5J ..., 75 Hẻm ...), cấp Quận/Tỉnh, tên đường/địa điểm
+  if (NON_WARD_PREFIX_RE.test(candidate)) return '';
+  if (/^\d/.test(candidate)) return '';
+  if (/^\d+[A-Za-zÀ-ỹ]?\b/.test(candidate)) return '';
+  if (/\d/.test(candidate)) return '';
+  if (STREET_OR_LANDMARK_RE.test(candidate)) return '';
+  if (candidate.length > 32) return '';
+  if (candidate.split(/\s+/).length > 5) return '';
+
+  return candidate;
+}
+
 // ── Helper chuyển đổi AdminTicketItem / AdminTicketDetailResponse sang UI Ticket ──
 export function extractProvinceAndWard(
   address?: string,
@@ -505,7 +558,7 @@ export function extractProvinceAndWard(
   explicitWard?: string,
 ): { province: string; ward: string } {
   let province = (explicitProvince || '').trim();
-  let ward = (explicitWard || '').trim();
+  let ward = sanitizeAdminWard(explicitWard);
   const addr = (address || '').trim();
 
   if ((!province || !ward) && addr) {
@@ -524,18 +577,20 @@ export function extractProvinceAndWard(
 
     if (!ward && parts.length >= 2) {
       const innerParts = parts.slice(0, -1);
-      const explicitWardPart = innerParts.find((p) =>
-        /^(Phường|Xã|Thị trấn|Đặc khu|P\.|X\.|TT\.)\s+/i.test(p),
-      );
+      // Ưu tiên tìm đoạn có tiền tố Phường / Xã / Thị trấn / Đặc khu / P. / X. / TT.
+      const explicitWardPart = innerParts.find((p) => ADMIN_WARD_PREFIX_RE.test(p));
       if (explicitWardPart) {
-        ward = explicitWardPart;
-      } else if (parts.length >= 4) {
-        ward = parts[parts.length - 3];
-      } else if (parts.length === 3) {
-        const middle = parts[1];
-        ward = /^(Quận|Huyện|Thị xã|Thành phố|Q\.|H\.)\s+/i.test(middle) ? parts[0] : middle;
-      } else {
-        ward = parts[0];
+        ward = sanitizeAdminWard(explicitWardPart);
+      } else if (parts.length >= 3) {
+        // Chỉ lấy đoạn giữa (không bao giờ lấy parts[0] là số nhà / tên đường) nếu vượt qua kiểm tra tên phường
+        const middleCandidates = innerParts.slice(1).reverse();
+        for (const seg of middleCandidates) {
+          const valid = sanitizeAdminWard(seg);
+          if (valid) {
+            ward = valid;
+            break;
+          }
+        }
       }
     }
   }
@@ -704,11 +759,11 @@ export async function fetchSystemLocationsForAdmin(): Promise<SystemLocationPair
     if (Array.isArray(analyticsRes?.geographicBreakdown)) {
       analyticsRes.geographicBreakdown.forEach((g) => {
         const p = (g.province || '').trim();
-        const w = (g.ward || '').trim();
+        const w = sanitizeAdminWard(g.ward);
         if (p && p !== 'Chưa xác định') {
           rawPairs.push({
             province: p,
-            ward: w && w !== 'Chưa xác định' ? w : '',
+            ward: w,
           });
         }
       });
@@ -721,11 +776,11 @@ export async function fetchSystemLocationsForAdmin(): Promise<SystemLocationPair
       : [];
     rulesList.forEach((r) => {
       const p = (r.province || '').trim();
-      const w = (r.ward || '').trim();
+      const w = sanitizeAdminWard(r.ward);
       if (p && p !== 'Chưa xác định') {
         rawPairs.push({
           province: p,
-          ward: w && w !== 'Chưa xác định' ? w : '',
+          ward: w,
         });
       }
     });
@@ -733,16 +788,17 @@ export async function fetchSystemLocationsForAdmin(): Promise<SystemLocationPair
     if (Array.isArray(ticketsRes?.content)) {
       ticketsRes.content.forEach((t) => {
         const { province, ward } = extractProvinceAndWard(t.address, t.province, t.ward);
+        const cleanWard = sanitizeAdminWard(ward);
         if (province && province !== 'Chưa xác định') {
           rawPairs.push({
             province,
-            ward: ward && ward !== 'Chưa xác định' ? ward : '',
+            ward: cleanWard,
           });
         }
       });
     }
 
-    // Chuẩn hóa & gộp các tên Tỉnh/TP hoặc Phường/Xã trùng nhau (ưu tiên bản có dấu tiếng Việt)
+    // Chuẩn hóa & gộp các tên Tỉnh/TP hoặc Phường/Xã trùng nhau (ưu tiên bản có tiền tố hành chính & dấu tiếng Việt)
     const canonicalProvinceByKey = new Map<string, string>();
     const hasDiacritic = (s: string) => /[^\u0000-\u007f]/.test(s);
 
@@ -763,7 +819,13 @@ export async function fetchSystemLocationsForAdmin(): Promise<SystemLocationPair
       if (!pKey || !wKey) return;
       const compKey = `${pKey}__${wKey}`;
       const existing = canonicalWardByKey.get(compKey);
-      if (!existing || (!hasDiacritic(existing) && hasDiacritic(ward))) {
+      const existingHasPrefix = existing ? ADMIN_WARD_PREFIX_RE.test(existing) : false;
+      const candidateHasPrefix = ADMIN_WARD_PREFIX_RE.test(ward);
+      if (
+        !existing ||
+        (!existingHasPrefix && candidateHasPrefix) ||
+        (existingHasPrefix === candidateHasPrefix && !hasDiacritic(existing) && hasDiacritic(ward))
+      ) {
         canonicalWardByKey.set(compKey, ward);
       }
     });
@@ -781,7 +843,11 @@ export async function fetchSystemLocationsForAdmin(): Promise<SystemLocationPair
       }
     });
 
-    return Array.from(uniqueMap.values());
+    return Array.from(uniqueMap.values()).sort((a, b) => {
+      const pCmp = a.province.localeCompare(b.province, 'vi');
+      if (pCmp !== 0) return pCmp;
+      return a.ward.localeCompare(b.ward, 'vi');
+    });
   } catch {
     return [];
   }

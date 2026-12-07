@@ -13,6 +13,7 @@ import {
   InfoIcon,
 } from '../components/Icons';
 import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
+import { WorkflowDagGraph } from '../components';
 import {
   getTicketSteps,
   getTicketById,
@@ -584,63 +585,30 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
               </div>
             </div>
 
-            {/* Sơ đồ trực quan thứ tự thực hiện các bước */}
+            {/* Sơ đồ đồ thị phụ thuộc DAG thực tế theo dependsOnStepIds */}
             {steps.length > 0 && (
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
                 <div className="flex items-center justify-between text-[11px] flex-wrap gap-1">
                   <span className="font-extrabold text-slate-700 flex items-center gap-1.5">
                     Tiến độ quy trình & Thứ tự phụ thuộc
                   </span>
-                  <div className="flex items-center gap-2.5 text-[10px]">
+                  <div className="flex items-center gap-2.5 text-[10px] flex-wrap">
+                    <span className="inline-flex items-center gap-1 text-emerald-700 font-bold">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                      {steps.filter((s) => ['COMPLETED', 'RESOLVED'].includes((s.status || '').toUpperCase())).length} hoàn thành
+                    </span>
                     <span className="inline-flex items-center gap-1 text-orange-700 font-bold">
                       <span className="w-2 h-2 rounded-full bg-orange-500" />
-                      {steps.filter((s) => checkStepReadiness(s, steps).canDoNow).length} bước làm được ngay
+                      {steps.filter((s) => !['COMPLETED', 'RESOLVED'].includes((s.status || '').toUpperCase()) && checkStepReadiness(s, steps).canDoNow).length} bước làm được ngay
                     </span>
                     <span className="inline-flex items-center gap-1 text-slate-600 font-bold">
                       <span className="w-2 h-2 rounded-full bg-slate-400" />
-                      {steps.filter((s) => !checkStepReadiness(s, steps).canDoNow).length} bước đang chờ
+                      {steps.filter((s) => !['COMPLETED', 'RESOLVED'].includes((s.status || '').toUpperCase()) && !checkStepReadiness(s, steps).canDoNow).length} bước đang chờ
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5 overflow-x-auto py-1 scrollbar-thin">
-                  {steps.map((st, i) => {
-                    const r = checkStepReadiness(st, steps);
-                    const isDone = st.status === 'COMPLETED' || st.status === 'RESOLVED';
-                    return (
-                      <div key={st.id || st.stepId || i} className="flex items-center gap-1.5 flex-shrink-0">
-                        {i > 0 && (
-                          <span className="text-slate-400 font-bold text-[10px]">
-                            {r.hasDependencies ? '➔' : '||'}
-                          </span>
-                        )}
-                        <div
-                          className={`px-2 py-1 rounded-lg border text-[10px] font-bold flex items-center gap-1 shadow-2xs ${
-                            isDone
-                              ? 'bg-slate-100 border-slate-300 text-slate-900'
-                              : r.canDoNow
-                              ? 'bg-orange-50 border-orange-300 text-orange-950 ring-1 ring-orange-200/70'
-                              : 'bg-white border-slate-200 text-slate-600'
-                          }`}
-                        >
-                          <span
-                            className={`w-3.5 h-3.5 rounded-full text-white text-[9px] font-bold flex items-center justify-center ${
-                              isDone ? 'bg-slate-800' : r.canDoNow ? 'bg-orange-600' : 'bg-slate-400'
-                            }`}
-                          >
-                            {isDone ? '✓' : i + 1}
-                          </span>
-                          <span className="max-w-[100px] truncate">
-                            {st.stepName || (st as any).name || `Bước ${i + 1}`}
-                          </span>
-                          <span className="text-[9px] px-1 py-0.2 rounded bg-white/80 font-normal">
-                            {isDone ? 'Xong' : r.canDoNow ? 'Làm ngay' : 'Chờ bước trước'}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <WorkflowDagGraph steps={steps} />
               </div>
             )}
 

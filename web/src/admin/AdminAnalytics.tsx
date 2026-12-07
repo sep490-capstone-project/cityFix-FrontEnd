@@ -9,6 +9,7 @@ import {
   matchesSearch,
   matchesLocation,
   normalizeLocationKey,
+  sanitizeAdminWard,
   getAdminCategories,
   AdminCategory,
   getAdminAnalytics,
@@ -232,7 +233,7 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
             if (g.province && g.province !== 'Chưa xác định') {
               next.push({
                 province: g.province,
-                ward: g.ward && g.ward !== 'Chưa xác định' ? g.ward : '',
+                ward: sanitizeAdminWard(g.ward),
               });
             }
           });
@@ -266,19 +267,20 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
     return Array.from(map.values());
   }, [allGeoItems, analytics]);
 
-  // Danh sách Phường/Xã thực tế 100% từ dữ liệu hệ thống (không dùng mock)
+  // Danh sách Phường/Xã hợp lệ từ dữ liệu hệ thống (loại bỏ tên đường/hẻm, sắp xếp A→Z)
   const wardList = useMemo(() => {
     const map = new Map<string, string>();
     const addWard = (p?: string, w?: string) => {
-      if (!w || w === 'Chưa xác định') return;
+      const cleanWard = sanitizeAdminWard(w);
+      if (!cleanWard) return;
       if (provinceFilter !== 'ALL' && !matchesLocation(p, provinceFilter)) return;
-      const key = normalizeLocationKey(w);
+      const key = normalizeLocationKey(cleanWard);
       if (!key) return;
-      if (!map.has(key)) map.set(key, w);
+      if (!map.has(key)) map.set(key, cleanWard);
     };
     allGeoItems.forEach((g) => addWard(g.province, g.ward));
     (analytics?.geographicBreakdown || []).forEach((g) => addWard(g.province, g.ward));
-    return Array.from(map.values());
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'vi'));
   }, [provinceFilter, allGeoItems, analytics]);
 
   // Chỉ số tổng hợp từ overview & statusBreakdown

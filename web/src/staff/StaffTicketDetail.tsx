@@ -16,6 +16,7 @@ import {
   UserIcon,
 } from './StaffIcons';
 import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
+import { WorkflowDagGraph } from '../components';
 import {
   StaffTicketItem,
   StaffTicketStepEvidence,
@@ -1013,61 +1014,12 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
 
               {/* Sơ đồ luồng tổng quan (giống nhau 100% giữa mọi cán bộ) */}
               {allSteps.length > 1 && (
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 scrollbar-thin">
-                  {allSteps.map((st, idx) => {
-                    const acc = getStepAccessState(st, idx);
-                    const isFlowLocked =
-                      acc.isMyStep && !acc.isDone && (acc.isLockedByDependency || acc.isLockedByActiveStep);
-                    return (
-                      <div key={acc.stepInstanceId || idx} className="flex items-center gap-1.5 flex-shrink-0">
-                        {idx > 0 && (
-                          <span
-                            className={`text-[11px] font-bold select-none ${
-                              acc.readiness.hasDependencies ? 'text-orange-400' : 'text-slate-300'
-                            }`}
-                            title={
-                              acc.readiness.hasDependencies
-                                ? 'Bước sau phụ thuộc bước trước'
-                                : 'Bước tiếp theo trong quy trình'
-                            }
-                          >
-                            {acc.readiness.hasDependencies ? '→' : '·'}
-                          </span>
-                        )}
-                        <div
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] transition-colors ${
-                            acc.isDone
-                              ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800'
-                              : acc.isMyStep && acc.canOperate
-                              ? 'bg-orange-50 border-orange-300 text-orange-900 font-semibold'
-                              : acc.isMyStep
-                              ? 'bg-white border-slate-200 text-slate-600'
-                              : 'bg-slate-50 border-slate-200/80 text-slate-500'
-                          }`}
-                        >
-                          <span
-                            className={`w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center flex-shrink-0 ${
-                              acc.isDone
-                                ? 'bg-emerald-600 text-white'
-                                : acc.isMyStep && acc.canOperate
-                                ? 'bg-orange-600 text-white'
-                                : isFlowLocked
-                                ? 'bg-slate-200 text-slate-500'
-                                : 'bg-slate-200 text-slate-600'
-                            }`}
-                          >
-                            {acc.isDone ? '✓' : acc.stepNumber}
-                          </span>
-                          <span className="max-w-[115px] truncate">{getStepTitle(st, idx)}</span>
-                          {acc.isMyStep && (
-                            <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-orange-100/90 text-orange-700">
-                              Bạn
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
+                <div className="bg-slate-50/80 border border-slate-200/80 rounded-xl p-2.5">
+                  <WorkflowDagGraph
+                    steps={allSteps}
+                    currentUserId={currentUser.userId}
+                    getStepTitle={getStepTitle}
+                  />
                 </div>
               )}
             </div>
