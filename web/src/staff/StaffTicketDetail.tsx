@@ -1451,11 +1451,6 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               <div className="flex flex-wrap gap-1.5">
                 {[
                   {
-                    label: 'Chuyển giao cơ quan phụ trách',
-                    title: 'Đề xuất chuyển giao hồ sơ sang cơ quan phụ trách khác',
-                    content: 'Kính gửi Quản lý điều phối: Hồ sơ này không thuộc chuyên môn xử lý của cơ quan hiện tại. Đề xuất xem xét chuyển giao sang cơ quan phụ trách phù hợp.',
-                  },
-                  {
                     label: 'Đề xuất từ chối hồ sơ',
                     title: 'Đề xuất từ chối tiếp nhận hồ sơ do không hợp lệ',
                     content: 'Kính gửi Quản lý điều phối: Qua khảo sát thực tế, sự cố không tồn tại hoặc phản ánh không đúng sự thật. Đề xuất Quản lý điều phối xem xét từ chối hồ sơ.',

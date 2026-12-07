@@ -110,7 +110,7 @@ export const STATUS_MAP: Record<string, { label: string; cls: string; dot: strin
   ASSIGNED:       { label: 'Đã phân công',   cls: 'text-orange-700 bg-orange-50 border-orange-200',     dot: 'bg-orange-500'  },
   IN_PROGRESS:    { label: 'Đang xử lý',     cls: 'text-orange-800 bg-orange-50 border-orange-300',     dot: 'bg-orange-600'  },
   RESOLVED:       { label: 'Đã giải quyết',  cls: 'text-orange-900 bg-orange-100/75 border-orange-300', dot: 'bg-orange-600'  },
-  COMPLETED:      { label: 'Hoàn thành',     cls: 'text-slate-700 bg-slate-50 border-slate-300',        dot: 'bg-emerald-500' },
+  COMPLETED:      { label: 'Hoàn thành',     cls: 'text-emerald-700 bg-emerald-50 border-emerald-200',  dot: 'bg-emerald-500' },
   REJECTED:       { label: 'Từ chối',        cls: 'text-red-700 bg-red-50 border-red-200',              dot: 'bg-red-500'     },
   CANCELLED:      { label: 'Đã hủy',         cls: 'text-slate-500 bg-slate-100 border-slate-200',       dot: 'bg-slate-400'   },
   TRANSFERRED:    { label: 'Đã chuyển giao', cls: 'text-orange-700 bg-orange-50 border-orange-200',     dot: 'bg-orange-500'  },

@@ -1504,26 +1504,25 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
            CHẾ ĐỘ 2: BẢNG DANH SÁCH NHÂN SỰ (100% KHỚP SỐ LƯỢNG TRÊN THẺ LỌC)
            ----------------------------------------------------------------------- */
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[860px]">
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50/90 border-b border-slate-200 text-[11px] font-semibold text-slate-500">
-                  <th className="py-3.5 px-4">Họ và tên</th>
-                  <th className="py-3.5 px-4">Vai trò</th>
-                  <th className="py-3.5 px-4">Cơ quan phụ trách</th>
-                  <th className="py-3.5 px-4">Thông tin liên hệ</th>
-                  <th className="py-3.5 px-4">Khối lượng công việc</th>
-                  <th className="py-3.5 px-4 whitespace-nowrap">
+                  <th className="py-3 px-3.5 whitespace-nowrap">Nhân sự</th>
+                  <th className="py-3 px-3.5 whitespace-nowrap">Vai trò</th>
+                  <th className="py-3 px-3.5 whitespace-nowrap">Cơ quan phụ trách</th>
+                  <th className="py-3 px-3.5 whitespace-nowrap">Liên hệ</th>
+                  <th className="py-3 px-3.5 whitespace-nowrap">Khối lượng</th>
+                  <th className="py-3 px-3.5 whitespace-nowrap">
                     Trễ hạn T{String(violationMonth).padStart(2, '0')}/{violationYear}
                   </th>
-                  <th className="py-3.5 px-4">Mã nhân sự</th>
-                  <th className="py-3.5 px-4 text-right">Thao tác</th>
+                  <th className="py-3 px-3.5 text-right whitespace-nowrap">Thao tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-[13px]">
                 {filteredStaffList.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-14 text-center text-slate-400">
+                    <td colSpan={7} className="py-14 text-center text-slate-400">
                       Không có nhân sự nào khớp với bộ lọc hiện tại
                     </td>
                   </tr>
@@ -1540,8 +1539,8 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                         onClick={() => setSelectedUser(st)}
                         className="hover:bg-orange-50/40 transition-colors cursor-pointer group"
                       >
-                        <td className="py-3.5 px-4">
-                          <div className="flex items-center gap-3">
+                        <td className="py-3 px-3.5 min-w-[205px] max-w-[245px]">
+                          <div className="flex items-center gap-2.5 min-w-0">
                             <div
                               className={`w-9 h-9 rounded-xl font-bold text-xs flex items-center justify-center flex-shrink-0 border ${
                                 isManager
@@ -1553,18 +1552,46 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                             >
                               {getInitials(st.fullName)}
                             </div>
-                            <div>
-                              <p className="font-bold text-slate-900 group-hover:text-orange-600 transition-colors">
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className="font-bold text-[13px] text-slate-900 group-hover:text-orange-600 transition-colors whitespace-nowrap truncate leading-snug"
+                                title={st.fullName}
+                              >
                                 {st.fullName}
                               </p>
-                              <p className="text-[11px] text-slate-400 font-medium">
-                                Đang hoạt động
-                              </p>
+                              <div
+                                className="flex items-center gap-1.5 mt-0.5 whitespace-nowrap"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                {st.userId && (
+                                  <button
+                                    type="button"
+                                    onClick={() => copyToClipboard(st.userId!, `tbl-${st.userId}`)}
+                                    title={`Sao chép mã đầy đủ: ${st.userId}`}
+                                    className={`inline-flex items-center gap-1 font-mono-cf text-[10.5px] font-medium px-1.5 py-0.2 rounded border transition-colors cursor-pointer ${
+                                      isCopied
+                                        ? 'bg-orange-50 text-orange-700 border-orange-200'
+                                        : 'bg-slate-100/90 text-slate-500 border-slate-200/80 hover:text-orange-600 hover:border-orange-200'
+                                    }`}
+                                  >
+                                    <span>#{st.userId.slice(0, 8)}</span>
+                                    {isCopied ? (
+                                      <CheckIcon className="w-2.5 h-2.5 flex-shrink-0" />
+                                    ) : (
+                                      <ClipboardDocumentIcon className="w-2.5 h-2.5 flex-shrink-0" />
+                                    )}
+                                  </button>
+                                )}
+                                <span className="inline-flex items-center gap-1 text-[10.5px] text-emerald-700 font-medium">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 flex-shrink-0" />
+                                  Hoạt động
+                                </span>
+                              </div>
                             </div>
                           </div>
                         </td>
 
-                        <td className="py-3.5 px-4 whitespace-nowrap">
+                        <td className="py-3 px-3.5 whitespace-nowrap">
                           <span
                             className={`inline-flex items-center whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
                               isManager
@@ -1576,56 +1603,68 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                           </span>
                         </td>
 
-                        <td className="py-3.5 px-4 text-slate-700 font-medium max-w-[240px]">
-                          <div className="truncate" title={st.departmentNames.join(', ')}>
+                        <td className="py-3 px-3.5 text-slate-700 font-medium min-w-[150px] max-w-[205px]">
+                          <div
+                            className="text-[12.5px] whitespace-nowrap truncate"
+                            title={st.departmentNames.join(', ')}
+                          >
                             {st.departmentNames[0] || st.departmentName || '—'}
                           </div>
                           {st.departmentNames.length > 1 && (
-                            <span className="text-[11px] text-orange-600 font-semibold">
+                            <span className="inline-block text-[11px] text-orange-600 font-semibold whitespace-nowrap">
                               +{st.departmentNames.length - 1} cơ quan khác
                             </span>
                           )}
                         </td>
 
-                        <td className="py-3.5 px-4">
-                          <p className="text-slate-800 font-medium text-[12px]">{st.email || '—'}</p>
-                          <p className="text-[11px] text-slate-500 font-mono-cf">{st.phoneNumber || '—'}</p>
+                        <td className="py-3 px-3.5 max-w-[195px]">
+                          <p
+                            className="text-slate-800 font-medium text-[12px] whitespace-nowrap truncate"
+                            title={st.email || ''}
+                          >
+                            {st.email || '—'}
+                          </p>
+                          <p className="text-[11px] text-slate-500 font-mono-cf whitespace-nowrap">
+                            {st.phoneNumber || '—'}
+                          </p>
                         </td>
 
-                        <td className="py-3.5 px-4">
+                        <td className="py-3 px-3.5 whitespace-nowrap">
                           {isManager ? (
-                            <span className="text-[12px] text-slate-500">Điều phối & duyệt hồ sơ</span>
+                            <span className="text-[12px] text-slate-500 whitespace-nowrap">
+                              Điều phối & duyệt hồ sơ
+                            </span>
                           ) : (
-                            <div className="flex items-center gap-2">
+                            <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
                               <span
-                                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${
+                                className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 whitespace-nowrap ${
                                   activeTasks > 0
                                     ? 'bg-orange-50 text-orange-700 border-orange-200'
                                     : 'bg-slate-50 text-slate-600 border-slate-200'
                                 }`}
                               >
                                 <span
-                                  className={`w-1.5 h-1.5 rounded-full ${
+                                  className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
                                     activeTasks > 0 ? 'bg-orange-500' : 'bg-emerald-500'
                                   }`}
                                 />
                                 {activeTasks > 0 ? `${activeTasks} đang xử lý` : 'Sẵn sàng'}
                               </span>
-                              <span className="text-[11px] text-slate-400">
+                              <span className="text-[11px] text-slate-400 whitespace-nowrap">
                                 ({completedTasks} xong)
                               </span>
                             </div>
                           )}
                         </td>
 
-                        <td className="py-3.5 px-4">
+                        <td className="py-3 px-3.5 whitespace-nowrap">
                           {isManager ? (
                             <span className="text-[12px] text-slate-400">—</span>
                           ) : (() => {
                             const vCount = getStaffViolationSummary(st)?.totalViolations ?? 0;
                             return (
                               <span
-                                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                                className={`inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
                                   vCount > 0
                                     ? 'bg-red-50 text-red-700 border-red-200'
                                     : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -1637,42 +1676,11 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                           })()}
                         </td>
 
-                        <td
-                          className="py-3.5 px-4 font-mono-cf text-[11px] text-slate-600"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          {st.userId ? (
-                            <div className="flex items-center gap-1.5">
-                              <span className="bg-slate-100 px-2 py-0.5 rounded text-slate-700 font-semibold">
-                                #{st.userId.slice(0, 8)}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => copyToClipboard(st.userId!, `tbl-${st.userId}`)}
-                                className={`p-1 rounded-lg cursor-pointer transition-colors ${
-                                  isCopied
-                                    ? 'text-orange-600 bg-orange-50'
-                                    : 'text-slate-400 hover:text-orange-600 hover:bg-orange-50'
-                                }`}
-                                title={`Sao chép mã đầy đủ: ${st.userId}`}
-                              >
-                                {isCopied ? (
-                                  <CheckIcon className="w-3.5 h-3.5" />
-                                ) : (
-                                  <ClipboardDocumentIcon className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                            </div>
-                          ) : (
-                            '—'
-                          )}
-                        </td>
-
-                        <td className="py-3.5 px-4 text-right">
+                        <td className="py-3 px-3.5 text-right whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => setSelectedUser(st)}
-                            className="text-[12px] font-semibold text-orange-600 hover:text-orange-700 cursor-pointer"
+                            className="inline-flex items-center whitespace-nowrap text-[12px] font-semibold text-orange-600 hover:text-orange-700 cursor-pointer"
                           >
                             Chi tiết →
                           </button>

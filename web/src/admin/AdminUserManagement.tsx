@@ -675,8 +675,7 @@ export default function UserManagement() {
             <thead>
               <tr className="border-b border-gray-200 bg-gray-50/80">
                 {[
-                  'Họ và tên',
-                  'Email',
+                  'Người dùng',
                   'Số điện thoại',
                   'Vai trò',
                   'Cơ quan phụ trách',
@@ -686,7 +685,7 @@ export default function UserManagement() {
                 ].map((h) => (
                   <th
                     key={h}
-                    className="px-4 py-3 text-[11px] font-bold text-gray-400  whitespace-nowrap"
+                    className="px-4 py-3 text-[11px] font-semibold text-slate-500 whitespace-nowrap"
                   >
                     {h}
                   </th>
@@ -696,7 +695,7 @@ export default function UserManagement() {
             <tbody className="divide-y divide-gray-100">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-10 text-center text-gray-400 text-xs">
+                  <td colSpan={7} className="px-4 py-10 text-center text-gray-400 text-xs">
                     {loading
                       ? 'Đang tải danh sách tài khoản từ máy chủ...'
                       : 'Không tìm thấy tài khoản nào phù hợp với điều kiện lọc.'}
@@ -727,20 +726,28 @@ export default function UserManagement() {
                         }
                       }}
                     >
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-xl bg-orange-50 border border-orange-200 text-orange-600 flex items-center justify-center flex-shrink-0 font-bold text-xs">
+                      <td className="px-4 py-3 min-w-[230px] max-w-[290px]">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-9 h-9 rounded-xl bg-orange-50 border border-orange-200 text-orange-600 flex items-center justify-center flex-shrink-0 font-bold text-xs">
                             {(u.fullName || 'U').charAt(0).toUpperCase()}
                           </div>
-                          <p className="text-xs text-gray-900 font-bold">
-                            {u.fullName || '—'}
-                          </p>
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className="text-[13px] text-slate-900 font-semibold whitespace-nowrap truncate leading-snug"
+                              title={u.fullName || '—'}
+                            >
+                              {u.fullName || '—'}
+                            </p>
+                            <p
+                              className="font-mono-cf text-[11px] text-slate-400 whitespace-nowrap truncate mt-0.5"
+                              title={u.email}
+                            >
+                              {u.email}
+                            </p>
+                          </div>
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 font-mono-cf text-xs text-gray-600">
-                        {u.email}
-                      </td>
-                      <td className="px-4 py-3.5 font-mono-cf text-xs text-gray-600">
+                      <td className="px-4 py-3 font-mono-cf text-xs text-slate-600 whitespace-nowrap">
                         {u.phoneNumber || u.phone || '—'}
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { ConfigProvider, App as AntdApp, message } from 'antd';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { ConfigProvider, App as AntdApp } from 'antd';
 import { cityFixTheme } from './theme/antdTheme';
 import Login from './pages/Login';
 import Register from './pages/Register';
@@ -30,12 +31,16 @@ import {
 import { NotificationBell } from './components';
 import { setDocumentTitle } from './components/PageHeader';
 import { formatVnDate } from './utils/datetime';
+import {
+  AdminPage,
+  buildAdminPath,
+  getDefaultPathForRole,
+  parseAdminPath,
+} from './utils/routes';
 
 import { useAppDispatch, useAppSelector } from './store';
 import { setCurrentPage, setSettingsTab, setUserInfo, resetUser } from './store/appSlice';
-
-type Page = 'dashboard' | 'tickets' | 'ticket-detail' | 'analytics' | 'users' | 'settings' | 'steps' | 'ai-prompts';
-type AuthPage = 'login' | 'register' | 'app';
+import RouteSync from './components/RouteSync';
 
 const NAV: { key: string; label: string; icon: () => React.ReactElement; hasSubmenu?: boolean }[] = [
   { key: 'dashboard',     label: 'Tổng quan',          icon: GridIcon     },
@@ -47,8 +52,6 @@ const NAV: { key: string; label: string; icon: () => React.ReactElement; hasSubm
   { key: 'ai-prompts',    label: 'Cấu hình AI Prompt', icon: SparklesIcon },
 ];
 
-import RouteSync from './components/RouteSync';
-
 function hasValidStoredToken(): boolean {
   const token = getAccessToken();
   if (!token) return Boolean(getRefreshToken());
@@ -56,7 +59,6 @@ function hasValidStoredToken(): boolean {
   if (!decoded) return Boolean(getRefreshToken());
   const now = Date.now() / 1000;
   if (decoded.exp && decoded.exp < now) {
-    // Nếu access token hết hạn nhưng còn refresh token thì vẫn giữ ở 'app' để useEffect tự gọi /api/v1/auth/refresh
     return Boolean(getRefreshToken());
   }
   return true;
@@ -65,48 +67,55 @@ function hasValidStoredToken(): boolean {
 function MainApp() {
   const dispatch = useAppDispatch();
   const reduxState = useAppSelector((s) => s.app);
+  const location = useLocation();
+  const routerNavigate = useNavigate();
 
-  const [authPage, setAuthPage] = useState<AuthPage>(() => {
-    const path = window.location.pathname;
-    if (hasValidStoredToken()) {
-      return 'app';
-    }
-    return path === '/register' ? 'register' : 'login';
-  });
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => hasValidStoredToken());
   const [verifyEmailTarget, setVerifyEmailTarget] = useState('');
   const [collapsed, setCollapsed] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState<boolean>(() => reduxState.currentPage === 'settings');
-  const [previousAdminPage, setPreviousAdminPage] = useState<Page>('dashboard');
-  const [selectedTicketObj, setSelectedTicketObj] = useState<Ticket | null>(null);
+
+  const adminRoute = parseAdminPath(location.pathname);
+  const page: AdminPage = adminRoute.page;
+  const selectedId = adminRoute.ticketId;
+  const settingsTab: SettingsTab = adminRoute.settingsTab;
+
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(() => page === 'settings');
+  const ticketCacheRef = useRef<Map<string, Ticket>>(new Map());
   const { message: messageApi, modal, notification: notificationApi } = AntdApp.useApp();
-  const authPageRef = useRef<AuthPage>(authPage);
+  const isAuthenticatedRef = useRef<boolean>(isAuthenticated);
   const isManualLogoutRef = useRef<boolean>(false);
 
   useEffect(() => {
-    authPageRef.current = authPage;
-  }, [authPage]);
+    isAuthenticatedRef.current = isAuthenticated;
+  }, [isAuthenticated]);
 
   const userEmail = reduxState.userEmail;
   const userRole = reduxState.userRole;
   const userId = reduxState.userId;
-  const page = reduxState.currentPage;
-  const selectedId = reduxState.selectedTicketId;
-  const settingsTab = reduxState.settingsTab;
+
+  // Đồng bộ thụ động state Redux từ URL (để các thành phần đọc Redux luôn khớp URL hiện tại)
+  useEffect(() => {
+    if (isAuthenticated && userRole === 'ADMIN' && adminRoute.isValid) {
+      dispatch(setCurrentPage({ page, id: selectedId || undefined }));
+      if (page === 'settings') {
+        dispatch(setSettingsTab(settingsTab));
+      }
+    }
+  }, [isAuthenticated, userRole, adminRoute.isValid, page, selectedId, settingsTab, dispatch]);
 
   // Tự động phục hồi phiên đăng nhập nếu đã có token hợp lệ (hoặc tự động làm mới bằng refreshToken qua POST /api/v1/auth/refresh)
   useEffect(() => {
     let active = true;
     async function verifyOrRefreshSession() {
-      const currentPath = window.location.pathname;
       let token = getAccessToken();
       const refreshTok = getRefreshToken();
 
-      // 1. Không có cả accessToken lẫn refreshToken: đảm bảo ở trạng thái login (hoặc register)
+      // 1. Không có cả accessToken lẫn refreshToken
       if (!token && !refreshTok) {
         if (reduxState.userEmail) {
           dispatch(resetUser());
         }
-        setAuthPage(currentPath === '/register' ? 'register' : 'login');
+        setIsAuthenticated(false);
         return;
       }
 
@@ -125,7 +134,7 @@ function MainApp() {
           } else {
             logout();
             dispatch(resetUser());
-            setAuthPage('login');
+            setIsAuthenticated(false);
             return;
           }
         }
@@ -133,7 +142,7 @@ function MainApp() {
         if (!decoded || (decoded.exp && decoded.exp < now)) {
           logout();
           dispatch(resetUser());
-          setAuthPage('login');
+          setIsAuthenticated(false);
           return;
         }
 
@@ -151,18 +160,7 @@ function MainApp() {
         const uid = decoded.userId || decoded.sub || '';
 
         dispatch(setUserInfo({ email, role, userId: uid }));
-
-        // Khi token hợp lệ, luôn đưa người dùng vào app (kể cả khi F5 từ /login)
-        setAuthPage('app');
-
-        // Đồng bộ lại trang hiện tại từ URL nếu người dùng F5 trực tiếp tại một route con
-        const parts = currentPath.split('/').filter(Boolean);
-        const routePage = parts[0];
-        const routeId = parts[1];
-        const validPages: Page[] = ['dashboard', 'tickets', 'ticket-detail', 'analytics', 'users', 'settings', 'steps', 'ai-prompts'];
-        if (routePage && validPages.includes(routePage as Page)) {
-          dispatch(setCurrentPage({ page: routePage as Page, id: routeId }));
-        }
+        setIsAuthenticated(true);
 
         getProfile(token || undefined)
           .then((p) => {
@@ -186,7 +184,7 @@ function MainApp() {
       } catch {
         logout();
         dispatch(resetUser());
-        setAuthPage('login');
+        setIsAuthenticated(false);
       }
     }
 
@@ -199,12 +197,13 @@ function MainApp() {
   // Lắng nghe sự kiện phiên đăng nhập của tab hiện tại hết hạn (refresh token không còn hợp lệ)
   useEffect(() => {
     function handleSessionExpired() {
-      if (isManualLogoutRef.current || authPageRef.current !== 'app') {
+      if (isManualLogoutRef.current || !isAuthenticatedRef.current) {
         return;
       }
       disconnectWebSocket();
       dispatch(resetUser());
-      setAuthPage('login');
+      setIsAuthenticated(false);
+      routerNavigate('/login', { replace: true });
       messageApi.warning('Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.');
     }
 
@@ -212,11 +211,11 @@ function MainApp() {
     return () => {
       window.removeEventListener(SESSION_EXPIRED_EVENT, handleSessionExpired);
     };
-  }, [dispatch, messageApi]);
+  }, [dispatch, messageApi, routerNavigate]);
 
   // Quản lý kết nối STOMP WebSocket real-time theo phiên đăng nhập của từng tab
   useEffect(() => {
-    if (authPage !== 'app') {
+    if (!isAuthenticated) {
       disconnectWebSocket();
       return;
     }
@@ -249,20 +248,13 @@ function MainApp() {
       active = false;
       unsubscribe();
     };
-  }, [authPage, userId, notificationApi]);
-
-  function showToast(msg: string) {
-    messageApi.open({
-      type: 'info',
-      content: msg,
-      className: 'cityfix-message',
-    });
-  }
+  }, [isAuthenticated, userId, notificationApi]);
 
   function handleLogin(email: string, role: 'STAFF' | 'MANAGER' | 'ADMIN', uid: string) {
     isManualLogoutRef.current = false;
     dispatch(setUserInfo({ email, role, userId: uid }));
-    setAuthPage('app');
+    setIsAuthenticated(true);
+    routerNavigate(getDefaultPathForRole(role), { replace: true });
     messageApi.success('Đăng nhập thành công');
   }
 
@@ -281,31 +273,46 @@ function MainApp() {
         } catch (e) {
           console.warn('Lỗi khi đăng xuất:', e);
         }
+        ticketCacheRef.current.clear();
         dispatch(resetUser());
-        setAuthPage('login');
+        setIsAuthenticated(false);
+        routerNavigate('/login', { replace: true });
         messageApi.info('Đã đăng xuất');
         window.setTimeout(() => {
           isManualLogoutRef.current = false;
         }, 3000);
-      }
+      },
     });
   }
 
   function handleRegisterSuccess() {
-    setAuthPage('login');
+    routerNavigate('/login', { replace: true });
     messageApi.success('Đăng ký và xác thực tài khoản thành công! Bạn có thể đăng nhập ngay.');
   }
 
-  function navigate(p: Page, id?: string, ticketObj?: Ticket) {
-    if (p === 'ticket-detail') {
-      setPreviousAdminPage(page === 'ticket-detail' ? previousAdminPage : page);
-      if (ticketObj) {
-        setSelectedTicketObj(ticketObj);
-      } else if (id) {
-        setSelectedTicketObj(null);
-      }
+  function navigate(p: AdminPage, id?: string, ticketObj?: Ticket, tab?: SettingsTab) {
+    if (p === 'ticket-detail' && id && ticketObj) {
+      ticketCacheRef.current.set(id, ticketObj);
     }
-    dispatch(setCurrentPage({ page: p, id }));
+    const targetPath = buildAdminPath(p, {
+      ticketId: id,
+      settingsTab: tab ?? (p === 'settings' ? settingsTab : undefined),
+    });
+    if (location.pathname !== targetPath) {
+      routerNavigate(
+        targetPath,
+        p === 'ticket-detail' ? { state: { from: location.pathname } } : undefined
+      );
+    }
+  }
+
+  function handleBackFromTicket() {
+    const state = location.state as { from?: string } | null;
+    if (state?.from) {
+      routerNavigate(-1);
+    } else {
+      routerNavigate('/tickets', { replace: true });
+    }
   }
 
   const adminTopTitle =
@@ -319,113 +326,104 @@ function MainApp() {
     'Cài đặt hệ thống';
 
   useEffect(() => {
-    if (authPage === 'register') {
-      setDocumentTitle('Đăng ký tài khoản');
-    } else if (authPage !== 'app') {
-      setDocumentTitle('Đăng nhập');
+    if (!isAuthenticated) {
+      setDocumentTitle(location.pathname === '/register' ? 'Đăng ký tài khoản' : 'Đăng nhập');
     } else if (userRole !== 'MANAGER' && userRole !== 'STAFF') {
       setDocumentTitle(adminTopTitle);
     }
-  }, [authPage, userRole, adminTopTitle]);
+  }, [isAuthenticated, location.pathname, userRole, adminTopTitle]);
 
   useEffect(() => {
     setSettingsOpen(page === 'settings');
   }, [page]);
 
-  if (authPage === 'login') {
+  if (!isAuthenticated) {
+    const isRegisterRoute = location.pathname === '/register';
     return (
       <>
-        <RouteSync authPage={authPage} setAuthPage={setAuthPage} />
-        <Login
-          onLogin={handleLogin}
-          onGoRegister={() => {
-            setVerifyEmailTarget('');
-            setAuthPage('register');
-          }}
-        />
+        <RouteSync isAuthenticated={false} userRole={userRole} />
+        {isRegisterRoute ? (
+          <Register
+            initialEmail={verifyEmailTarget}
+            initialStep={verifyEmailTarget ? 3 : 1}
+            onGoLogin={() => routerNavigate('/login')}
+            onRegisterSuccess={handleRegisterSuccess}
+          />
+        ) : (
+          <Login
+            onLogin={handleLogin}
+            onGoRegister={() => {
+              setVerifyEmailTarget('');
+              routerNavigate('/register');
+            }}
+          />
+        )}
       </>
     );
   }
 
-  if (authPage === 'register') {
+  if (userRole === 'MANAGER') {
     return (
       <>
-        <RouteSync authPage={authPage} setAuthPage={setAuthPage} />
-        <Register
-          initialEmail={verifyEmailTarget}
-          initialStep={verifyEmailTarget ? 3 : 1}
-          onGoLogin={() => setAuthPage('login')}
-          onRegisterSuccess={handleRegisterSuccess}
-        />
-      </>
-    );
-  }
-
-  if (authPage === 'app' && userRole === 'MANAGER') {
-    return (
-      <>
-        <RouteSync authPage={authPage} setAuthPage={setAuthPage} />
+        <RouteSync isAuthenticated={true} userRole="MANAGER" />
         <ManagerApp userId={userId} onLogout={handleLogout} />
       </>
     );
   }
 
-  if (authPage === 'app' && userRole === 'STAFF') {
+  if (userRole === 'STAFF') {
     return (
       <>
-        <RouteSync authPage={authPage} setAuthPage={setAuthPage} />
+        <RouteSync isAuthenticated={true} userRole="STAFF" />
         <StaffApp userId={userId} onLogout={handleLogout} />
       </>
     );
   }
 
-  // Nếu authPage không phải là 'app', luôn an toàn hiển thị trang Login
-  if (authPage !== 'app') {
-    return (
-      <>
-        <RouteSync authPage={authPage} setAuthPage={setAuthPage} />
-        <Login
-          onLogin={handleLogin}
-          onGoRegister={() => {
-            setVerifyEmailTarget('');
-            setAuthPage('register');
-          }}
-        />
-      </>
-    );
-  }
-
-  const ticket =
-    (selectedTicketObj && (selectedTicketObj.ticketId === selectedId || !selectedId)
-      ? selectedTicketObj
-      : null);
+  const ticket = selectedId ? (ticketCacheRef.current.get(selectedId) ?? null) : null;
 
   return (
     <div className="flex h-screen bg-slate-50 overflow-hidden">
-      <RouteSync authPage={authPage} setAuthPage={setAuthPage} />
+      <RouteSync isAuthenticated={true} userRole="ADMIN" />
       {/* Sidebar */}
-      <aside className={`${collapsed ? 'w-16' : 'w-60'} h-screen bg-white border-r border-gray-200 flex flex-col flex-shrink-0 transition-all duration-200`}>
+      <aside className={`${collapsed ? 'w-16' : 'w-[264px]'} h-screen bg-white border-r border-gray-200 flex flex-col flex-shrink-0 transition-all duration-200`}>
         {/* Logo */}
-        <div className="relative px-4 py-3 border-b border-gray-100">
+        <div className={`relative border-b border-gray-100 ${collapsed ? 'px-2 py-3' : 'px-3.5 py-3'}`}>
           <div className="absolute top-0 left-0 right-0 h-[3px] hazard-stripe-thin" />
-          <div className={`flex items-center ${collapsed ? 'justify-center' : 'gap-2'}`}>
-            <img
-              src={cityfixLogo}
-              alt="CityFix"
-              className={collapsed ? 'h-9 w-9 object-contain' : 'h-12 w-24 object-contain object-left'}
-            />
-            {!collapsed && (
-              <span className="px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-semibold">
-                Quản trị viên
-              </span>
-            )}
-          </div>
-          <button
-            onClick={() => setCollapsed(c => !c)}
-            className="absolute right-2 top-1/2 -translate-y-1/2 mt-1 w-6 h-6 flex items-center justify-center text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer"
-          >
-            {collapsed ? <ChevRIcon /> : <ChevLIcon />}
-          </button>
+          {collapsed ? (
+            <div className="flex flex-col items-center gap-1.5">
+              <img src={cityfixLogo} alt="CityFix" className="h-9 w-9 object-contain" />
+              <button
+                type="button"
+                onClick={() => setCollapsed(false)}
+                title="Mở rộng thanh bên"
+                className="w-6 h-6 flex items-center justify-center text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer"
+              >
+                <ChevRIcon />
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-2 min-w-0">
+                <img
+                  src={cityfixLogo}
+                  alt="CityFix"
+                  className="h-10 w-[72px] object-contain object-left flex-shrink-0"
+                />
+                <span className="inline-flex items-center whitespace-nowrap flex-shrink-0 px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200 text-[11px] font-semibold">
+                  Quản trị viên
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCollapsed(true)}
+                title="Thu gọn thanh bên"
+                className="w-6 h-6 flex items-center justify-center flex-shrink-0 text-gray-400 hover:text-gray-700 rounded-lg hover:bg-gray-100 transition-colors cursor-pointer"
+              >
+                <ChevLIcon />
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Nav */}
@@ -442,13 +440,13 @@ function MainApp() {
                     if (isSettings) {
                       if (page !== 'settings') {
                         setSettingsOpen(true);
-                        navigate('settings');
+                        navigate('settings', undefined, undefined, settingsTab);
                       } else {
                         setSettingsOpen((prev) => !prev);
                       }
                     } else {
                       setSettingsOpen(false);
-                      navigate(item.key as Page);
+                      navigate(item.key as AdminPage);
                     }
                   }}
                   className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all cursor-pointer ${
@@ -495,9 +493,8 @@ function MainApp() {
                       return (
                         <button key={s.sub}
                           onClick={() => {
-                            dispatch(setSettingsTab(s.sub));
                             setSettingsOpen(true);
-                            navigate('settings');
+                            navigate('settings', undefined, undefined, s.sub);
                           }}
                           className={`w-full text-left px-3 py-2 rounded-xl text-xs transition-all cursor-pointer ${
                             isSubActive
@@ -563,7 +560,14 @@ function MainApp() {
         <main className="flex-1 overflow-y-auto scrollbar-thin workspace-bg">
           {page === 'dashboard' && <Dashboard onOpenTicket={(id, tObj) => navigate('ticket-detail', id, tObj)} onViewAll={() => navigate('tickets')} />}
           {page === 'tickets' && <TicketList onOpenTicket={(id, tObj) => navigate('ticket-detail', id, tObj)} />}
-          {page === 'ticket-detail' && <TicketDetail ticket={ticket} ticketId={selectedId || selectedTicketObj?.ticketId} onBack={() => navigate(previousAdminPage || 'dashboard')} />}
+          {page === 'ticket-detail' && (
+            <TicketDetail
+              key={selectedId || 'empty'}
+              ticket={ticket}
+              ticketId={selectedId || undefined}
+              onBack={handleBackFromTicket}
+            />
+          )}
           {page === 'analytics' && <Analytics onOpenTicket={(id) => navigate('ticket-detail', id)} />}
           {page === 'users' && <UserManagement />}
           {page === 'steps' && <AdminSteps />}
@@ -571,7 +575,7 @@ function MainApp() {
           {page === 'settings' && (
             <Settings
               initialTab={settingsTab}
-              onTabChange={(t) => dispatch(setSettingsTab(t))}
+              onTabChange={(t) => navigate('settings', undefined, undefined, t)}
             />
           )}
         </main>

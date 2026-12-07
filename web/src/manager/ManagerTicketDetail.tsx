@@ -464,65 +464,70 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
               </div>
             </div>
 
-            {/* Phân loại & Mức độ */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 pt-1">
-              <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
-                <span className="text-[11px] font-semibold text-slate-500 block mb-1">Danh mục</span>
-                {(() => {
-                  const displayName = ticket?.categoryName || cat?.name;
-                  if (displayName && displayName !== 'Chưa phân loại') {
-                    return (
-                      <span className="text-[11px] font-bold text-gray-800 truncate block">
-                        {displayName}
-                      </span>
-                    );
-                  }
-                  return null;
-                })()}
-                {(() => {
-                  const subs: string[] = [];
-                  if (Array.isArray(ticket?.subCategories)) {
-                    ticket.subCategories.forEach((sc: any) => {
-                      const n = sc.name || sc.subCategoryName;
-                      if (n && !subs.includes(n)) subs.push(n);
-                    });
-                  }
-                  if (Array.isArray((ticket as any)?.subCategoryNames)) {
-                    (ticket as any).subCategoryNames.forEach((n: string) => {
-                      if (n && !subs.includes(n)) subs.push(n);
-                    });
-                  }
-                  if (subs.length === 0 && ticket?.subCategoryName) {
-                    subs.push(ticket.subCategoryName);
-                  }
-                  if (subs.length === 0) return null;
-                  return (
-                    <div className="flex flex-wrap gap-1 mt-1.5">
-                      {subs.map((n, idx) => (
-                        <span
-                          key={idx}
-                          className="text-[10px] font-bold text-orange-700 bg-orange-50 border border-orange-200 px-1.5 py-0.5 rounded-md"
-                        >
-                          <span className="inline-flex items-center gap-1"><TagIcon className="w-2.5 h-2.5 text-orange-500" /> {n}</span>
+            {/* Phân loại & Độ ưu tiên */}
+            <div className="bg-slate-50/70 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                    Danh mục
+                  </span>
+                  {(() => {
+                    const displayName = ticket?.categoryName || cat?.name;
+                    if (displayName && displayName !== 'Chưa phân loại') {
+                      return (
+                        <span className="text-[12px] font-bold text-slate-800 truncate">
+                          • {displayName}
                         </span>
-                      ))}
-                    </div>
-                  );
-                })()}
+                      );
+                    }
+                    return null;
+                  })()}
+                </div>
+
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <span className="text-[11px] font-semibold text-slate-500 whitespace-nowrap">
+                    Độ ưu tiên:
+                  </span>
+                  <span
+                    className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${pi.cls}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${pi.dot}`} />
+                    {pi.label}
+                  </span>
+                </div>
               </div>
-              <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
-                <span className="text-[11px] font-semibold text-slate-500 block mb-1">Độ ưu tiên</span>
-                <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${pi.cls}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${pi.dot}`} />
-                  {pi.label}
-                </span>
-              </div>
-              <div className="bg-gray-50/70 border border-gray-200 rounded-xl p-2.5">
-                <span className="text-[11px] font-semibold text-slate-500 block mb-1">Hạn chót tổng</span>
-                <span className="font-mono-cf text-[11px] font-extrabold text-orange-700 truncate block">
-                  {ticket?.deadline ? formatVnDateTime(ticket.deadline) : 'Tính theo các bước'}
-                </span>
-              </div>
+
+              {(() => {
+                const subs: string[] = [];
+                if (Array.isArray(ticket?.subCategories)) {
+                  ticket.subCategories.forEach((sc: any) => {
+                    const n = sc.name || sc.subCategoryName;
+                    if (n && !subs.includes(n)) subs.push(n);
+                  });
+                }
+                if (Array.isArray((ticket as any)?.subCategoryNames)) {
+                  (ticket as any).subCategoryNames.forEach((n: string) => {
+                    if (n && !subs.includes(n)) subs.push(n);
+                  });
+                }
+                if (subs.length === 0 && ticket?.subCategoryName) {
+                  subs.push(ticket.subCategoryName);
+                }
+                if (subs.length === 0) return null;
+                return (
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {subs.map((n, idx) => (
+                      <span
+                        key={idx}
+                        className="inline-flex items-center gap-1.5 whitespace-nowrap text-[11px] font-semibold text-orange-700 bg-orange-50 border border-orange-200 px-2.5 py-0.5 rounded-full"
+                      >
+                        <TagIcon className="w-3 h-3 text-orange-500 flex-shrink-0" />
+                        <span>{n}</span>
+                      </span>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Thông tin Người phản ánh (Manager luôn xem được thông tin kể cả khi người dân bật ẩn danh) */}
