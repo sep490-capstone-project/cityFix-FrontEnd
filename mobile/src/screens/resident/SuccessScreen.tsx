@@ -140,7 +140,7 @@ export default function SuccessScreen({
   // 8. Trạng thái hồ sơ báo cáo
   const stInfo = isUpvote
     ? {
-        statusText: 'ĐÃ ĐỒNG TÌNH',
+        statusText: 'ĐANG THEO DÕI',
         color: '#ea580c',
         bgColor: '#fff7ed',
         borderColor: '#fed7aa',
@@ -210,19 +210,19 @@ export default function SuccessScreen({
               ]}
             >
               <Ionicons
-                name={isUpvote ? 'thumbs-up' : 'checkmark-circle'}
+                name={isUpvote ? 'bookmark' : 'checkmark-circle'}
                 size={40}
                 color="#ffffff"
               />
             </Animated.View>
 
             <Text style={styles.heroTitle}>
-              {isUpvote ? 'ĐÃ GỬI ĐỒNG TÌNH THÀNH CÔNG!' : 'BÁO CÁO ĐÃ ĐƯỢC GỬI!'}
+              {isUpvote ? 'ĐÃ THEO DÕI SỰ CỐ THÀNH CÔNG!' : 'BÁO CÁO ĐÃ ĐƯỢC GỬI!'}
             </Text>
 
             <Text style={styles.heroSubText}>
               {isUpvote
-                ? 'Cảm ơn bạn đã đồng tình. Mức độ ưu tiên xử lý sự cố này sẽ được tăng cường.'
+                ? 'Bạn đã theo dõi sự cố này. Mức độ ưu tiên xử lý sẽ được tăng cường.'
                 : 'Cảm ơn bạn đã phản ánh sự cố. Báo cáo đã được tiếp nhận và đang được điều phối xử lý.'}
             </Text>
           </View>

@@ -927,10 +927,10 @@ export default function DuplicateScreen({
       setUpvoteState('idle');
 
       Alert.alert(
-        'Không thể gửi đồng tình',
+        'Không thể theo dõi sự cố',
         err instanceof Error
           ? err.message
-          : 'Đã có lỗi xảy ra khi gửi xác nhận đồng tình. Vui lòng thử lại sau.'
+          : 'Đã có lỗi xảy ra khi đăng ký theo dõi sự cố. Vui lòng thử lại sau.'
       );
     }
   };
@@ -976,7 +976,7 @@ export default function DuplicateScreen({
 
               <Text style={styles.warningSubText}>
                 Hệ thống tìm thấy các hồ sơ báo cáo sự cố tương tự
-                gần vị trí này. Bạn có thể Đồng tình ủng hộ
+                gần vị trí này. Bạn có thể Theo dõi
                 hồ sơ báo cáo đã có hoặc chọn Hủy báo cáo.
               </Text>
             </View>
@@ -1025,7 +1025,7 @@ export default function DuplicateScreen({
               </Text>
 
               <Text style={styles.statLabel}>
-                Tổng đồng tình
+                Tổng theo dõi
               </Text>
             </View>
           </View>
@@ -1036,7 +1036,7 @@ export default function DuplicateScreen({
         ================================= */}
         <View style={styles.contentPadding}>
           <Text style={styles.sectionHeaderTitle}>
-            CHỌN BÁO CÁO ĐÃ CÓ ĐỂ ĐỒNG TÌNH
+            CHỌN BÁO CÁO ĐÃ CÓ ĐỂ THEO DÕI
           </Text>
 
           {displayList.length === 0 ? (
@@ -1238,7 +1238,7 @@ export default function DuplicateScreen({
                           styles.selectedBannerText
                         }
                       >
-                        Đã chọn — Bấm Đồng tình để xác nhận
+                        Đã chọn — Bấm Theo dõi để xác nhận
                       </Text>
                     </View>
                   ) : null}
@@ -1262,7 +1262,7 @@ export default function DuplicateScreen({
             />
 
             <Text style={styles.upvoteSuccessText}>
-              ĐÃ GỬI ĐỒNG TÌNH THÀNH CÔNG!
+              ĐÃ THEO DÕI SỰ CỐ THÀNH CÔNG!
             </Text>
           </View>
         ) : (
@@ -1294,7 +1294,7 @@ export default function DuplicateScreen({
               ) : (
                 <>
                   <Feather
-                    name="thumbs-up"
+                    name="bookmark"
                     size={19}
                     color="#ffffff"
                   />
@@ -1302,7 +1302,7 @@ export default function DuplicateScreen({
                   <Text
                     style={styles.upvoteBtnText}
                   >
-                    ĐỒNG TÌNH
+                    THEO DÕI
                   </Text>
                 </>
               )}

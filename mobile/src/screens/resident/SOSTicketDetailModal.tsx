@@ -248,7 +248,7 @@ export default function SOSTicketDetailModal({
             >
               {isSos
                 ? 'Cảnh báo an toàn cho cư dân trong cùng khu vực Phường. Vui lòng giữ khoảng cách an toàn và chú ý khi di chuyển qua tuyến đường này.'
-                : 'Sự cố đang được đơn vị chuyên môn triển khai xử lý tại hiện trường. Bạn có thể bấm "Đồng tình" bên dưới nếu cũng gặp sự cố này.'}
+                : 'Sự cố đang được đơn vị chuyên môn triển khai xử lý tại hiện trường. Bạn có thể bấm "Theo dõi" bên dưới để nhận cập nhật và tăng mức ưu tiên xử lý.'}
             </Text>
           </View>
 
@@ -569,7 +569,7 @@ export default function SOSTicketDetailModal({
               activeOpacity={0.8}
             >
               <Ionicons
-                name={isUpvoted ? 'checkmark-circle' : 'thumbs-up'}
+                name={isUpvoted ? 'checkmark-circle' : 'bookmark-outline'}
                 size={17}
                 color={isUpvoted ? '#16a34a' : '#ea580c'}
               />
@@ -580,10 +580,10 @@ export default function SOSTicketDetailModal({
                 ]}
               >
                 {upvoting
-                  ? 'ĐANG GỬI ĐỒNG TÌNH...'
+                  ? 'ĐANG ĐĂNG KÝ THEO DÕI...'
                   : isUpvoted
-                  ? 'BẠN ĐÃ ĐỒNG TÌNH SỰ CỐ NÀY'
-                  : 'ĐỒNG TÌNH SỰ CỐ NÀY (ỦNG HỘ XỬ LÝ)'}
+                  ? 'BẠN ĐANG THEO DÕI SỰ CỐ NÀY'
+                  : 'THEO DÕI SỰ CỐ NÀY'}
               </Text>
             </TouchableOpacity>
           ) : null}
