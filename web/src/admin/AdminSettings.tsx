@@ -33,6 +33,7 @@ import {
   updateRoutingRule,
   deleteRoutingRule,
   RoutingRuleItem,
+  sanitizeAdminWard,
   getDepartments,
   getDepartmentById,
   createDepartment,
@@ -1325,18 +1326,18 @@ function RoutingMgmt() {
     return Array.from(map.values());
   }, [allRules]);
 
-  // Danh sách Phường/Xã thực tế có trong Quy tắc định tuyến (lọc theo Tỉnh/TP đã chọn)
+  // Danh sách Phường/Xã hợp lệ có trong Quy tắc định tuyến (lọc theo Tỉnh/TP đã chọn, sắp xếp A→Z)
   const wardOptions = useMemo(() => {
     const map = new Map<string, string>();
     allRules.forEach((r) => {
       const p = (r.province || '').trim();
-      const w = (r.ward || '').trim();
+      const w = sanitizeAdminWard(r.ward);
       if (!w) return;
       if (filterProvince !== 'ALL' && !matchesLocation(p, filterProvince)) return;
       const key = normalizeLocationKey(w);
       if (key && !map.has(key)) map.set(key, w);
     });
-    return Array.from(map.values());
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'vi'));
   }, [allRules, filterProvince]);
 
   // Lọc danh sách quy tắc định tuyến chính xác theo Từ khóa + Cơ quan + Danh mục + Tỉnh/TP + Phường/Xã

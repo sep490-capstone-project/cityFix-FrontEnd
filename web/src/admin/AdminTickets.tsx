@@ -17,6 +17,8 @@ import {
   matchesSearch,
   matchesLocation,
   normalizeLocationKey,
+  sanitizeAdminWard,
+  extractProvinceAndWard,
   getAdminCategories,
   AdminCategory,
   fetchAllAdminTicketsComplete,
@@ -141,19 +143,20 @@ export default function AdminTickets({ onOpenTicket }: Props) {
     return Array.from(map.values());
   }, [dbLocations, rawTickets]);
 
-  // Danh sách Phường/Xã thực tế 100% từ dữ liệu hệ thống (theo Tỉnh/TP đã chọn, không dùng mock)
+  // Danh sách Phường/Xã hợp lệ từ dữ liệu hệ thống (loại bỏ số nhà/tên đường/hẻm, sắp xếp A→Z)
   const wardList = useMemo(() => {
     const map = new Map<string, string>();
     const addWard = (p?: string, w?: string) => {
-      if (!w || w === 'Chưa xác định') return;
+      const cleanWard = sanitizeAdminWard(w);
+      if (!cleanWard) return;
       if (provinceFilter !== 'ALL' && !matchesLocation(p, provinceFilter)) return;
-      const key = normalizeLocationKey(w);
+      const key = normalizeLocationKey(cleanWard);
       if (!key) return;
-      if (!map.has(key)) map.set(key, w);
+      if (!map.has(key)) map.set(key, cleanWard);
     };
     dbLocations.forEach((loc) => addWard(loc.province, loc.ward));
     rawTickets.forEach((t) => addWard(t.province, t.ward));
-    return Array.from(map.values());
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'vi'));
   }, [provinceFilter, dbLocations, rawTickets]);
 
   // Lọc chính xác theo từ khóa tìm kiếm (hỗ trợ cả mã rút gọn #..., danh mục, cơ quan, cán bộ, người gửi) & địa bàn
@@ -188,10 +191,10 @@ export default function AdminTickets({ onOpenTicket }: Props) {
         matchesLocation(t.province, provinceFilter) ||
         matchesLocation(t.address, provinceFilter);
 
+      const ticketWard =
+        sanitizeAdminWard(t.ward) || extractProvinceAndWard(t.address, t.province, t.ward).ward;
       const matchWard =
-        wardFilter === 'ALL' ||
-        matchesLocation(t.ward, wardFilter) ||
-        matchesLocation(t.address, wardFilter);
+        wardFilter === 'ALL' || matchesLocation(ticketWard, wardFilter);
 
       const matchDept =
         deptFilter === 'ALL'

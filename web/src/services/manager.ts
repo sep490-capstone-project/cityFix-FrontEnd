@@ -1316,8 +1316,9 @@ export async function fetchAllManagerTicketPages(
 }
 
 /**
- * Tải đầy đủ 100% hồ sơ thuộc phạm vi quản lý của Manager từ cả 3 nguồn:
- * - GET /api/v1/manager/tickets (hồ sơ đã có bước xử lý thuộc cơ quan)
+ * Tải đầy đủ 100% hồ sơ thuộc phạm vi quản lý của Manager từ cả 4 nguồn:
+ * - GET /api/v1/manager/tickets/department (toàn bộ hồ sơ thuộc phòng ban, gồm cả REJECTED / CANCELLED chưa có bước xử lý)
+ * - GET /api/v1/manager/tickets (hồ sơ đã có bước xử lý thuộc cơ quan kèm chi tiết steps)
  * - GET /api/v1/manager/tickets/initiated (hồ sơ mới khởi tạo chờ duyệt & điều phối)
  * - GET /api/v1/manager/tickets/resolved (hồ sơ đã giải quyết chờ nghiệm thu)
  * Tự động gộp trùng lặp theo ID và ưu tiên đưa hồ sơ đang SOS lên đầu.
@@ -1330,7 +1331,14 @@ export async function fetchAllManagerTicketsComplete(options?: {
   const includeInitiated = options?.includeInitiated !== false;
   const includeResolved = options?.includeResolved !== false;
 
-  const [deptRes, initRes, resolvedRes] = await Promise.allSettled([
+  const [deptAllRes, deptStepsRes, initRes, resolvedRes] = await Promise.allSettled([
+    fetchAllManagerTicketPages((page, size) =>
+      getManagerDepartmentTickets({
+        departmentId: options?.departmentId || undefined,
+        page,
+        size,
+      })
+    ),
     fetchAllManagerTicketPages((page, size) =>
       getManagerTickets({
         departmentId: options?.departmentId || undefined,
@@ -1371,6 +1379,7 @@ export async function fetchAllManagerTicketsComplete(options?: {
         ...existing,
         ...normalized,
         status: normalized.status || existing.status,
+        reviewNote: normalized.reviewNote || existing.reviewNote,
         isLifeThreatening: Boolean(existing.isLifeThreatening || normalized.isLifeThreatening),
         steps: mergedSteps,
         imageUrls: mergedImages,
@@ -1383,10 +1392,12 @@ export async function fetchAllManagerTicketsComplete(options?: {
     );
   };
 
-  // Đưa initiated trước, sau đó resolved và danh sách chính để bản ghi có đầy đủ steps ghi đè chi tiết hơn
+  // Gộp /tickets/department trước để phủ đủ 100% vé phòng ban (gồm REJECTED / CANCELLED),
+  // sau đó bồi đắp chi tiết steps từ initiated, resolved và /manager/tickets
+  if (deptAllRes.status === 'fulfilled') deptAllRes.value.forEach(mergeTicket);
   if (initRes.status === 'fulfilled') initRes.value.forEach(mergeTicket);
   if (resolvedRes.status === 'fulfilled') resolvedRes.value.forEach(mergeTicket);
-  if (deptRes.status === 'fulfilled') deptRes.value.forEach(mergeTicket);
+  if (deptStepsRes.status === 'fulfilled') deptStepsRes.value.forEach(mergeTicket);
 
   const all = Array.from(map.values());
   all.sort((a, b) => {
@@ -1402,22 +1413,22 @@ export async function fetchAllManagerTicketsComplete(options?: {
 }
 
 /**
- * 21. Lấy danh sách vé theo cơ quan/phòng ban (Dành cho Manager và Admin)
- * GET /api/v1/manager/tickets/department?departmentId=...
+ * 21. Lấy toàn bộ danh sách vé theo phòng ban (Dành cho Manager và Admin)
+ * GET /api/v1/manager/tickets/department (departmentId tùy chọn với Manager)
  */
-export async function getDepartmentTicketsForAdmin(params: {
-  departmentId: string;
+export async function getManagerDepartmentTickets(params?: {
+  departmentId?: string;
   priority?: string;
   status?: string;
   page?: number;
   size?: number;
 }): Promise<PageManagerTickets> {
   const query = new URLSearchParams();
-  query.append('departmentId', params.departmentId);
-  if (params.priority) query.append('priority', params.priority);
-  if (params.status) query.append('status', params.status);
-  if (params.page !== undefined) query.append('page', params.page.toString());
-  if (params.size !== undefined) query.append('size', params.size.toString());
+  if (params?.departmentId) query.append('departmentId', params.departmentId);
+  if (params?.priority) query.append('priority', params.priority);
+  if (params?.status) query.append('status', params.status);
+  if (params?.page !== undefined) query.append('page', params.page.toString());
+  if (params?.size !== undefined) query.append('size', params.size.toString());
 
   const qs = query.toString() ? `?${query.toString()}` : '';
   const res = await managerRequest<any>(`/api/v1/manager/tickets/department${qs}`, {
@@ -1425,23 +1436,28 @@ export async function getDepartmentTicketsForAdmin(params: {
   });
 
   if (Array.isArray(res)) {
+    const content = res.map(normalizeManagerTicket);
     return {
-      content: res,
+      content,
       totalPages: 1,
-      totalElements: res.length,
-      size: res.length,
+      totalElements: content.length,
+      size: content.length,
       number: 0,
     };
   }
   if (res?.content && Array.isArray(res.content)) {
-    return res as PageManagerTickets;
+    return {
+      ...res,
+      content: res.content.map(normalizeManagerTicket),
+    } as PageManagerTickets;
   }
   if (Array.isArray(res?.data)) {
+    const content = res.data.map(normalizeManagerTicket);
     return {
-      content: res.data,
+      content,
       totalPages: 1,
-      totalElements: res.data.length,
-      size: res.data.length,
+      totalElements: content.length,
+      size: content.length,
       number: 0,
     };
   }
@@ -1452,4 +1468,17 @@ export async function getDepartmentTicketsForAdmin(params: {
     size: 0,
     number: 0,
   };
+}
+
+/**
+ * Alias tương thích ngược cho Admin/Manager khi lọc theo 1 departmentId cụ thể
+ */
+export async function getDepartmentTicketsForAdmin(params: {
+  departmentId: string;
+  priority?: string;
+  status?: string;
+  page?: number;
+  size?: number;
+}): Promise<PageManagerTickets> {
+  return getManagerDepartmentTickets(params);
 }

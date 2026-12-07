@@ -14,6 +14,7 @@ import {
   matchesSearch,
   matchesLocation,
   normalizeLocationKey,
+  sanitizeAdminWard,
   getAdminDashboardSummary,
   fetchAllAdminTicketsComplete,
   AdminDashboardSummaryResponse,
@@ -279,15 +280,16 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
   const actualWards = useMemo(() => {
     const map = new Map<string, string>();
     const addWard = (p?: string, w?: string) => {
-      if (!w || w === 'Chưa xác định') return;
+      const cleanWard = sanitizeAdminWard(w);
+      if (!cleanWard) return;
       if (filterProvince !== 'ALL' && !matchesLocation(p, filterProvince)) return;
-      const key = normalizeLocationKey(w);
+      const key = normalizeLocationKey(cleanWard);
       if (!key) return;
-      if (!map.has(key)) map.set(key, w);
+      if (!map.has(key)) map.set(key, cleanWard);
     };
     systemLocations.forEach((loc) => addWard(loc.province, loc.ward));
     tickets.forEach((t) => addWard(t.province, t.ward));
-    return Array.from(map.values());
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'vi'));
   }, [systemLocations, tickets, filterProvince]);
 
   // Lọc danh sách hồ sơ mới nhất theo card trạng thái đã chọn phía trên
