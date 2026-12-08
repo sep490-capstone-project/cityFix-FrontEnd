@@ -7,7 +7,7 @@ const BASE_URL = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
 export interface DepartmentItem {
   departmentId: string;
   name: string;
-  level: 'CITY' | 'WARD' | string;
+  level?: 'CITY' | 'WARD' | string;
   contactEmail: string;
   phoneNumber: string;
   officerCount?: number;
@@ -23,7 +23,7 @@ export function formatDepartmentLevel(level?: string): string {
 
 export interface CreateDepartmentPayload {
   name: string;
-  level: string;
+  level?: string;
   contactEmail: string;
   phoneNumber: string;
 }
@@ -105,14 +105,17 @@ export async function updateDepartment(
 export async function createDepartment(
   payload: CreateDepartmentPayload
 ): Promise<DepartmentItem> {
+  const body: Record<string, any> = {
+    name: payload.name.trim(),
+    contactEmail: payload.contactEmail.trim(),
+    phoneNumber: payload.phoneNumber.trim(),
+  };
+  if (payload.level) {
+    body.level = payload.level;
+  }
   const res = await departmentRequest<DepartmentItem>('/api/v1/departments', {
     method: 'POST',
-    body: JSON.stringify({
-      name: payload.name.trim(),
-      level: payload.level,
-      contactEmail: payload.contactEmail.trim(),
-      phoneNumber: payload.phoneNumber.trim(),
-    }),
+    body: JSON.stringify(body),
   });
   return res.data as DepartmentItem;
 }

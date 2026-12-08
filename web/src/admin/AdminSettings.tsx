@@ -4,7 +4,6 @@ import PageHeader, { PAGE_CONTAINER } from '../components/PageHeader';
 import {
   PriorityBadge,
   ActiveStatusBadge,
-  DeptLevelBadge,
   CategoryPill,
   ShortIdBadge,
 } from '../components/StatusBadges';
@@ -40,7 +39,6 @@ import {
   updateDepartment,
   deleteDepartment,
   DepartmentItem,
-  formatDepartmentLevel,
   matchesSearch,
   matchesLocation,
   normalizeLocationKey,
@@ -843,7 +841,6 @@ function DepartmentMgmt() {
   const [sel, setSel] = useState<DepartmentItem | null>(null);
   const [form, setForm] = useState({
     name: '',
-    level: 'WARD',
     contactEmail: '',
     phoneNumber: '',
     isActive: true,
@@ -895,8 +892,7 @@ function DepartmentMgmt() {
           matchesSearch(d.departmentId, q) ||
           matchesSearch(d.name, q) ||
           matchesSearch(d.contactEmail, q) ||
-          matchesSearch(d.phoneNumber, q) ||
-          matchesSearch(formatDepartmentLevel(d.level), q);
+          matchesSearch(d.phoneNumber, q);
         if (!match) return false;
       }
       return true;
@@ -906,7 +902,6 @@ function DepartmentMgmt() {
   function openCreate() {
     setForm({
       name: '',
-      level: 'WARD',
       contactEmail: '',
       phoneNumber: '',
       isActive: true,
@@ -920,10 +915,8 @@ function DepartmentMgmt() {
     const targetId = d.departmentId || '';
     setActionError('');
     setSel(d);
-    const resolvedLevel = (d.level || 'WARD').toUpperCase() === 'CITY' ? 'CITY' : 'WARD';
     setForm({
       name: d.name || '',
-      level: resolvedLevel,
       contactEmail: d.contactEmail || '',
       phoneNumber: d.phoneNumber || '',
       isActive: d.isActive !== false,
@@ -934,10 +927,8 @@ function DepartmentMgmt() {
       try {
         const detail = await getDepartmentById(targetId);
         if (detail) {
-          const detailLevel = (detail.level || d.level || 'WARD').toUpperCase() === 'CITY' ? 'CITY' : 'WARD';
           setForm({
             name: detail.name || d.name || '',
-            level: detailLevel,
             contactEmail: detail.contactEmail || d.contactEmail || '',
             phoneNumber: detail.phoneNumber || d.phoneNumber || '',
             isActive: detail.isActive !== false,
@@ -968,27 +959,33 @@ function DepartmentMgmt() {
     setActionError('');
 
     try {
-      const targetLevel = form.level === 'CITY' ? 'CITY' : 'WARD';
       if (modal === 'create') {
         const created = await createDepartment({
           name: form.name.trim(),
-          level: targetLevel,
           contactEmail: form.contactEmail.trim(),
           phoneNumber: cleanPhone,
         });
-        setDepts((prev) => [created || { ...form, name: form.name.trim(), contactEmail: form.contactEmail.trim(), phoneNumber: cleanPhone, level: targetLevel, departmentId: `D${Date.now()}` }, ...prev]);
+        setDepts((prev) => [
+          created || {
+            ...form,
+            name: form.name.trim(),
+            contactEmail: form.contactEmail.trim(),
+            phoneNumber: cleanPhone,
+            departmentId: `D${Date.now()}`,
+          },
+          ...prev,
+        ]);
       } else if (sel) {
         const targetId = sel.departmentId;
         const updated = await updateDepartment(targetId, {
           name: form.name.trim(),
-          level: targetLevel,
           contactEmail: form.contactEmail.trim(),
           phoneNumber: cleanPhone,
           isActive: form.isActive,
         });
         setDepts((prev) =>
           prev.map((x) =>
-            x.departmentId === targetId ? { ...x, ...updated, ...form, level: targetLevel } : x,
+            x.departmentId === targetId ? { ...x, ...updated, ...form } : x,
           ),
         );
       }
@@ -1076,7 +1073,6 @@ function DepartmentMgmt() {
         headers={[
           'Mã',
           'Tên cơ quan phụ trách',
-          'Cấp quản lý',
           'Email liên hệ',
           'Số điện thoại',
           'Cán bộ kỹ thuật',
@@ -1086,7 +1082,7 @@ function DepartmentMgmt() {
       >
         {filteredDepts.length === 0 ? (
           <tr>
-            <td colSpan={8} className="px-4 py-8 text-center text-gray-400 text-[13px]">
+            <td colSpan={7} className="px-4 py-8 text-center text-gray-400 text-[13px]">
               {loading ? 'Đang tải danh sách cơ quan...' : 'Không tìm thấy cơ quan nào phù hợp.'}
             </td>
           </tr>
@@ -1098,9 +1094,6 @@ function DepartmentMgmt() {
               </td>
               <td className="px-4 py-3 text-[13px] text-slate-900 font-semibold min-w-[200px] max-w-[260px] truncate" title={d.name}>
                 {d.name}
-              </td>
-              <td className="px-4 py-3 whitespace-nowrap">
-                <DeptLevelBadge level={d.level} />
               </td>
               <td className="px-4 py-3 font-mono-cf text-[11px] text-slate-500 whitespace-nowrap">
                 {d.contactEmail}
@@ -1148,21 +1141,7 @@ function DepartmentMgmt() {
             />
           </div>
 
-          <div className="space-y-1.5">
-            <label className="text-[12px] font-semibold text-slate-600 ">
-              Cấp quản lý <span className="text-red-500">*</span>
-            </label>
-            <select
-              value={form.level}
-              onChange={(e) => setForm((f) => ({ ...f, level: e.target.value }))}
-              className={inpModal}
-            >
-              <option value="CITY">Cấp Thành phố</option>
-              <option value="WARD">Cấp Phường / Xã</option>
-            </select>
-          </div>
-
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 col-span-2">
             <label className="text-[12px] font-semibold text-slate-600 ">
               Trạng thái
             </label>
@@ -1730,7 +1709,7 @@ function RoutingMgmt() {
               <option value="">-- Chọn cơ quan phụ trách --</option>
               {departments.map((d) => (
                 <option key={d.departmentId} value={d.departmentId}>
-                  {d.name} {d.level ? `(${formatDepartmentLevel(d.level)})` : ''}
+                  {d.name}
                 </option>
               ))}
             </select>

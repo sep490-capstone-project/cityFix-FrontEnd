@@ -21,7 +21,6 @@ import {
   formatViolationDateTime,
 } from '../services';
 import { DeadlineViolationsModal } from '../components';
-import { DeptLevelBadge } from '../components/StatusBadges';
 import { downloadExcelReport } from '../utils/exportFile';
 import {
   createVnDate,
@@ -100,7 +99,6 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
   // Bộ lọc tìm kiếm phụ trong bảng Địa bàn & bảng Cơ quan
   const [areaSearch, setAreaSearch] = useState<string>('');
   const [deptTableSearch, setDeptTableSearch] = useState<string>('');
-  const [deptTableLevel, setDeptTableLevel] = useState<'ALL' | 'CITY' | 'WARD'>('ALL');
 
   // Thống kê trễ deadline nhân viên theo tháng (GET /api/v1/staff/deadline-violations)
   const vnNow = useMemo(() => getVnNowYearMonth(), []);
@@ -409,16 +407,12 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
 
   // Thống kê theo Cơ quan phụ trách (Department Breakdown) từ API
   const filteredDepts = useMemo(() => {
-    const levelMap = new Map<string, 'CITY' | 'WARD'>();
-    departments.forEach((d) => levelMap.set(d.departmentId, d.level));
     const q = deptTableSearch.trim();
 
     return (analytics?.departmentBreakdown || [])
       .map((d) => {
         const deptId = String(d.departmentId || '');
         const name = d.departmentName || 'Chưa phân tuyến';
-        const isWardByName = /ubnd|phường|xã/i.test(name);
-        const level = levelMap.get(deptId) || (isWardByName ? 'WARD' : 'CITY');
         const total = Number(d.totalTickets ?? 0);
         const completed = Number(d.resolvedOrCompletedTickets ?? 0);
         const inProgress = Number(d.inProgressTickets ?? 0);
@@ -435,7 +429,6 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
         return {
           id: deptId,
           name,
-          level,
           total,
           inProgress,
           completed,
@@ -445,11 +438,10 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
         };
       })
       .filter((d) => {
-        if (deptTableLevel !== 'ALL' && d.level !== deptTableLevel) return false;
         if (q && !matchesSearch(d.name, q) && !matchesSearch(d.id, q)) return false;
         return true;
       });
-  }, [analytics, departments, deptTableLevel, deptTableSearch]);
+  }, [analytics, deptTableSearch]);
 
   // Xuất CSV từ API GET /api/v1/admin/analytics/export
   async function handleExportCSV() {
@@ -495,7 +487,6 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
           headers: [
             'Mã đơn vị',
             'Tên cơ quan phụ trách',
-            'Cấp quản lý',
             'Tổng hồ sơ',
             'Đang xử lý',
             'Đã hoàn thành',
@@ -506,7 +497,6 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
           rows: filteredDepts.map((d) => [
             d.id,
             d.name,
-            d.level === 'CITY' ? 'Cấp Thành phố' : 'Cấp Phường/Xã',
             d.total,
             d.inProgress,
             d.completed,
@@ -1083,19 +1073,10 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
               Thống kê kết quả xử lý theo cơ quan phụ trách
             </h3>
             <p className="text-[11px] text-gray-400 mt-0.5">
-              Tổng hợp khối lượng hồ sơ và tỷ lệ hoàn thành tại từng Sở/Ngành & UBND Phường/Xã
+              Tổng hợp khối lượng hồ sơ và tỷ lệ hoàn thành tại từng cơ quan phụ trách
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <select
-              value={deptTableLevel}
-              onChange={(e) => setDeptTableLevel(e.target.value as 'ALL' | 'CITY' | 'WARD')}
-              className="px-2.5 py-1.5 text-[11px] font-semibold bg-gray-50 border border-gray-200 rounded-xl text-gray-700 outline-none focus:border-orange-500 cursor-pointer"
-            >
-              <option value="ALL">Mọi cấp quản lý</option>
-              <option value="CITY">Cấp Thành phố</option>
-              <option value="WARD">Cấp Phường / Xã</option>
-            </select>
             <input
               type="text"
               value={deptTableSearch}
@@ -1115,7 +1096,6 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
               <tr className="border-b border-gray-200 bg-gray-50/80">
                 {[
                   'Cơ quan phụ trách',
-                  'Cấp quản lý',
                   'Tổng tiếp nhận',
                   'Đang xử lý',
                   'Đã hoàn thành',
@@ -1134,7 +1114,7 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
             <tbody className="divide-y divide-gray-100">
               {filteredDepts.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="text-center py-10 text-gray-400 text-xs">
+                  <td colSpan={6} className="text-center py-10 text-gray-400 text-xs">
                     {loading ? 'Đang tải bảng thống kê đơn vị...' : 'Chưa có dữ liệu thống kê đơn vị.'}
                   </td>
                 </tr>
@@ -1146,9 +1126,6 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
                       <p className="font-mono-cf text-[10px] text-slate-400 mt-0.5">
                         {d.id && d.id.length > 12 ? `#${d.id.slice(0, 8)}` : d.id || '—'}
                       </p>
-                    </td>
-                    <td className="px-4 py-3.5 whitespace-nowrap">
-                      <DeptLevelBadge level={d.level} />
                     </td>
                     <td className="px-4 py-3.5 font-mono-cf text-xs font-bold text-slate-900 whitespace-nowrap tabular-nums">
                       {d.total}
