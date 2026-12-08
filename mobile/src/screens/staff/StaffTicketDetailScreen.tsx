@@ -1863,58 +1863,16 @@ export default function StaffTicketDetailScreen({
                                         </View>
                                       </>
                                     ) : (
-                                      /* 4. Đã giải quyết (chờ quản lý duyệt) -> Bổ sung minh chứng / Báo vướng mắc */
-                                      <View
-                                        style={styles.staffStepActionRowGrid}
-                                      >
-                                        <TouchableOpacity
-                                          style={styles.mobileSecondaryBtn}
-                                          activeOpacity={0.85}
-                                          onPress={() =>
-                                            handleOpenEvidenceModal(
-                                              stepInstanceId
-                                            )
-                                          }
-                                        >
-                                          <Ionicons
-                                            name="camera-outline"
-                                            size={16}
-                                            color="#ea580c"
-                                          />
-                                          <Text
-                                            style={
-                                              styles.mobileSecondaryBtnOrangeText
-                                            }
-                                            numberOfLines={1}
-                                          >
-                                            Bổ sung minh chứng
-                                          </Text>
-                                        </TouchableOpacity>
-
-                                        <TouchableOpacity
-                                          style={styles.mobileSecondaryBtn}
-                                          activeOpacity={0.85}
-                                          onPress={() =>
-                                            handleOpenRequestModal(
-                                              stepInstanceId,
-                                              `Yêu cầu hỗ trợ bước: ${stepLabel}`
-                                            )
-                                          }
-                                        >
-                                          <Ionicons
-                                            name="chatbubble-ellipses-outline"
-                                            size={15}
-                                            color="#475569"
-                                          />
-                                          <Text
-                                            style={
-                                              styles.mobileSecondaryBtnText
-                                            }
-                                            numberOfLines={1}
-                                          >
-                                            Báo vướng mắc
-                                          </Text>
-                                        </TouchableOpacity>
+                                      /* 4. Đã giải quyết (chờ quản lý duyệt) -> Ẩn Báo vướng mắc & Bổ sung minh chứng */
+                                      <View style={styles.stepFooterDoneRow}>
+                                        <Ionicons
+                                          name="checkmark-circle"
+                                          size={15}
+                                          color="#059669"
+                                        />
+                                        <Text style={styles.stepFooterDoneText}>
+                                          Đã giải quyết · Chờ quản lý duyệt
+                                        </Text>
                                       </View>
                                     )}
                                   </View>
