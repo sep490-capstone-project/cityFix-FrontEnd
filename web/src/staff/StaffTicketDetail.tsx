@@ -1422,7 +1422,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                   )}
                                 </div>
 
-                                {!isTicketCompleted && (
+                                {!isTicketCompleted && statusUpper !== 'RESOLVED' && (
                                   <div className="flex items-center gap-2 w-full sm:w-auto">
                                     <button
                                       type="button"
@@ -1448,7 +1448,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                       title="Tải ảnh/video minh chứng cho bước này"
                                     >
                                       <CameraIcon className="w-3.5 h-3.5 text-white" />
-                                      <span>{statusUpper === 'RESOLVED' ? 'Bổ sung minh chứng' : 'Tải minh chứng'}</span>
+                                      <span>Tải minh chứng</span>
                                     </button>
                                   </div>
                                 )}
