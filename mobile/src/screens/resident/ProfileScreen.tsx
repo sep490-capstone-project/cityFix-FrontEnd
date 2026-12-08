@@ -785,9 +785,28 @@ export default function ProfileScreen({
               <Text style={styles.userPhone}>{authUser?.phone || '—'}</Text>
               <Text style={styles.userWard}>
                 {(() => {
-                  const w = (authUser?.ward || '').trim().replace(/^p\.\s*/i, 'Phường ');
+                  const rawW = (authUser?.ward || '').trim().replace(/\s+/g, ' ');
                   const p = (authUser?.province || '').trim();
-                  let fw = w ? (/^(phường|xa|xã|phuong)/i.test(w) ? w : `Phường ${w}`) : '';
+                  let fw = '';
+                  if (rawW) {
+                    const asciiLower = removeVietnameseTones(rawW).toLowerCase();
+                    if (/^(xa|thi tran|dac khu)\s+/.test(asciiLower)) {
+                      fw = rawW;
+                    } else {
+                      let stripped = rawW;
+                      while (true) {
+                        const lower = removeVietnameseTones(stripped).toLowerCase();
+                        if (lower.startsWith('phuong ')) {
+                          stripped = stripped.slice(stripped.indexOf(' ') + 1).trim();
+                        } else if (/^p\.\s*/.test(lower)) {
+                          stripped = stripped.replace(/^p\.\s*/i, '').trim();
+                        } else {
+                          break;
+                        }
+                      }
+                      fw = stripped ? `Phường ${stripped}` : rawW;
+                    }
+                  }
                   if (fw && p) return `${fw}, ${p}`;
                   return fw || p || '—';
                 })()}
