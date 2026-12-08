@@ -457,19 +457,13 @@ export function extractTicketImages(ticket: any): string[] {
 export function normalizeManagerTicket(ticket: any): ManagerTicketItem {
   if (!ticket || typeof ticket !== 'object') return ticket;
   const imgs = extractTicketImages(ticket);
-  const rawPrio = String(
-    ticket.priority ||
-      ticket.severity ||
-      ticket.dangerLevel ||
-      ticket.aiSeverity ||
-      ticket.subCategories?.[0]?.priority ||
-      ''
-  )
-    .trim()
-    .toUpperCase();
-  const isSos =
-    Boolean(ticket.isLifeThreatening ?? ticket.lifeThreatening ?? ticket.isSos ?? ticket.sos) ||
-    rawPrio === 'CRITICAL';
+  // Chỉ coi là SOS khi BE trả đúng cờ isLifeThreatening === true (không tự ép từ priority CRITICAL)
+  const isSos = Boolean(
+    ticket.isLifeThreatening === true ||
+      ticket.lifeThreatening === true ||
+      ticket.isSos === true ||
+      ticket.sos === true
+  );
 
   return {
     ...ticket,
@@ -1266,20 +1260,12 @@ export function isManagerTicketSosActive(ticket?: Partial<ManagerTicketItem> | n
   const st = (ticket.status || '').trim().toUpperCase();
   if (['COMPLETED', 'CANCELLED', 'REJECTED'].includes(st)) return false;
   const anyTicket = ticket as any;
-  if (Boolean(ticket.isLifeThreatening ?? anyTicket.lifeThreatening ?? anyTicket.isSos ?? anyTicket.sos)) {
-    return true;
-  }
-  const rawPrio = String(
-    ticket.priority ||
-      ticket.severity ||
-      ticket.dangerLevel ||
-      anyTicket.aiSeverity ||
-      ticket.subCategories?.[0]?.priority ||
-      ''
-  )
-    .trim()
-    .toUpperCase();
-  return rawPrio === 'CRITICAL';
+  return Boolean(
+    ticket.isLifeThreatening === true ||
+      anyTicket.lifeThreatening === true ||
+      anyTicket.isSos === true ||
+      anyTicket.sos === true
+  );
 }
 
 /**

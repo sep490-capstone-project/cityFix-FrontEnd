@@ -67,26 +67,17 @@ export function SosLeftAccentBar() {
 }
 
 /**
- * Kiểm tra hồ sơ có gắn cờ SOS / Khẩn cấp từ Backend hay không
- * (Tương thích cả isLifeThreatening, lifeThreatening từ Jackson Lombok, và mức độ CRITICAL)
+ * Kiểm tra hồ sơ có gắn cờ SOS (isLifeThreatening === true) từ Backend hay không.
+ * Không tự động coi priority CRITICAL là SOS nếu Manager chưa bật isLifeThreatening.
  */
 export function hasTicketSosFlag(ticket?: any): boolean {
   if (!ticket || typeof ticket !== 'object') return false;
-  if (Boolean(ticket.isLifeThreatening ?? ticket.lifeThreatening ?? ticket.isSos ?? ticket.sos)) {
-    return true;
-  }
-  const prio = String(
-    ticket.priority ||
-      ticket.severity ||
-      ticket.dangerLevel ||
-      ticket.aiSeverity ||
-      ticket.aiDangerLevel ||
-      ticket.subCategories?.[0]?.priority ||
-      ''
-  )
-    .trim()
-    .toUpperCase();
-  return prio === 'CRITICAL';
+  return Boolean(
+    ticket.isLifeThreatening === true ||
+      ticket.lifeThreatening === true ||
+      ticket.isSos === true ||
+      ticket.sos === true
+  );
 }
 
 /** Kiểm tra hồ sơ có đang ở trạng thái SOS khẩn cấp chưa đóng hay không */

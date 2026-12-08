@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { FileTextIcon } from '../components/Icons';
+import { SearchableSelect } from '../components';
 import PageHeader, { PAGE_CONTAINER } from '../components/PageHeader';
 import {
   PriorityBadge,
@@ -1719,10 +1720,29 @@ function RoutingMgmt() {
             <label className="text-[12px] font-semibold text-slate-600 ">
               Tỉnh / Thành phố <span className="text-red-500">*</span>
             </label>
-            <select
+            <SearchableSelect
               value={form.province}
-              onChange={(e) => {
-                const selectedProvName = formatProvinceName(e.target.value);
+              placeholder="— Chọn Tỉnh / Thành phố —"
+              searchPlaceholder="Nhập tên Tỉnh / Thành phố (VD: ho chi minh)..."
+              emptyText="Không tìm thấy Tỉnh / Thành phố phù hợp"
+              options={[
+                ...(form.province &&
+                !VN_PROVINCES_2025.some(
+                  (p) => formatProvinceName(p.name) === form.province
+                )
+                  ? [{ value: form.province, label: form.province }]
+                  : []),
+                ...VN_PROVINCES_2025.map((p) => {
+                  const formattedProv = formatProvinceName(p.name);
+                  return {
+                    value: formattedProv,
+                    label: formattedProv,
+                    searchHint: p.mergedFrom ? `Gồm: ${p.mergedFrom}` : undefined,
+                  };
+                }),
+              ]}
+              onChange={(val) => {
+                const selectedProvName = formatProvinceName(val);
                 const provObj = findProvince2025ByName(selectedProvName);
                 const firstWard = provObj?.defaultWards?.[0]
                   ? formatWardName(provObj.defaultWards[0])
@@ -1733,45 +1753,37 @@ function RoutingMgmt() {
                   ward: firstWard,
                 }));
               }}
-              className={inpModal}
-            >
-              <option value="">-- Chọn Tỉnh / Thành phố --</option>
-              {VN_PROVINCES_2025.map((p) => {
-                const formattedProv = formatProvinceName(p.name);
-                return (
-                  <option key={p.code} value={formattedProv}>
-                    {formattedProv}
-                  </option>
-                );
-              })}
-              {form.province &&
-                !VN_PROVINCES_2025.some(
-                  (p) => formatProvinceName(p.name) === form.province
-                ) && <option value={form.province}>{form.province}</option>}
-            </select>
+            />
           </div>
 
           <div className="space-y-1.5">
             <label className="text-[12px] font-semibold text-slate-600 ">
               Phường / Xã {loadingWards ? '(Đang tải...)' : ''} <span className="text-red-500">*</span>
             </label>
-            <select
+            <SearchableSelect
               value={form.ward}
-              onChange={(e) =>
-                setForm((f) => ({ ...f, ward: formatWardName(e.target.value) }))
+              disabled={!form.province}
+              loading={loadingWards}
+              placeholder={
+                !form.province
+                  ? '— Chọn Tỉnh / Thành phố trước —'
+                  : `— Chọn Phường / Xã (${form.province}) —`
               }
-              className={inpModal}
-            >
-              <option value="">-- Chọn Phường / Xã --</option>
-              {form.ward && !formWardList.includes(form.ward) && (
-                <option value={form.ward}>{form.ward}</option>
-              )}
-              {formWardList.map((w) => (
-                <option key={w} value={w}>
-                  {w}
-                </option>
-              ))}
-            </select>
+              searchPlaceholder="Nhập tên Phường / Xã (VD: duc nhuan, ben thanh)..."
+              emptyText="Không tìm thấy Phường / Xã phù hợp"
+              options={[
+                ...(form.ward && !formWardList.includes(form.ward)
+                  ? [{ value: form.ward, label: form.ward }]
+                  : []),
+                ...formWardList.map((w) => ({
+                  value: w,
+                  label: w,
+                })),
+              ]}
+              onChange={(val) =>
+                setForm((f) => ({ ...f, ward: formatWardName(val) }))
+              }
+            />
           </div>
         </StandardModal>
       )}
