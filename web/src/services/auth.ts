@@ -116,6 +116,24 @@ export interface LoginData {
   role?: string;
 }
 
+export type WebAllowedRole = 'ADMIN' | 'MANAGER' | 'STAFF';
+
+export const WEB_ROLE_DENIED_MESSAGE =
+  'Tài khoản Cư dân không được phép đăng nhập vào cổng Web. Hệ thống Web chỉ dành cho Quản trị viên, Quản lý điều phối và Cán bộ kỹ thuật — vui lòng sử dụng ứng dụng di động CityFix.';
+
+/**
+ * Chuẩn hóa vai trò được phép truy cập Web (chỉ 3 role: ADMIN, MANAGER, STAFF).
+ * Trả về null đối với RESIDENT / CITIZEN hoặc vai trò không hợp lệ.
+ */
+export function resolveAllowedWebRole(rawRole?: string | null): WebAllowedRole | null {
+  const normalized = String(rawRole || '').trim().toUpperCase();
+  if (!normalized) return null;
+  if (normalized.includes('ADMIN')) return 'ADMIN';
+  if (normalized.includes('MANAGER')) return 'MANAGER';
+  if (normalized.includes('STAFF')) return 'STAFF';
+  return null;
+}
+
 export interface RegisterPayload {
   email: string;
   password: string;

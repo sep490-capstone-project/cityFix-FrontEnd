@@ -31,10 +31,16 @@ import {
   parseBackendDate,
   formatVietnamDate,
   getVietnamDateParts,
+  TemporaryLocationData,
 } from '../../api';
 import ResidentChatModal from './ResidentChatModal';
 import SOSTicketDetailModal from './SOSTicketDetailModal';
 import { subscribeMobileNotifications } from '../../services/websocket';
+import {
+  syncTemporaryLocation,
+  subscribeTemporaryLocation,
+  getLastTemporaryLocation,
+} from '../../services/temporaryLocation';
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
@@ -223,6 +229,9 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [refreshing, setRefreshing] = useState(false);
   const [chatModalVisible, setChatModalVisible] = useState(false);
+  const [tempLocation, setTempLocation] = useState<TemporaryLocationData | null>(() =>
+    getLastTemporaryLocation()
+  );
 
   // Animations
   const pinPulseAnim = useRef(new Animated.Value(1)).current;
@@ -233,6 +242,17 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
   const loadHomeData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     try {
+      if (isRefresh) {
+        // Cập nhật vị trí GPS tạm thời trước khi tải lại SOS cùng phường / bán kính 1km
+        const syncedLoc = await syncTemporaryLocation({
+          requestPermission: false,
+          force: false,
+        });
+        if (syncedLoc) {
+          setTempLocation(syncedLoc);
+        }
+      }
+
       const [ticketsRes, unread, sosRes, inProgRes, topUpvotedRes, upvotedRes] = await Promise.allSettled([
         getMyReportedTickets(null, 0, 100),
         getUnreadNotificationCount(),
@@ -330,6 +350,24 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
     });
     return () => {
       if (timer) clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [loadHomeData]);
+
+  // Lắng nghe cập nhật vị trí GPS tạm thời để làm mới danh sách cảnh báo SOS kịp thời
+  useEffect(() => {
+    let sosTimer: ReturnType<typeof setTimeout> | null = null;
+    const unsubscribe = subscribeTemporaryLocation((loc) => {
+      setTempLocation(loc);
+      if (loc.updated) {
+        if (sosTimer) clearTimeout(sosTimer);
+        sosTimer = setTimeout(() => {
+          loadHomeData(false);
+        }, 400);
+      }
+    });
+    return () => {
+      if (sosTimer) clearTimeout(sosTimer);
       unsubscribe();
     };
   }, [loadHomeData]);
@@ -667,13 +705,34 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
             {authUser?.fullName ?? 'Cư dân CityFix'}
           </Text>
 
-          {/* Địa chỉ hành chính trọn vẹn ở dưới */}
-          <View style={styles.locationRow}>
-            <Ionicons name="location-sharp" size={11} color="#ea580c" />
-            <Text style={styles.locationText} numberOfLines={1}>
-              {formatLocation(authUser?.ward, authUser?.province)}
-            </Text>
-          </View>
+          {/* Địa chỉ hành chính (ưu tiên hiển thị vị trí GPS tạm thời nếu đang di chuyển sang khu vực khác) */}
+          {(() => {
+            const registeredLoc = formatLocation(authUser?.ward, authUser?.province);
+            const gpsLoc =
+              tempLocation?.ward || tempLocation?.province
+                ? formatLocation(
+                    tempLocation.ward || authUser?.ward,
+                    tempLocation.province || authUser?.province
+                  )
+                : null;
+            const isUsingDifferentGps = Boolean(
+              gpsLoc && gpsLoc.toLowerCase() !== registeredLoc.toLowerCase()
+            );
+            const displayLoc = isUsingDifferentGps && gpsLoc ? gpsLoc : registeredLoc;
+            return (
+              <View style={styles.locationRow}>
+                <Ionicons name="location-sharp" size={11} color="#ea580c" />
+                <Text style={styles.locationText} numberOfLines={1}>
+                  {displayLoc}
+                </Text>
+                {isUsingDifferentGps && (
+                  <View style={styles.gpsTempBadge}>
+                    <Text style={styles.gpsTempBadgeText}>GPS</Text>
+                  </View>
+                )}
+              </View>
+            );
+          })()}
         </View>
 
         <View style={styles.headerRight}>
@@ -1536,6 +1595,21 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#64748b',
     letterSpacing: 0.1,
+    flexShrink: 1,
+  },
+  gpsTempBadge: {
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+    borderRadius: 999,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  gpsTempBadgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#ea580c',
+    letterSpacing: 0.3,
   },
   headerRight: {
     flexDirection: 'row',

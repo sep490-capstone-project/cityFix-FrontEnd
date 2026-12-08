@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { User, getDept } from '../data';
-import { getProfile, updateProfile, getDepartments, getDepartmentById, DepartmentItem, formatDepartmentLevel, UserProfile, ApiError } from '../services';
+import { getProfile, updateProfile, getDepartments, getDepartmentById, DepartmentItem, UserProfile, ApiError } from '../services';
 import { formatProvinceName, formatWardName, formatStandardAddress } from '../constants/vnProvinces2025';
 import PageHeader, { PAGE_CONTAINER, SECTION_TITLE } from '../components/PageHeader';
 
@@ -222,7 +222,7 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
             {loading && <span className="text-[11px] text-slate-400 italic">Đang tải...</span>}
           </>
         }
-        subtitle="Hồ sơ cá nhân • Xem và cập nhật thông tin tài khoản công vụ của bạn"
+        subtitle="Xem và cập nhật thông tin tài khoản công vụ của bạn"
         actions={
           !isEditing && (
             <button
@@ -418,7 +418,6 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
             {[
               { label: 'Mã cơ quan', val: dept.departmentId, mono: true },
               { label: 'Tên cơ quan', val: dept.name },
-              { label: 'Cấp', val: formatDepartmentLevel(dept.level) },
               { label: 'Điện thoại', val: dept.phoneNumber, mono: true },
               { label: 'Email', val: dept.contactEmail, mono: true },
             ].map((f) => (

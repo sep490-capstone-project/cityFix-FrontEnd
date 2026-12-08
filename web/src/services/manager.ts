@@ -1052,17 +1052,25 @@ export async function getDepartmentStaffsBySubCategory(params: {
 
 /**
  * 14. Cập nhật trạng thái một bước xử lý (Manager duyệt hoặc yêu cầu xử lý lại)
- * PUT /api/v1/manager/tickets/steps/{stepId}/status?status=COMPLETED|IN_PROGRESS
+ * PUT /api/v1/manager/tickets/steps/{stepId}/status?status=COMPLETED|IN_PROGRESS&note=...
  * Lưu ý: stepId trong path là id của bước trong ticket (st.id), KHÔNG dùng stepId (template)
+ * Khi yêu cầu làm lại (IN_PROGRESS), BE yêu cầu truyền ghi chú `note`.
  */
 export async function updateTicketStepStatus(
   stepId: string,
-  status: string
+  status: string,
+  note?: string
 ): Promise<TicketStep> {
+  const qs = new URLSearchParams({ status });
+  const cleanNote = note?.trim();
+  if (cleanNote) {
+    qs.set('note', cleanNote);
+  }
   return managerRequest<TicketStep>(
-    `/api/v1/manager/tickets/steps/${encodeURIComponent(stepId)}/status?status=${encodeURIComponent(status)}`,
+    `/api/v1/manager/tickets/steps/${encodeURIComponent(stepId)}/status?${qs.toString()}`,
     {
       method: 'PUT',
+      ...(cleanNote ? { body: JSON.stringify({ note: cleanNote }) } : {}),
     }
   );
 }

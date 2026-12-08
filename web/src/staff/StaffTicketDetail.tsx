@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { User, getCat, getDept, statusInfo, sevInfo, priorityInfo } from '../data';
 import {
   MapPinIcon,
@@ -35,6 +35,12 @@ import {
   subscribeWebSocketNotification,
 } from '../services';
 import { formatVnDate, formatVnDateTime, parseBackendDate } from '../utils/datetime';
+import {
+  EvidenceStampLocation,
+  isMobileWebBrowser,
+  resolveWebEvidenceLocation,
+  stampEvidenceImageFile,
+} from '../utils/evidenceStamp';
 
 interface Props {
   ticket: StaffTicketItem | any;
@@ -334,8 +340,17 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
   // 5. Evidence Form
   const [evidenceFiles, setEvidenceFiles] = useState<File[]>([]);
   const [evidencePreviews, setEvidencePreviews] = useState<string[]>([]);
+  const [evidenceMeta, setEvidenceMeta] = useState<
+    Array<{ isVideo: boolean; stamped: boolean; timestamp: string }>
+  >([]);
   const [resolutionNote, setResolutionNote] = useState('');
   const [selectedStepId, setSelectedStepId] = useState('');
+  const [isMobileWeb, setIsMobileWeb] = useState<boolean>(() => isMobileWebBrowser());
+  const [stampLocation, setStampLocation] = useState<EvidenceStampLocation | null>(null);
+  const [locatingGps, setLocatingGps] = useState(false);
+  const [stampingFiles, setStampingFiles] = useState(false);
+  const locationPromiseRef = useRef<Promise<EvidenceStampLocation> | null>(null);
+  const previewUrlsRef = useRef<string[]>([]);
 
   // Zoom image & selected gallery index
   const [zoomUrl, setZoomUrl] = useState<string | null>(null);
@@ -446,28 +461,117 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
     };
   }, [ticketId]);
 
-  // Clean previews on unmount
+  // Cập nhật nhận diện Mobile Web khi resize hoặc bật/tắt DevTools Device Toolbar
   useEffect(() => {
+    const updateDeviceMode = () => setIsMobileWeb(isMobileWebBrowser());
+    window.addEventListener('resize', updateDeviceMode);
+    const pointerQuery =
+      typeof window.matchMedia === 'function' ? window.matchMedia('(pointer: coarse)') : null;
+    if (pointerQuery?.addEventListener) {
+      pointerQuery.addEventListener('change', updateDeviceMode);
+    }
     return () => {
-      evidencePreviews.forEach((url) => URL.revokeObjectURL(url));
+      window.removeEventListener('resize', updateDeviceMode);
+      if (pointerQuery?.removeEventListener) {
+        pointerQuery.removeEventListener('change', updateDeviceMode);
+      }
     };
+  }, []);
+
+  // Giữ danh sách preview URLs hiện tại để chỉ thu hồi khi component unmount
+  useEffect(() => {
+    previewUrlsRef.current = evidencePreviews;
   }, [evidencePreviews]);
 
-  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    if (!e.target.files) return;
-    const files = Array.from(e.target.files);
-    if (files.length === 0) return;
-    setEvidenceFiles((prev) => [...prev, ...files].slice(0, 7));
+  useEffect(() => {
+    return () => {
+      previewUrlsRef.current.forEach((url) => URL.revokeObjectURL(url));
+    };
+  }, []);
 
-    const newPreviews = files.map((file) => URL.createObjectURL(file));
-    setEvidencePreviews((prev) => [...prev, ...newPreviews].slice(0, 7));
+  function refreshStampLocation(): Promise<EvidenceStampLocation> {
+    setLocatingGps(true);
+    const promise = resolveWebEvidenceLocation({
+      address: ticket.address,
+      latitude: (ticket as any).latitude ?? (ticket as any).lat,
+      longitude: (ticket as any).longitude ?? (ticket as any).lng,
+    })
+      .then((loc) => {
+        setStampLocation(loc);
+        return loc;
+      })
+      .finally(() => {
+        setLocatingGps(false);
+      });
+    locationPromiseRef.current = promise;
+    return promise;
+  }
+
+  async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!e.target.files) return;
+    const rawFiles = Array.from(e.target.files);
     e.target.value = '';
+    if (rawFiles.length === 0) return;
+
+    const remainingSlots = Math.max(0, 7 - evidenceFiles.length);
+    if (remainingSlots === 0) {
+      setFeedback({ type: 'error', message: 'Chỉ được đính kèm tối đa 7 tệp minh chứng.' });
+      return;
+    }
+
+    const filesToProcess = rawFiles.slice(0, remainingSlots);
+    setStampingFiles(true);
+
+    try {
+      const activeLocation =
+        stampLocation ||
+        (locationPromiseRef.current
+          ? await locationPromiseRef.current
+          : await refreshStampLocation());
+
+      const staffDisplayName =
+        currentUser.fullName || currentUser.email || '';
+
+      const processedFiles: File[] = [];
+      const processedPreviews: string[] = [];
+      const processedMeta: Array<{ isVideo: boolean; stamped: boolean; timestamp: string }> = [];
+
+      for (const file of filesToProcess) {
+        const isVideo = file.type.startsWith('video/');
+        if (isVideo) {
+          processedFiles.push(file);
+          processedPreviews.push(URL.createObjectURL(file));
+          processedMeta.push({ isVideo: true, stamped: false, timestamp: '' });
+        } else {
+          const result = await stampEvidenceImageFile(file, {
+            location: activeLocation,
+            staffName: staffDisplayName,
+          });
+          processedFiles.push(result.file);
+          processedPreviews.push(URL.createObjectURL(result.file));
+          processedMeta.push({
+            isVideo: false,
+            stamped: result.stamped,
+            timestamp: result.timestamp,
+          });
+        }
+      }
+
+      setEvidenceFiles((prev) => [...prev, ...processedFiles].slice(0, 7));
+      setEvidencePreviews((prev) => [...prev, ...processedPreviews].slice(0, 7));
+      setEvidenceMeta((prev) => [...prev, ...processedMeta].slice(0, 7));
+    } finally {
+      setStampingFiles(false);
+    }
   }
 
   function handleRemoveFile(index: number) {
     setEvidenceFiles((prev) => prev.filter((_, i) => i !== index));
-    URL.revokeObjectURL(evidencePreviews[index]);
+    if (evidencePreviews[index]) {
+      URL.revokeObjectURL(evidencePreviews[index]);
+    }
     setEvidencePreviews((prev) => prev.filter((_, i) => i !== index));
+    setEvidenceMeta((prev) => prev.filter((_, i) => i !== index));
   }
 
   const isTicketCompleted = (ticket.status || '').toUpperCase() === 'COMPLETED';
@@ -567,6 +671,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
       setSelectedStepId(getStepInstanceId(defaultStep));
     }
     setModalType('evidence');
+    void refreshStampLocation();
   }
 
   function openEvidenceForStep(stepId: string) {
@@ -775,8 +880,10 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
         type: 'success',
         message: 'Đã tải lên minh chứng thành công! Bước kế tiếp sẽ tự động mở khóa khi bước hiện tại hoàn tất.',
       });
+      evidencePreviews.forEach((url) => URL.revokeObjectURL(url));
       setEvidenceFiles([]);
       setEvidencePreviews([]);
+      setEvidenceMeta([]);
       setResolutionNote('');
       setModalType(null);
     } catch (err: any) {
@@ -1627,52 +1734,157 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               </div>
             )}
 
-            {/* Chọn tệp & Chụp ảnh trực tiếp trên điện thoại */}
+            {/* Thông tin vị trí đóng dấu tự động */}
+            <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-2">
+              <div className="min-w-0 flex items-start gap-2">
+                <MapPinIcon className="w-4 h-4 text-orange-600 flex-shrink-0 mt-0.5" />
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] font-bold text-slate-700">Dấu đóng trên ảnh:</span>
+                    {locatingGps ? (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-orange-100 text-orange-700">
+                        Đang lấy GPS...
+                      </span>
+                    ) : stampLocation?.source === 'gps' ? (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700">
+                        GPS trực tiếp
+                      </span>
+                    ) : (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700">
+                        Theo vị trí hồ sơ
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-600 truncate mt-0.5">
+                    {stampLocation?.address || ticket.address || 'Đang xác định địa chỉ hiện trường...'}
+                  </p>
+                  {stampLocation?.coordsText && (
+                    <p className="text-[10px] font-mono-cf text-slate-400">
+                      GPS: {stampLocation.coordsText}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void refreshStampLocation()}
+                disabled={locatingGps || stampingFiles}
+                className="flex-shrink-0 text-[11px] font-semibold px-2 py-1 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-600 cursor-pointer disabled:opacity-50"
+              >
+                Lấy lại GPS
+              </button>
+            </div>
+
+            {/* Chọn tệp: Mobile Web chỉ hiện Camera; Desktop Web hiện Choose Files chuẩn */}
             <div className="space-y-2">
               <label className="text-[11px] font-bold text-gray-500 block">
-                Chọn tệp minh chứng (ảnh/video, tối đa 7 tệp — hiện có {evidenceFiles.length}/7):
+                {isMobileWeb
+                  ? `Chụp ảnh minh chứng hiện trường (tối đa 7 ảnh — hiện có ${evidenceFiles.length}/7):`
+                  : `Chọn tệp minh chứng (ảnh/video, tối đa 7 tệp — hiện có ${evidenceFiles.length}/7):`}
               </label>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                <label className="h-10 px-3 rounded-xl border border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-700 text-[12px] font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors">
-                  <CameraIcon className="w-4 h-4 text-orange-600" />
-                  <span>Chụp ảnh ngay (Camera)</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={handleFileSelect}
-                    className="hidden"
-                  />
-                </label>
 
-                <label className="h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-[12px] font-semibold flex items-center justify-center gap-2 cursor-pointer transition-colors">
-                  <span>Chọn từ thư viện / máy</span>
+              {isMobileWeb ? (
+                <div className="space-y-1.5">
+                  <label
+                    className={`w-full h-11 px-4 rounded-xl border border-orange-300 bg-orange-50 hover:bg-orange-100 text-orange-700 text-[12px] font-bold flex items-center justify-center gap-2 transition-colors ${
+                      stampingFiles || evidenceFiles.length >= 7
+                        ? 'opacity-50 pointer-events-none'
+                        : 'cursor-pointer'
+                    }`}
+                  >
+                    <CameraIcon className="w-4 h-4 text-orange-600" />
+                    <span>
+                      {stampingFiles
+                        ? 'Đang đóng dấu ngày giờ & vị trí...'
+                        : evidenceFiles.length > 0
+                        ? 'Chụp thêm ảnh (Camera)'
+                        : 'Chụp ảnh ngay (Camera)'}
+                    </span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      onChange={handleFileSelect}
+                      disabled={stampingFiles || evidenceFiles.length >= 7}
+                      className="hidden"
+                    />
+                  </label>
+                  <p className="text-[10.5px] text-slate-500">
+                    Ảnh chụp trực tiếp từ Camera sẽ tự động gắn logo CityFix, thời gian & tọa độ hiện trường.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
                   <input
                     type="file"
                     multiple
                     accept="image/*,video/*"
                     onChange={handleFileSelect}
-                    className="hidden"
+                    disabled={stampingFiles || evidenceFiles.length >= 7}
+                    className="block w-full text-xs text-slate-600 bg-gray-50 border border-gray-300 rounded-xl p-1.5 cursor-pointer file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-orange-50 file:text-orange-700 hover:file:bg-orange-100 disabled:opacity-50"
                   />
-                </label>
-              </div>
+                  <p className="text-[10.5px] text-slate-500">
+                    Ảnh tải lên sẽ tự động đóng dấu ngày giờ, địa chỉ & GPS hiện trường; tệp video giữ nguyên bản.
+                  </p>
+                </div>
+              )}
+
+              {stampingFiles && (
+                <div className="px-3 py-2 rounded-xl bg-orange-50 border border-orange-200 text-[11px] font-semibold text-orange-700 flex items-center gap-2">
+                  <span className="w-3.5 h-3.5 rounded-full border-2 border-orange-500 border-t-transparent animate-spin inline-block flex-shrink-0" />
+                  <span>Đang đóng dấu ngày giờ & vị trí hiện trường lên ảnh...</span>
+                </div>
+              )}
             </div>
 
             {/* Previews */}
             {evidencePreviews.length > 0 && (
-              <div className="grid grid-cols-3 gap-2 max-h-40 overflow-y-auto p-1 bg-gray-50 rounded-xl border border-gray-200">
-                {evidencePreviews.map((preview, i) => (
-                  <div key={i} className="relative aspect-video rounded-lg overflow-hidden border border-gray-200 group">
-                    <img src={preview} alt="Preview" className="w-full h-full object-cover" />
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveFile(i)}
-                      className="absolute top-1 right-1 w-5 h-5 bg-black/70 hover:bg-red-600 text-white rounded-full flex items-center justify-center text-[10px] font-bold cursor-pointer"
+              <div className="grid grid-cols-3 gap-2 max-h-44 overflow-y-auto p-1.5 bg-gray-50 rounded-xl border border-gray-200">
+                {evidencePreviews.map((preview, i) => {
+                  const meta = evidenceMeta[i];
+                  const isVideo = meta?.isVideo ?? evidenceFiles[i]?.type?.startsWith('video/');
+                  return (
+                    <div
+                      key={preview}
+                      className="relative aspect-video rounded-lg overflow-hidden border border-gray-200 bg-slate-900 group"
                     >
-                      ✕
-                    </button>
-                  </div>
-                ))}
+                      {isVideo ? (
+                        <video
+                          src={preview}
+                          className="w-full h-full object-cover"
+                          muted
+                          playsInline
+                        />
+                      ) : (
+                        <img
+                          src={preview}
+                          alt="Preview"
+                          onClick={() => setZoomUrl(preview)}
+                          title="Nhấn để phóng to kiểm tra dấu đóng trên ảnh"
+                          className="w-full h-full object-cover cursor-zoom-in"
+                        />
+                      )}
+                      <span
+                        className={`absolute bottom-1 left-1 px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                          isVideo
+                            ? 'bg-slate-900/80 text-white'
+                            : meta?.stamped
+                            ? 'bg-emerald-600/90 text-white'
+                            : 'bg-slate-800/80 text-white'
+                        }`}
+                      >
+                        {isVideo ? 'Video' : meta?.stamped ? 'Đã đóng dấu' : 'Ảnh'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveFile(i)}
+                        className="absolute top-1 right-1 w-5 h-5 bg-black/70 hover:bg-red-600 text-white rounded-full flex items-center justify-center text-[10px] font-bold cursor-pointer"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
 
@@ -1710,10 +1922,14 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               <button
                 type="button"
                 onClick={handleEvidenceSubmit}
-                disabled={submitting || evidenceFiles.length === 0}
+                disabled={submitting || stampingFiles || evidenceFiles.length === 0}
                 className="flex-1 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs cursor-pointer disabled:opacity-50"
               >
-                {submitting ? 'Đang tải lên...' : `Tải lên (${evidenceFiles.length} tệp)`}
+                {stampingFiles
+                  ? 'Đang đóng dấu...'
+                  : submitting
+                  ? 'Đang tải lên...'
+                  : `Tải lên (${evidenceFiles.length} tệp)`}
               </button>
             </div>
           </div>
@@ -1724,7 +1940,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
       {zoomUrl && (
         <div
           onClick={() => setZoomUrl(null)}
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer"
+          className="fixed inset-0 z-[60] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4 cursor-pointer"
         >
           <div className="relative max-w-4xl max-h-[90vh] overflow-hidden rounded-2xl shadow-2xl" onClick={(e) => e.stopPropagation()}>
             <img src={zoomUrl} alt="Phóng to" className="w-full h-full object-contain max-h-[85vh]" />

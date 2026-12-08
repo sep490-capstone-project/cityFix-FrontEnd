@@ -23,6 +23,8 @@ import {
   refreshAccessToken,
   decodeJwt,
   getProfile,
+  resolveAllowedWebRole,
+  WEB_ROLE_DENIED_MESSAGE,
   SESSION_EXPIRED_EVENT,
   connectWebSocket,
   disconnectWebSocket,
@@ -156,29 +158,63 @@ function MainApp() {
           decoded.scope ||
           '';
         const rawRole = String(roleCandidate).toUpperCase();
-        const role = rawRole.includes('MANAGER') ? 'MANAGER' : rawRole.includes('STAFF') ? 'STAFF' : 'ADMIN';
-        const uid = decoded.userId || decoded.sub || '';
+        let role = resolveAllowedWebRole(rawRole);
+        let resolvedEmail = email;
+        let uid = decoded.userId || decoded.sub || '';
 
-        dispatch(setUserInfo({ email, role, userId: uid }));
+        // Nếu JWT có role nhưng không thuộc 3 role Web (VD: RESIDENT/CITIZEN) -> chặn ngay lập tức
+        if (rawRole && !role) {
+          await logout();
+          if (!active) return;
+          dispatch(resetUser());
+          setIsAuthenticated(false);
+          routerNavigate('/login', { replace: true });
+          messageApi.error(WEB_ROLE_DENIED_MESSAGE);
+          return;
+        }
+
+        // Nếu JWT chưa có claim role -> chờ xác minh qua getProfile trước khi cho vào hệ thống
+        if (!role) {
+          const p = await getProfile(token || undefined).catch(() => null);
+          if (!active) return;
+          role = resolveAllowedWebRole(p?.roleName);
+          if (!role) {
+            await logout();
+            if (!active) return;
+            dispatch(resetUser());
+            setIsAuthenticated(false);
+            routerNavigate('/login', { replace: true });
+            messageApi.error(WEB_ROLE_DENIED_MESSAGE);
+            return;
+          }
+          resolvedEmail = p?.email || resolvedEmail;
+          uid = p?.userId || uid;
+        }
+
+        dispatch(setUserInfo({ email: resolvedEmail, role, userId: uid }));
         setIsAuthenticated(true);
 
         getProfile(token || undefined)
-          .then((p) => {
-            if (active && p?.roleName) {
-              const profRole = p.roleName.toUpperCase();
-              const resolvedRole = profRole.includes('MANAGER')
-                ? 'MANAGER'
-                : profRole.includes('STAFF')
-                ? 'STAFF'
-                : 'ADMIN';
-              dispatch(
-                setUserInfo({
-                  email: p.email || email,
-                  role: resolvedRole,
-                  userId: p.userId || uid,
-                })
-              );
+          .then(async (p) => {
+            if (!active || !p?.roleName) return;
+            const resolvedRole = resolveAllowedWebRole(p.roleName);
+            if (!resolvedRole) {
+              disconnectWebSocket();
+              await logout();
+              if (!active) return;
+              dispatch(resetUser());
+              setIsAuthenticated(false);
+              routerNavigate('/login', { replace: true });
+              messageApi.error(WEB_ROLE_DENIED_MESSAGE);
+              return;
             }
+            dispatch(
+              setUserInfo({
+                email: p.email || resolvedEmail,
+                role: resolvedRole,
+                userId: p.userId || uid,
+              })
+            );
           })
           .catch(() => {});
       } catch {

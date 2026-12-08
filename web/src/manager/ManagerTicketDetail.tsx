@@ -20,7 +20,6 @@ import {
   extractTicketImages,
   updateTicketStepStatus,
   updateStepDeadline,
-  deleteTicketStep,
   uploadStepEvidence,
   checkStepReadiness,
   TicketStep,
@@ -72,6 +71,15 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
     deadline: string;
   } | null>(null);
   const [savingDeadline, setSavingDeadline] = useState(false);
+
+  // Modal nhập ghi chú khi yêu cầu làm lại bước ở trạng thái RESOLVED
+  const [redoStepModal, setRedoStepModal] = useState<{
+    stepId: string;
+    stepName: string;
+    assigneeName?: string;
+  } | null>(null);
+  const [redoNote, setRedoNote] = useState('');
+  const [submittingRedo, setSubmittingRedo] = useState(false);
 
   // Tải chi tiết Ticket và các bước từ Backend
   async function loadData() {
@@ -186,21 +194,32 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
     }
   }
 
-  // Cập nhật trạng thái bước (PUT /api/v1/manager/tickets/steps/{stepId}/status?status=COMPLETED|IN_PROGRESS)
-  async function handleUpdateStatus(stepInstanceId: string, newStatus: string) {
+  // Cập nhật trạng thái bước (PUT /api/v1/manager/tickets/steps/{stepId}/status?status=COMPLETED|IN_PROGRESS&note=...)
+  async function handleUpdateStatus(
+    stepInstanceId: string,
+    newStatus: string,
+    note?: string
+  ): Promise<boolean> {
     if (!stepInstanceId) {
       setFeedback({ type: 'error', message: 'Không tìm thấy mã bước xử lý.' });
-      return;
+      return false;
+    }
+    if (newStatus === 'IN_PROGRESS' && (!note || !note.trim())) {
+      setFeedback({
+        type: 'error',
+        message: 'Vui lòng nhập ghi chú lý do yêu cầu cán bộ làm lại bước này.',
+      });
+      return false;
     }
     try {
-      await updateTicketStepStatus(stepInstanceId, newStatus);
+      await updateTicketStepStatus(stepInstanceId, newStatus, note);
       setFeedback({
         type: 'success',
         message:
           newStatus === 'COMPLETED'
             ? 'Đã phê duyệt bước xử lý thành "Hoàn thành".'
             : newStatus === 'IN_PROGRESS'
-            ? 'Đã chuyển bước xử lý về "Đang xử lý" (yêu cầu xử lý lại).'
+            ? 'Đã chuyển bước xử lý về "Đang xử lý" và gửi ghi chú yêu cầu làm lại cho cán bộ.'
             : `Đã cập nhật trạng thái bước sang ${newStatus}.`,
       });
 
@@ -218,9 +237,33 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
       });
 
       await loadData();
+      return true;
     } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Không thể cập nhật trạng thái bước.';
       setFeedback({ type: 'error', message: msg });
+      return false;
+    }
+  }
+
+  async function handleConfirmRedoStep() {
+    if (!redoStepModal) return;
+    const cleanNote = redoNote.trim();
+    if (!cleanNote) {
+      setFeedback({
+        type: 'error',
+        message: 'Vui lòng nhập ghi chú lý do yêu cầu làm lại.',
+      });
+      return;
+    }
+    setSubmittingRedo(true);
+    try {
+      const ok = await handleUpdateStatus(redoStepModal.stepId, 'IN_PROGRESS', cleanNote);
+      if (ok) {
+        setRedoStepModal(null);
+        setRedoNote('');
+      }
+    } finally {
+      setSubmittingRedo(false);
     }
   }
 
@@ -283,19 +326,6 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
       setFeedback({ type: 'error', message: msg });
     } finally {
       setSavingDeadline(false);
-    }
-  }
-
-  // Xóa mềm bước (DELETE /api/v1/ticket-steps/{id})
-  async function handleDeleteStep(stepId: string) {
-    if (!window.confirm('Bạn có chắc chắn muốn xóa bước xử lý này? Hệ thống sẽ tự động tính lại hạn chót tổng của hồ sơ.')) return;
-    try {
-      await deleteTicketStep(stepId);
-      setFeedback({ type: 'success', message: 'Đã xóa bước xử lý thành công.' });
-      await loadData();
-    } catch (err: any) {
-      const msg = err instanceof ApiError ? err.message : 'Không thể xóa bước xử lý.';
-      setFeedback({ type: 'error', message: msg });
     }
   }
 
@@ -648,9 +678,10 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                 {steps.map((st, idx) => {
                   // Theo Backend: API PUT /api/v1/manager/tickets/steps/{stepId}/status dùng st.id của bước trong ticket, fallback ticketStepId hoặc stepId
                   const stepInstanceId = st.id || (st as any).ticketStepId || (st as any).stepInstanceId || st.stepId || '';
-                  const isCompleted = st.status === 'COMPLETED';
-                  const isResolved = st.status === 'RESOLVED';
-                  const isInProgress = st.status === 'IN_PROGRESS';
+                  const stepStatusUpper = (st.status || '').toUpperCase();
+                  const isCompleted = stepStatusUpper === 'COMPLETED';
+                  const isResolved = stepStatusUpper === 'RESOLVED';
+                  const isInProgress = stepStatusUpper === 'IN_PROGRESS';
                   const isTicketCompleted =
                     ['COMPLETED', 'CANCELLED', 'REJECTED'].includes((ticket?.status || '').toUpperCase()) ||
                     (steps.length > 0 && steps.every((s) => s.status === 'COMPLETED'));
@@ -762,45 +793,43 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                           </div>
                         </div>
 
-                        {/* Thao tác Trạng thái & Xóa (Ẩn toàn bộ khi vé đã hoàn thành) */}
-                        {!isTicketCompleted && (
+                        {/* Thao tác Phê duyệt / Làm lại: chỉ hiển thị khi bước đang ở trạng thái RESOLVED */}
+                        {!isTicketCompleted && isResolved && (
                           <div className="flex items-center gap-2 flex-wrap">
-                            {/* Nút bấm trực tiếp Phê duyệt hoàn thành bước (Dành cho Quản lý) */}
-                            {!isCompleted && (
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateStatus(stepInstanceId, 'COMPLETED')}
-                                disabled={!stepInstanceId || loading}
-                                className="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px] rounded-lg shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50 flex items-center gap-1"
-                                title="Bấm để phê duyệt hoàn thành bước này"
-                              >
-                                <CheckIcon className="w-3.5 h-3.5 text-white" /> Duyệt hoàn thành
-                              </button>
-                            )}
-
-                            {/* Nút Làm lại (thay cho ô dropdown) */}
                             <button
                               type="button"
-                              onClick={() => handleUpdateStatus(stepInstanceId, 'IN_PROGRESS')}
+                              onClick={() => handleUpdateStatus(stepInstanceId, 'COMPLETED')}
+                              disabled={!stepInstanceId || loading}
+                              className="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px] rounded-lg shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50 flex items-center gap-1"
+                              title="Bấm để phê duyệt hoàn thành bước này"
+                            >
+                              <CheckIcon className="w-3.5 h-3.5 text-white" /> Duyệt hoàn thành
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const stepTitle =
+                                  st.stepName ||
+                                  (st as any).name ||
+                                  (st as any).title ||
+                                  (st as any).stepTitle ||
+                                  (st as any).step?.stepName ||
+                                  (st as any).step?.name ||
+                                  `Bước ${idx + 1}`;
+                                setRedoNote('');
+                                setRedoStepModal({
+                                  stepId: stepInstanceId,
+                                  stepName: stepTitle,
+                                  assigneeName: readiness.assigneeName,
+                                });
+                              }}
                               disabled={!stepInstanceId || loading}
                               className="px-2.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 font-bold text-[11px] rounded-lg transition-all cursor-pointer active:scale-95 disabled:opacity-50 flex items-center gap-1 shadow-2xs"
-                              title="Yêu cầu cán bộ làm lại bước này"
+                              title="Yêu cầu cán bộ làm lại bước này (nhập ghi chú)"
                             >
                               <span>↩</span> Làm lại
                             </button>
-
-                            {/* Nút Xóa bước dành cho Manager */}
-                            {currentUser.role === 'MANAGER' && (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteStep(stepInstanceId)}
-                                disabled={!stepInstanceId || loading}
-                                className="px-2 py-1.5 text-[11px] font-semibold text-red-600 hover:text-red-700 hover:bg-red-50 border border-red-200 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                                title="Xóa bước này"
-                              >
-                                Xóa
-                              </button>
-                            )}
                           </div>
                         )}
                       </div>
@@ -1130,6 +1159,94 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                 ) : (
                   <span>Lưu thời hạn mới</span>
                 )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================= MODAL YÊU CẦU LÀM LẠI BƯỚC (NHẬP GHI CHÚ BẮT BUỘC) ================= */}
+      {redoStepModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            if (!submittingRedo) setRedoStepModal(null);
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white rounded-2xl border border-gray-200 max-w-md w-full p-6 space-y-4 shadow-xl"
+          >
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <div className="min-w-0 pr-2">
+                <h3 className="text-[15px] font-bold text-gray-900">Yêu cầu cán bộ làm lại</h3>
+                <p className="text-[11px] text-gray-500 truncate mt-0.5">
+                  {redoStepModal.stepName}
+                  {redoStepModal.assigneeName ? ` • ${redoStepModal.assigneeName}` : ''}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={submittingRedo}
+                onClick={() => setRedoStepModal(null)}
+                className="text-gray-400 hover:text-gray-700 cursor-pointer p-1 rounded-lg hover:bg-gray-100 disabled:opacity-50"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-[11px] font-bold text-gray-600 block">
+                Ghi chú yêu cầu làm lại <span className="text-red-500">*</span>
+              </label>
+
+              {/* Gợi ý nhanh ghi chú thường dùng */}
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  'Ảnh minh chứng chưa rõ hiện trường',
+                  'Chưa khắc phục triệt để sự cố',
+                  'Cần bổ sung ảnh sau khi hoàn tất',
+                ].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setRedoNote(preset)}
+                    className="text-[10.5px] font-semibold px-2 py-1 rounded-lg bg-slate-100 hover:bg-orange-50 hover:text-orange-700 text-slate-600 border border-slate-200 hover:border-orange-200 transition-colors cursor-pointer"
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={3}
+                value={redoNote}
+                onChange={(e) => setRedoNote(e.target.value)}
+                placeholder="Nhập rõ lý do hoặc yêu cầu cần cán bộ xử lý bổ sung..."
+                className="w-full bg-gray-50 focus:bg-white border border-gray-300 rounded-xl p-3 text-xs text-gray-900 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100 resize-none font-medium"
+                autoFocus
+              />
+              <p className="text-[10.5px] text-slate-500">
+                Bước xử lý sẽ được chuyển về <strong>Đang xử lý</strong> và gửi thông báo kèm ghi chú này tới cán bộ phụ trách.
+              </p>
+            </div>
+
+            <div className="flex gap-2 pt-2 border-t border-gray-100">
+              <button
+                type="button"
+                disabled={submittingRedo}
+                onClick={() => setRedoStepModal(null)}
+                className="flex-1 py-2.5 rounded-xl border border-gray-200 text-gray-600 font-semibold text-xs hover:bg-gray-50 cursor-pointer disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={submittingRedo || !redoNote.trim()}
+                onClick={handleConfirmRedoStep}
+                className="flex-1 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                {submittingRedo ? 'Đang gửi...' : 'Xác nhận làm lại'}
               </button>
             </div>
           </div>

@@ -48,6 +48,22 @@ export interface UserProfile {
   status?: string;
 }
 
+export interface UpdateTemporaryLocationPayload {
+  latitude: number;
+  longitude: number;
+  province?: string;
+  ward?: string;
+}
+
+export interface TemporaryLocationData {
+  latitude: number;
+  longitude: number;
+  province?: string;
+  ward?: string;
+  updatedAt?: string;
+  updated: boolean;
+}
+
 export function decodeJwt(token: string): Record<string, any> | null {
   try {
     const base64Url = token.split('.')[1];
@@ -749,6 +765,83 @@ export async function updateMyPhoneNumber(
   }
 
   return payload.data;
+}
+
+/* =========================================================
+   UPDATE TEMPORARY GPS LOCATION (FOR NEARBY / SAME-WARD SOS ALERTS)
+   PUT /api/v1/profile/temporary-location
+   ========================================================= */
+
+export async function updateTemporaryLocation(
+  data: UpdateTemporaryLocationPayload,
+  accessToken?: string | null
+): Promise<TemporaryLocationData | null> {
+  if (
+    !Number.isFinite(data.latitude) ||
+    !Number.isFinite(data.longitude) ||
+    (data.latitude === 0 && data.longitude === 0)
+  ) {
+    return null;
+  }
+
+  const token = await getValidAccessToken(accessToken);
+  if (!token) {
+    return null;
+  }
+
+  const fullBody: Record<string, any> = {
+    latitude: data.latitude,
+    longitude: data.longitude,
+  };
+  if (data.province && data.province.trim()) {
+    fullBody.province = data.province.trim();
+  }
+  if (data.ward && data.ward.trim()) {
+    fullBody.ward = data.ward.trim();
+  }
+
+  const sendRequest = async (bodyObj: Record<string, any>) => {
+    const res = await fetch(`${API_BASE_URL}/api/v1/profile/temporary-location`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: '*/*',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(bodyObj),
+    });
+    const parsed = (await res.json().catch(() => null)) as
+      | ApiResponse<TemporaryLocationData>
+      | null;
+    return { res, parsed };
+  };
+
+  try {
+    let { res, parsed } = await sendRequest(fullBody);
+
+    // Phòng trường hợp BE chỉ khai báo đúng 2 trường latitude/longitude và bật strict deserialization
+    if (!res.ok && res.status === 400 && (fullBody.province || fullBody.ward)) {
+      const retry = await sendRequest({
+        latitude: data.latitude,
+        longitude: data.longitude,
+      });
+      res = retry.res;
+      parsed = retry.parsed;
+    }
+
+    if (!res.ok || !parsed?.success || !parsed.data) {
+      console.warn(
+        '⚠️ Cập nhật vị trí tạm thời không thành công:',
+        parsed?.message || res.status
+      );
+      return null;
+    }
+
+    return parsed.data;
+  } catch (err: any) {
+    console.warn('⚠️ Lỗi mạng khi cập nhật vị trí tạm thời:', err?.message || err);
+    return null;
+  }
 }
 
 /* =========================================================

@@ -6,6 +6,7 @@ import { downloadCsvFile } from '../utils/exportFile';
 import { formatVnDate } from '../utils/datetime';
 import PageHeader, { PAGE_CONTAINER } from '../components/PageHeader';
 import { ActiveStatusBadge } from '../components/StatusBadges';
+import { SearchableSelect } from '../components';
 import {
   getAdminUsers,
   createAdminUser,
@@ -1014,10 +1015,23 @@ export default function UserManagement() {
                     <label className="text-[11px] font-bold text-gray-500 ">
                       Tỉnh / Thành phố
                     </label>
-                    <select
+                    <SearchableSelect
                       value={form.province}
-                      onChange={(e) => {
-                        const nextProv = e.target.value;
+                      placeholder="— Chọn Tỉnh / Thành phố —"
+                      searchPlaceholder="Nhập tên Tỉnh / Thành phố (VD: ho chi minh)..."
+                      emptyText="Không tìm thấy Tỉnh / Thành phố phù hợp"
+                      options={[
+                        ...(form.province &&
+                        !VN_PROVINCES_2025.some((p) => p.name === form.province)
+                          ? [{ value: form.province, label: form.province }]
+                          : []),
+                        ...VN_PROVINCES_2025.map((p) => ({
+                          value: p.name,
+                          label: p.name,
+                          searchHint: p.mergedFrom ? `Gồm: ${p.mergedFrom}` : undefined,
+                        })),
+                      ]}
+                      onChange={(nextProv) => {
                         setForm((f) => ({
                           ...f,
                           province: nextProv,
@@ -1025,47 +1039,35 @@ export default function UserManagement() {
                         }));
                         setFormError('');
                       }}
-                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs text-gray-900 outline-none focus:border-orange-500 transition-colors cursor-pointer"
-                    >
-                      <option value="">— Chọn Tỉnh / Thành phố —</option>
-                      {form.province &&
-                      !VN_PROVINCES_2025.some((p) => p.name === form.province) ? (
-                        <option value={form.province}>{form.province}</option>
-                      ) : null}
-                      {VN_PROVINCES_2025.map((p) => (
-                        <option key={p.code} value={p.name}>
-                          {p.name}
-                        </option>
-                      ))}
-                    </select>
+                    />
                   </div>
 
                   <div className="space-y-1.5">
                     <label className="text-[11px] font-bold text-gray-500 ">
                       Phường / Xã
                     </label>
-                    <select
+                    <SearchableSelect
                       value={form.ward}
                       disabled={!form.province}
-                      onChange={(e) => setField('ward', e.target.value)}
-                      className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs text-gray-900 outline-none focus:border-orange-500 transition-colors cursor-pointer disabled:opacity-60"
-                    >
-                      <option value="">
-                        {!form.province
+                      loading={loadingWards}
+                      placeholder={
+                        !form.province
                           ? '— Chọn Tỉnh / Thành phố trước —'
-                          : loadingWards
-                          ? 'Đang tải danh sách Phường / Xã...'
-                          : `— Chọn Phường / Xã (${form.province}) —`}
-                      </option>
-                      {form.ward && !availableWards.includes(form.ward) ? (
-                        <option value={form.ward}>{form.ward}</option>
-                      ) : null}
-                      {availableWards.map((w) => (
-                        <option key={w} value={w}>
-                          {w}
-                        </option>
-                      ))}
-                    </select>
+                          : `— Chọn Phường / Xã (${form.province}) —`
+                      }
+                      searchPlaceholder="Nhập tên Phường / Xã (VD: duc nhuan, ben thanh)..."
+                      emptyText="Không tìm thấy Phường / Xã phù hợp"
+                      options={[
+                        ...(form.ward && !availableWards.includes(form.ward)
+                          ? [{ value: form.ward, label: form.ward }]
+                          : []),
+                        ...availableWards.map((w) => ({
+                          value: w,
+                          label: w,
+                        })),
+                      ]}
+                      onChange={(nextWard) => setField('ward', nextWard)}
+                    />
                   </div>
 
                   <div className="space-y-1.5">
