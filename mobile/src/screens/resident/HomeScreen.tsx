@@ -285,7 +285,15 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
       ) {
         const activeSosList = sosRes.value.content.filter((t) => {
           const st = (t.status || '').toUpperCase();
-          return st !== 'COMPLETED' && st !== 'CANCELLED' && st !== 'REJECTED';
+          const isExplicitSos =
+            t.isLifeThreatening === true || (t as any).lifeThreatening === true;
+          return (
+            isExplicitSos &&
+            st !== 'INITIATED' &&
+            st !== 'COMPLETED' &&
+            st !== 'CANCELLED' &&
+            st !== 'REJECTED'
+          );
         });
         console.log('🚨 ACTIVE SOS TICKETS FOUND:', activeSosList.length);
         setLifeThreateningTickets(activeSosList);
@@ -423,8 +431,7 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
     inProgressTickets.forEach((t) => {
       if (t.id && sosSet.has(t.id)) return;
       const isSosFlag =
-        Boolean(t.isLifeThreatening) ||
-        (t.priority || '').toUpperCase() === 'CRITICAL';
+        t.isLifeThreatening === true || (t as any).lifeThreatening === true;
       if (
         typeof t.latitude === 'number' &&
         typeof t.longitude === 'number' &&
@@ -483,8 +490,8 @@ export default function HomeScreen({ navigate, authUser, openTicket, isActive = 
         isSos:
           !isClosed &&
           (sosIds.has(t.id) ||
-            Boolean(t.isLifeThreatening) ||
-            (t.priority || '').toUpperCase() === 'CRITICAL'),
+            t.isLifeThreatening === true ||
+            (t as any).lifeThreatening === true),
       };
     });
   }, [topUpvotedTickets, lifeThreateningTickets]);

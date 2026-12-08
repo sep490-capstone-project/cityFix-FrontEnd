@@ -1378,42 +1378,43 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                             ) : (
                               <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                                 <div className="flex items-center gap-2 flex-wrap">
-                                  <div
-                                    className={`h-9 sm:h-8 inline-flex items-center gap-1.5 rounded-lg px-2.5 border text-[12px] ${
-                                      !canOperate || submitting
-                                        ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                                        : 'bg-white border-slate-200 hover:border-slate-300 text-slate-700'
-                                    }`}
-                                    title="Cập nhật trạng thái bước này"
-                                  >
-                                    <select
-                                      value={st.status || 'PENDING'}
+                                  {statusUpper === 'RESOLVED' ? (
+                                    <span className="h-9 sm:h-8 inline-flex items-center gap-1.5 rounded-lg px-3 border border-emerald-200 bg-emerald-50 text-emerald-700 text-[12px] font-semibold">
+                                      <CheckIcon className="w-3.5 h-3.5 text-emerald-600" />
+                                      <span>Đã giải quyết · Chờ quản lý duyệt</span>
+                                    </span>
+                                  ) : statusUpper !== 'IN_PROGRESS' ? (
+                                    <button
+                                      type="button"
                                       disabled={submitting || !canOperate}
-                                      onChange={(e) => handleStepStatusChange(stepInstanceId, e.target.value)}
-                                      className={`text-[12px] font-semibold bg-transparent outline-none ${
-                                        !canOperate || submitting
-                                          ? 'text-slate-400 cursor-not-allowed'
-                                          : 'text-slate-800 cursor-pointer'
-                                      }`}
+                                      onClick={() => handleStepStatusChange(stepInstanceId, 'IN_PROGRESS')}
+                                      className="h-9 sm:h-8 px-3 rounded-lg text-[12px] font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                      title="Chuyển bước này sang Đang xử lý"
                                     >
-                                      {statusUpper === 'ASSIGNED' && (
-                                        <option value="ASSIGNED">Đã phân công</option>
-                                      )}
-                                      <option value="PENDING">Chờ xử lý</option>
-                                      <option value="IN_PROGRESS">Đang xử lý</option>
-                                      <option
-                                        value="RESOLVED"
-                                        disabled={!canMarkResolved && statusUpper !== 'RESOLVED'}
-                                      >
-                                        Đã giải quyết
-                                      </option>
-                                    </select>
-                                  </div>
+                                      <span>▶</span>
+                                      <span>Bắt đầu thực hiện</span>
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={submitting || !canOperate || !canMarkResolved}
+                                      onClick={() => handleStepStatusChange(stepInstanceId, 'RESOLVED')}
+                                      className="h-9 sm:h-8 px-3 rounded-lg text-[12px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                                      title={
+                                        canMarkResolved
+                                          ? 'Đánh dấu bước này đã giải quyết để gửi quản lý duyệt'
+                                          : 'Vui lòng tải lên ít nhất 1 minh chứng trước khi đánh dấu đã giải quyết'
+                                      }
+                                    >
+                                      <CheckIcon className="w-3.5 h-3.5 text-white" />
+                                      <span>Đã giải quyết</span>
+                                    </button>
+                                  )}
 
                                   {needsEvidenceHint && (
                                     <span
                                       className="inline-flex items-center gap-1.5 text-[11px] text-orange-600 font-medium"
-                                      title="Tải minh chứng trước khi chuyển sang Đã giải quyết"
+                                      title="Tải minh chứng trước khi nhấn Đã giải quyết"
                                     >
                                       <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
                                       <span>Thiếu minh chứng</span>
@@ -1447,7 +1448,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                       title="Tải ảnh/video minh chứng cho bước này"
                                     >
                                       <CameraIcon className="w-3.5 h-3.5 text-white" />
-                                      <span>Tải minh chứng</span>
+                                      <span>{statusUpper === 'RESOLVED' ? 'Bổ sung minh chứng' : 'Tải minh chứng'}</span>
                                     </button>
                                   </div>
                                 )}
