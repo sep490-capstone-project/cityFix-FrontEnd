@@ -5,6 +5,7 @@ export type UserRole = 'STAFF' | 'MANAGER' | 'ADMIN';
 export type AdminPage =
   | 'dashboard'
   | 'tickets'
+  | 'other-tickets'
   | 'ticket-detail'
   | 'analytics'
   | 'users'
@@ -25,6 +26,7 @@ export type StaffPage = 'dashboard' | 'tickets' | 'ticket-detail' | 'profile';
 const VALID_ADMIN_PAGES: readonly AdminPage[] = [
   'dashboard',
   'tickets',
+  'other-tickets',
   'ticket-detail',
   'analytics',
   'users',

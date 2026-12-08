@@ -48,12 +48,25 @@ import {
 
 export type SettingsTab = 'categories' | 'subcategories' | 'departments' | 'routing';
 
+export interface RoutingPrefillProps {
+  categoryId?: string;
+  province?: string;
+  ward?: string;
+}
+
 interface SettingsProps {
   initialTab?: SettingsTab;
   onTabChange?: (tab: SettingsTab) => void;
+  routingPrefill?: RoutingPrefillProps | null;
+  onConsumeRoutingPrefill?: () => void;
 }
 
-export default function Settings({ initialTab = 'categories', onTabChange }: SettingsProps) {
+export default function Settings({
+  initialTab = 'categories',
+  onTabChange,
+  routingPrefill,
+  onConsumeRoutingPrefill,
+}: SettingsProps) {
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [categoryFilterForSub, setCategoryFilterForSub] = useState<string>('');
 
@@ -114,7 +127,12 @@ export default function Settings({ initialTab = 'categories', onTabChange }: Set
         />
       )}
       {tab === 'departments' && <DepartmentMgmt />}
-      {tab === 'routing' && <RoutingMgmt />}
+      {tab === 'routing' && (
+        <RoutingMgmt
+          routingPrefill={routingPrefill}
+          onConsumeRoutingPrefill={onConsumeRoutingPrefill}
+        />
+      )}
     </div>
   );
 }
@@ -1187,7 +1205,13 @@ function DepartmentMgmt() {
 }
 
 // ── 4. Routing Rule Management ────────────────────────────────────────────────
-function RoutingMgmt() {
+function RoutingMgmt({
+  routingPrefill,
+  onConsumeRoutingPrefill,
+}: {
+  routingPrefill?: RoutingPrefillProps | null;
+  onConsumeRoutingPrefill?: () => void;
+}) {
   const [allRules, setAllRules] = useState<RoutingRuleItem[]>([]);
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
@@ -1265,6 +1289,30 @@ function RoutingMgmt() {
     }
     loadDropdowns();
   }, []);
+
+  // Tự mở modal Tạo quy tắc định tuyến kèm sẵn Danh mục / Tỉnh-TP / Phường-Xã khi chuyển từ trang Hồ sơ Khác & Định tuyến
+  useEffect(() => {
+    if (!routingPrefill) return;
+    const prov = routingPrefill.province
+      ? formatProvinceName(routingPrefill.province)
+      : 'TP. Hồ Chí Minh';
+    const provObj = findProvince2025ByName(prov) || VN_PROVINCES_2025[0];
+    const ward = routingPrefill.ward
+      ? formatWardName(routingPrefill.ward)
+      : provObj?.defaultWards?.[0]
+      ? formatWardName(provObj.defaultWards[0])
+      : '';
+    setForm({
+      categoryId: routingPrefill.categoryId || '',
+      province: prov,
+      ward,
+      departmentId: '',
+    });
+    setSel(null);
+    setActionError('');
+    setModal('create');
+    onConsumeRoutingPrefill?.();
+  }, [routingPrefill, onConsumeRoutingPrefill]);
 
   async function fetchRules() {
     setLoading(true);

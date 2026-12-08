@@ -339,11 +339,162 @@ export async function getAdminTickets(
   }
   return {
     content: Array.isArray(data.content) ? data.content : [],
-    totalElements: Number(data.totalElements ?? 0),
-    totalPages: Number(data.totalPages ?? 0),
-    size: Number(data.size ?? params.size ?? 20),
-    number: Number(data.number ?? params.page ?? 0),
+    totalElements: Number((data as any).page?.totalElements ?? data.totalElements ?? 0),
+    totalPages: Number((data as any).page?.totalPages ?? data.totalPages ?? 0),
+    size: Number((data as any).page?.size ?? data.size ?? params.size ?? 20),
+    number: Number((data as any).page?.number ?? data.number ?? params.page ?? 0),
   };
+}
+
+// ── 1b. GET /api/v1/admin/tickets/other — Hồ sơ phân loại 'Khác' hoặc chưa có quy tắc định tuyến ──
+export interface AdminOtherTicketsParams {
+  status?: string;
+  page?: number;
+  size?: number;
+  sort?: string;
+}
+
+export type OtherTicketReason = 'OTHER_CATEGORY' | 'NO_ROUTING_RULE';
+
+export interface AdminOtherTicketRecord {
+  ticket: Ticket;
+  raw: AdminTicketItem;
+  reason: OtherTicketReason;
+  categoryNames: string[];
+  subCategoryNames: string[];
+}
+
+export function classifyOtherTicketReason(raw: AdminTicketItem): OtherTicketReason {
+  const catNames = (raw.categories || [])
+    .map((c) => normalizeSearchText(c?.categoryName || ''))
+    .filter(Boolean);
+  const subNames = (raw.subCategories || [])
+    .map((sc) => normalizeSearchText(sc?.name || ''))
+    .filter(Boolean);
+
+  const isOtherLabel = (val: string) =>
+    val === 'khac' ||
+    val === 'other' ||
+    val.startsWith('khac ') ||
+    val.endsWith(' khac') ||
+    val.includes('phan loai khac') ||
+    val.includes('su co khac');
+
+  if (
+    (catNames.length === 0 && subNames.length === 0) ||
+    catNames.some(isOtherLabel) ||
+    subNames.some(isOtherLabel)
+  ) {
+    return 'OTHER_CATEGORY';
+  }
+  return 'NO_ROUTING_RULE';
+}
+
+export async function getAdminOtherTickets(
+  params: AdminOtherTicketsParams = {},
+): Promise<AdminTicketPageResponse> {
+  const queryObj: Record<string, unknown> = {
+    page: params.page ?? 0,
+    size: params.size ?? 20,
+    sort: params.sort ?? 'createdAt,desc',
+  };
+  if (params.status && params.status !== 'ALL') {
+    queryObj.status = params.status;
+  }
+  const query = buildQueryString(queryObj);
+  const res = await request<AdminTicketPageResponse | AdminTicketItem[]>(
+    `/api/v1/admin/tickets/other${query}`,
+  );
+  const data = res?.data;
+  if (!data) {
+    return {
+      content: [],
+      totalElements: 0,
+      totalPages: 0,
+      size: params.size ?? 20,
+      number: params.page ?? 0,
+    };
+  }
+  if (Array.isArray(data)) {
+    return {
+      content: data,
+      totalElements: data.length,
+      totalPages: 1,
+      size: data.length,
+      number: 0,
+    };
+  }
+  const pageMeta = (data as any).page || data;
+  return {
+    content: Array.isArray(data.content) ? data.content : [],
+    totalElements: Number(pageMeta.totalElements ?? data.totalElements ?? 0),
+    totalPages: Number(pageMeta.totalPages ?? data.totalPages ?? 0),
+    size: Number(pageMeta.size ?? data.size ?? params.size ?? 20),
+    number: Number(pageMeta.number ?? data.number ?? params.page ?? 0),
+  };
+}
+
+export async function fetchAllAdminOtherTickets(
+  status?: string,
+  pageSize = 100,
+  maxPages = 20,
+): Promise<AdminOtherTicketRecord[]> {
+  const firstPage = await getAdminOtherTickets({
+    status,
+    page: 0,
+    size: pageSize,
+    sort: 'createdAt,desc',
+  });
+  const rawItems: AdminTicketItem[] = Array.isArray(firstPage.content)
+    ? [...firstPage.content]
+    : [];
+  const totalPages = Math.min(Number(firstPage.totalPages || 1), maxPages);
+
+  if (totalPages > 1) {
+    const promises: Promise<AdminTicketPageResponse>[] = [];
+    for (let p = 1; p < totalPages; p += 1) {
+      promises.push(
+        getAdminOtherTickets({
+          status,
+          page: p,
+          size: pageSize,
+          sort: 'createdAt,desc',
+        }),
+      );
+    }
+    const settled = await Promise.allSettled(promises);
+    settled.forEach((res) => {
+      if (res.status === 'fulfilled' && Array.isArray(res.value?.content)) {
+        rawItems.push(...res.value.content);
+      }
+    });
+  }
+
+  const seen = new Set<string>();
+  const records: AdminOtherTicketRecord[] = [];
+
+  for (const raw of rawItems) {
+    const uiTicket = mapAdminTicketToUiTicket(raw);
+    if (!uiTicket.ticketId || seen.has(uiTicket.ticketId)) continue;
+    seen.add(uiTicket.ticketId);
+
+    const categoryNames = (raw.categories || [])
+      .map((c) => c?.categoryName)
+      .filter((v): v is string => Boolean(v && v.trim()));
+    const subCategoryNames = (raw.subCategories || [])
+      .map((sc) => sc?.name)
+      .filter((v): v is string => Boolean(v && v.trim()));
+
+    records.push({
+      ticket: uiTicket,
+      raw,
+      reason: classifyOtherTicketReason(raw),
+      categoryNames,
+      subCategoryNames,
+    });
+  }
+
+  return records;
 }
 
 /**
@@ -618,9 +769,12 @@ export function mapAdminTicketToUiTicket(t: AdminTicketItem | AdminTicketDetailR
     priorityStr === 'LOW' ? 'LOW' : 'MEDIUM';
 
   const rawLifeThreatening = Boolean(
-    t.isLifeThreatening ?? anyTicket.lifeThreatening ?? anyTicket.isSos ?? anyTicket.sos
+    t.isLifeThreatening === true ||
+      anyTicket.lifeThreatening === true ||
+      anyTicket.isSos === true ||
+      anyTicket.sos === true
   );
-  const isSOS = rawLifeThreatening || severity === 'CRITICAL';
+  const isSOS = rawLifeThreatening;
   const dangerLevel: DangerLevel =
     isSOS ? 'CRITICAL' :
     severity === 'HIGH' ? 'DANGEROUS' :

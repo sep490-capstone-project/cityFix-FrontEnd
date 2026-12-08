@@ -3,7 +3,7 @@ import { SettingsTab } from '../admin/AdminSettings';
 import { getAccessToken, decodeJwt } from '../services';
 
 interface AppState {
-  currentPage: 'dashboard' | 'tickets' | 'ticket-detail' | 'analytics' | 'users' | 'settings' | 'steps' | 'ai-prompts';
+  currentPage: 'dashboard' | 'tickets' | 'other-tickets' | 'ticket-detail' | 'analytics' | 'users' | 'settings' | 'steps' | 'ai-prompts';
   selectedTicketId: string | null;
   settingsTab: SettingsTab;
   userEmail: string;
