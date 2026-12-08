@@ -54,7 +54,6 @@ type TicketTabKey =
   | 'REJECTED'
   | 'CANCELLED'
   | 'critical';
-type DeptLevelTab = 'ALL' | 'CITY' | 'WARD';
 
 export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
   const [summary, setSummary] = useState<AdminDashboardSummaryResponse | null>(null);
@@ -76,7 +75,6 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
 
   // Bộ lọc cho cột Tình trạng Giải quyết theo Đơn vị
   const [deptSearch, setDeptSearch] = useState('');
-  const [deptLevelFilter, setDeptLevelFilter] = useState<DeptLevelTab>('ALL');
 
   const loadDashboardData = useCallback(async () => {
     const token = getAccessToken();
@@ -250,8 +248,6 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
       : 0;
 
   const totalDepts = summary?.configSummary?.totalDepartments ?? departments.length;
-  const cityDeptsCount = departments.filter((d) => d.level === 'CITY').length;
-  const wardDeptsCount = departments.filter((d) => d.level === 'WARD').length;
 
   const totalUsersCount = summary?.accountSummary?.totalUsers ?? 0;
   const activeUsersCount = summary?.accountSummary?.activeUsers ?? 0;
@@ -357,16 +353,11 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
 
   // Tiến độ xử lý theo từng cơ quan từ summary.departmentSummaries
   const deptProgress = useMemo(() => {
-    const levelMap = new Map<string, 'CITY' | 'WARD'>();
-    departments.forEach((d) => levelMap.set(d.departmentId, d.level));
-
     if (summary?.departmentSummaries && summary.departmentSummaries.length > 0) {
       return summary.departmentSummaries
         .map((ds) => {
           const deptId = String(ds.departmentId || '');
           const name = ds.departmentName || 'Chưa phân công';
-          const isWardByName = /ubnd|phường|xã/i.test(name);
-          const level = levelMap.get(deptId) || (isWardByName ? 'WARD' : 'CITY');
           const total = Number(ds.totalAssignedTickets ?? 0);
           const inProg = Number(ds.inProgressTickets ?? 0);
           const done = Number(ds.resolvedOrCompletedTickets ?? 0);
@@ -381,7 +372,6 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
           return {
             departmentId: deptId,
             name,
-            level,
             total,
             inProg,
             done,
@@ -402,7 +392,6 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
         return {
           departmentId: d.departmentId,
           name: d.name,
-          level: d.level,
           total,
           done,
           inProg,
@@ -415,15 +404,10 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
 
   const filteredDepts = useMemo(() => {
     return deptProgress.filter((d) => {
-      const matchLevel = deptLevelFilter === 'ALL' || d.level === deptLevelFilter;
       const q = deptSearch.trim();
-      const matchName =
-        !q ||
-        matchesSearch(d.name, q) ||
-        matchesSearch(d.departmentId, q);
-      return matchLevel && matchName;
+      return !q || matchesSearch(d.name, q) || matchesSearch(d.departmentId, q);
     });
-  }, [deptProgress, deptLevelFilter, deptSearch]);
+  }, [deptProgress, deptSearch]);
 
   // Xuất CSV & Excel đồng bộ với Manager & Staff
   const handleExportCsv = () => {
@@ -468,17 +452,16 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
             ['Hồ sơ đang xử lý', inProgressTickets, 'Đã phân công & Đang xử lý'],
             ['Hồ sơ chờ duyệt', pendingTickets, 'Mới tiếp nhận chờ duyệt'],
             ['Sự cố khẩn cấp (SOS)', sosCount, 'Ưu tiên điều phối'],
-            ['Tổng số cơ quan phụ trách', totalDepts, `${cityDeptsCount} Cấp Thành phố • ${wardDeptsCount} Cấp Phường / Xã`],
+            ['Tổng số cơ quan phụ trách', totalDepts, 'Cơ quan xử lý trên hệ thống'],
             ['Tổng số tài khoản hệ thống', totalUsersCount, `${activeUsersCount} tài khoản đang hoạt động`],
           ],
         },
         {
           heading: '2. Tình trạng giải quyết theo cơ quan phụ trách',
-          headers: ['Mã cơ quan', 'Tên cơ quan phụ trách', 'Cấp quản lý', 'Tổng hồ sơ', 'Đang xử lý', 'Đã hoàn tất', 'Tỷ lệ (%)'],
+          headers: ['Mã cơ quan', 'Tên cơ quan phụ trách', 'Tổng hồ sơ', 'Đang xử lý', 'Đã hoàn tất', 'Tỷ lệ (%)'],
           rows: deptProgress.map((d) => [
             d.departmentId,
             d.name,
-            d.level === 'CITY' ? 'Cấp Thành phố' : 'Cấp Phường / Xã',
             d.total,
             d.inProg,
             d.done,
@@ -715,7 +698,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
               </button>
 
               <span className="px-2.5 py-1 rounded-xl bg-orange-50 text-orange-700 font-semibold border border-orange-200">
-                {totalDepts} cơ quan ({cityDeptsCount} TP • {wardDeptsCount} Phường/Xã)
+                {totalDepts} cơ quan
               </span>
               <span className="px-2.5 py-1 rounded-xl bg-slate-100 text-slate-700 font-semibold border border-slate-200">
                 {totalUsersCount} tài khoản ({staffAndManagerCount} cán bộ) • {totalStepsCount} bước
@@ -1061,45 +1044,8 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
             </div>
           </div>
 
-          {/* Filter Tabs Cấp Hành Chính + Chú giải màu đồng bộ 1-1 với thanh tiến độ */}
-          <div className="px-5 py-2.5 border-b border-gray-100 bg-gray-50/50 space-y-2">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <div className="flex items-center gap-1 text-[11px] font-semibold">
-                {(
-                  [
-                    { k: 'ALL', l: `Tất cả (${deptProgress.length})` },
-                    { k: 'CITY', l: 'Cấp Thành phố' },
-                    { k: 'WARD', l: 'Cấp Phường / Xã' },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.k}
-                    onClick={() => setDeptLevelFilter(tab.k)}
-                    className={`px-2.5 py-1 rounded-lg transition-colors cursor-pointer ${
-                      deptLevelFilter === tab.k
-                        ? 'bg-orange-600 text-white font-bold shadow-2xs'
-                        : 'text-gray-500 hover:bg-gray-100 hover:text-gray-900'
-                    }`}
-                  >
-                    {tab.l}
-                  </button>
-                ))}
-              </div>
-
-              {filterDept !== 'ALL' && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFilterDept('ALL');
-                    setPage(1);
-                  }}
-                  className="px-2 py-0.5 rounded-md text-[11px] font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 transition-colors cursor-pointer"
-                >
-                  Bỏ lọc cơ quan ×
-                </button>
-              )}
-            </div>
-
+          {/* Chú giải màu đồng bộ 1-1 với thanh tiến độ + nút bỏ lọc cơ quan */}
+          <div className="px-5 py-2.5 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between gap-2 flex-wrap">
             {/* Legend chú giải màu khớp 100% với 3 phân đoạn thanh tiến độ */}
             <div className="flex items-center flex-wrap gap-x-3.5 gap-y-1 text-[11px] text-slate-500">
               <span className="inline-flex items-center gap-1.5">
@@ -1115,6 +1061,19 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
                 <span>Chờ xử lý</span>
               </span>
             </div>
+
+            {filterDept !== 'ALL' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterDept('ALL');
+                  setPage(1);
+                }}
+                className="px-2 py-0.5 rounded-md text-[11px] font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 transition-colors cursor-pointer"
+              >
+                Bỏ lọc cơ quan ×
+              </button>
+            )}
           </div>
 
           {/* Danh sách cơ quan */}
@@ -1151,15 +1110,6 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
                     {/* Hàng tiêu đề đơn vị + cảnh báo quá hạn (nếu có) + % hoàn thành */}
                     <div className="flex items-center justify-between text-xs mb-2.5 gap-2">
                       <div className="flex items-center gap-2 min-w-0">
-                        <span
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold flex-shrink-0 ${
-                            d.level === 'CITY'
-                              ? 'bg-orange-50 text-orange-700 border border-orange-200'
-                              : 'bg-slate-100 text-slate-600 border border-slate-200'
-                          }`}
-                        >
-                          {d.level === 'CITY' ? 'Cấp TP' : 'Phường / Xã'}
-                        </span>
                         <span
                           className={`font-bold truncate ${
                             d.total === 0 ? 'text-slate-600' : 'text-slate-800'

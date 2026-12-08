@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { User, getDept } from '../data';
 import PageHeader, { PAGE_CONTAINER, SECTION_TITLE } from '../components/PageHeader';
-import { getProfile, updateProfile, getDepartments, getDepartmentById, DepartmentItem, formatDepartmentLevel, UserProfile, ApiError } from '../services';
+import { getProfile, updateProfile, getDepartments, getDepartmentById, DepartmentItem, UserProfile, ApiError } from '../services';
 import { formatProvinceName, formatWardName, formatStandardAddress } from '../constants/vnProvinces2025';
 
 interface Props {

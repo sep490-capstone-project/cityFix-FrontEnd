@@ -3,12 +3,16 @@ import cityfixLogo from '../assets/cityfix-logo.png';
 import registerBackground from '../assets/register-city-background.jpg';
 import {
   login,
+  logout,
+  clearTokens,
   decodeJwt,
   ApiError,
   getProfile,
   resetPassword,
   validateStrongPassword,
   getPasswordRuleChecks,
+  resolveAllowedWebRole,
+  WEB_ROLE_DENIED_MESSAGE,
 } from '../services';
 import { setDocumentTitle } from '../components/PageHeader';
 import {
@@ -287,27 +291,34 @@ export default function Login({ onLogin, onGoRegister }: Props) {
           ''
       ).toUpperCase();
 
-      // Nếu trong token chưa có role rõ ràng, thử lấy từ getProfile
-      if (!rawRole.includes('MANAGER') && !rawRole.includes('STAFF') && !rawRole.includes('ADMIN')) {
+      // Luôn kiểm tra getProfile nếu token chưa rõ 1 trong 3 role được phép trên Web
+      let role = resolveAllowedWebRole(rawRole);
+      if (!role) {
         try {
           const profile = await getProfile(res.accessToken);
           if (profile?.roleName) {
             rawRole = String(profile.roleName).toUpperCase();
+            role = resolveAllowedWebRole(rawRole);
           }
         } catch {
-          // Bỏ qua lỗi phụ nếu token đã hợp lệ
+          // Không lấy được profile -> giữ role = null để chặn an toàn
         }
       }
 
-      let role: 'STAFF' | 'MANAGER' | 'ADMIN' = 'ADMIN';
-      if (rawRole.includes('MANAGER')) {
-        role = 'MANAGER';
-      } else if (rawRole.includes('STAFF')) {
-        role = 'STAFF';
-      } else if (rawRole.includes('ADMIN')) {
-        role = 'ADMIN';
-      } else if (email.endsWith('@tphcm.gov.vn') || email.endsWith('@evnhcmc.vn')) {
-        role = 'STAFF';
+      // Chặn hoàn toàn tài khoản Cư dân (RESIDENT/CITIZEN) hoặc vai trò không thuộc 3 role Web
+      if (!role) {
+        await logout().catch(() => {});
+        clearTokens();
+        const isResident =
+          rawRole.includes('RESIDENT') ||
+          rawRole.includes('CITIZEN') ||
+          rawRole.includes('USER');
+        setError(
+          isResident
+            ? WEB_ROLE_DENIED_MESSAGE
+            : 'Tài khoản của bạn không có quyền truy cập cổng Web. Hệ thống Web chỉ dành cho Quản trị viên (Admin), Quản lý điều phối (Manager) và Cán bộ kỹ thuật (Staff).'
+        );
+        return;
       }
 
       const uid = decoded?.userId || decoded?.sub || decoded?.id || normalizedEmail;

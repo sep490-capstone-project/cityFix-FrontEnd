@@ -52,6 +52,12 @@ import {
   disconnectMobileWebSocket,
   subscribeMobileNotifications,
 } from '../services/websocket';
+import {
+  syncTemporaryLocation,
+  startTemporaryLocationWatcher,
+  stopTemporaryLocationWatcher,
+  resetTemporaryLocationState,
+} from '../services/temporaryLocation';
 
 const INITIAL_DRAFT: ReportDraft = {
   location: null,
@@ -129,6 +135,26 @@ export default function AppNavigator() {
     };
   }, [user?.userId]);
 
+  // Tự động đồng bộ vị trí GPS tạm thời (PUT /api/v1/profile/temporary-location) để nhận cảnh báo SOS cùng phường / bán kính 1km
+  useEffect(() => {
+    if (!user?.userId) {
+      resetTemporaryLocationState();
+      return;
+    }
+
+    let cancelled = false;
+    syncTemporaryLocation({ requestPermission: true, force: true }).then(() => {
+      if (!cancelled && userRef.current && !isLoggingOutRef.current) {
+        void startTemporaryLocationWatcher();
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      stopTemporaryLocationWatcher();
+    };
+  }, [user?.userId]);
+
   const handleLogout = useCallback(async (showExpiredAlert = false) => {
     const shouldShowAlert = showExpiredAlert === true;
 
@@ -147,6 +173,7 @@ export default function AppNavigator() {
 
     isLoggingOutRef.current = true;
     disconnectMobileWebSocket();
+    resetTemporaryLocationState();
     setWsBanner(null);
     setSuppressUnauthorized(4000);
     setOnUnauthorizedHandler(null);
@@ -240,6 +267,11 @@ export default function AppNavigator() {
     });
 
     const sub = AppState.addEventListener('change', async (nextState) => {
+      if (nextState === 'background' || nextState === 'inactive') {
+        stopTemporaryLocationWatcher();
+        return;
+      }
+
       if (nextState === 'active' && userRef.current && !isLoggingOutRef.current) {
         const token = await AsyncStorage.getItem('accessToken');
         if (!userRef.current || isLoggingOutRef.current) return;
@@ -247,8 +279,15 @@ export default function AppNavigator() {
           const refreshed = await refreshAccessToken();
           if (!refreshed?.accessToken && userRef.current && !isLoggingOutRef.current) {
             handleLogout(true);
+            return;
           }
         }
+        // Đồng bộ lại vị trí GPS tạm thời khi quay lại app (client tự bỏ qua nếu < 100m và < 5 phút)
+        syncTemporaryLocation({ requestPermission: false, force: false }).then(() => {
+          if (userRef.current && !isLoggingOutRef.current) {
+            void startTemporaryLocationWatcher();
+          }
+        });
       }
     });
 
