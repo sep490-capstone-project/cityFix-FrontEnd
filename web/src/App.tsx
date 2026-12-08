@@ -6,6 +6,7 @@ import Login from './pages/Login';
 import Register from './pages/Register';
 import Dashboard from './admin/AdminDashboard';
 import TicketList from './admin/AdminTickets';
+import AdminOtherTickets, { RoutingPrefillData } from './admin/AdminOtherTickets';
 import TicketDetail from './admin/AdminTicketDetail';
 import Analytics from './admin/AdminAnalytics';
 import UserManagement from './admin/AdminUserManagement';
@@ -25,6 +26,7 @@ import {
   getProfile,
   resolveAllowedWebRole,
   WEB_ROLE_DENIED_MESSAGE,
+  getAdminOtherTickets,
   SESSION_EXPIRED_EVENT,
   connectWebSocket,
   disconnectWebSocket,
@@ -45,13 +47,14 @@ import { setCurrentPage, setSettingsTab, setUserInfo, resetUser } from './store/
 import RouteSync from './components/RouteSync';
 
 const NAV: { key: string; label: string; icon: () => React.ReactElement; hasSubmenu?: boolean }[] = [
-  { key: 'dashboard',     label: 'Tổng quan',          icon: GridIcon     },
-  { key: 'tickets',       label: 'Tra cứu hồ sơ',      icon: TicketIcon   },
-  { key: 'analytics',     label: 'Thống kê & báo cáo', icon: ChartIcon    },
-  { key: 'users',         label: 'Quản lý người dùng', icon: UsersIcon    },
-  { key: 'settings',      label: 'Cài đặt hệ thống',   icon: GearIcon,    hasSubmenu: true },
-  { key: 'steps',         label: 'Quy trình xử lý',    icon: ReviewIcon   },
-  { key: 'ai-prompts',    label: 'Cấu hình AI Prompt', icon: SparklesIcon },
+  { key: 'dashboard',     label: 'Tổng quan',               icon: GridIcon       },
+  { key: 'tickets',       label: 'Tra cứu hồ sơ',           icon: TicketIcon     },
+  { key: 'other-tickets', label: 'Hồ sơ Khác & Định tuyến', icon: RouteAlertIcon },
+  { key: 'analytics',     label: 'Thống kê & báo cáo',      icon: ChartIcon      },
+  { key: 'users',         label: 'Quản lý người dùng',      icon: UsersIcon      },
+  { key: 'settings',      label: 'Cài đặt hệ thống',        icon: GearIcon,      hasSubmenu: true },
+  { key: 'steps',         label: 'Quy trình xử lý',         icon: ReviewIcon     },
+  { key: 'ai-prompts',    label: 'Cấu hình AI Prompt',      icon: SparklesIcon   },
 ];
 
 function hasValidStoredToken(): boolean {
@@ -75,6 +78,8 @@ function MainApp() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => hasValidStoredToken());
   const [verifyEmailTarget, setVerifyEmailTarget] = useState('');
   const [collapsed, setCollapsed] = useState(false);
+  const [otherTicketsCount, setOtherTicketsCount] = useState<number>(0);
+  const [routingPrefill, setRoutingPrefill] = useState<RoutingPrefillData | null>(null);
 
   const adminRoute = parseAdminPath(location.pathname);
   const page: AdminPage = adminRoute.page;
@@ -354,12 +359,37 @@ function MainApp() {
   const adminTopTitle =
     page === 'dashboard' ? 'Tổng quan' :
     page === 'tickets' ? 'Tra cứu hồ sơ' :
+    page === 'other-tickets' ? 'Hồ sơ Khác & Định tuyến' :
     page === 'ticket-detail' ? 'Chi tiết hồ sơ' :
     page === 'analytics' ? 'Thống kê & báo cáo' :
     page === 'users' ? 'Quản lý người dùng' :
     page === 'steps' ? 'Quy trình xử lý' :
     page === 'ai-prompts' ? 'Cấu hình AI Prompt' :
     'Cài đặt hệ thống';
+
+  // Tải số lượng hồ sơ Khác & Chưa định tuyến để gắn badge nhỏ trên Sidebar Admin
+  useEffect(() => {
+    if (!isAuthenticated || userRole !== 'ADMIN') {
+      setOtherTicketsCount(0);
+      return;
+    }
+    let active = true;
+    const refreshOtherCount = () => {
+      getAdminOtherTickets({ page: 0, size: 1 })
+        .then((res) => {
+          if (active) setOtherTicketsCount(Number(res.totalElements ?? 0));
+        })
+        .catch(() => {});
+    };
+    refreshOtherCount();
+    const unsub = subscribeWebSocketNotification(() => {
+      refreshOtherCount();
+    });
+    return () => {
+      active = false;
+      unsub();
+    };
+  }, [isAuthenticated, userRole]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -496,7 +526,12 @@ function MainApp() {
                   </span>
                   {!collapsed && (
                     <>
-                      <span className="text-[13px] flex-1">{item.label}</span>
+                      <span className="text-[13px] flex-1 truncate">{item.label}</span>
+                      {item.key === 'other-tickets' && otherTicketsCount > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200 flex-shrink-0">
+                          {otherTicketsCount > 99 ? '99+' : otherTicketsCount}
+                        </span>
+                      )}
                       {item.hasSubmenu && (
                         <svg
                           className={`w-3.5 h-3.5 transition-transform duration-200 flex-shrink-0 ${
@@ -596,6 +631,21 @@ function MainApp() {
         <main className="flex-1 overflow-y-auto scrollbar-thin workspace-bg">
           {page === 'dashboard' && <Dashboard onOpenTicket={(id, tObj) => navigate('ticket-detail', id, tObj)} onViewAll={() => navigate('tickets')} />}
           {page === 'tickets' && <TicketList onOpenTicket={(id, tObj) => navigate('ticket-detail', id, tObj)} />}
+          {page === 'other-tickets' && (
+            <AdminOtherTickets
+              onOpenTicket={(id, tObj) => navigate('ticket-detail', id, tObj)}
+              onCreateRoutingForTicket={(prefill) => {
+                setRoutingPrefill(prefill);
+                setSettingsOpen(true);
+                navigate('settings', undefined, undefined, 'routing');
+              }}
+              onGoCreateCategory={() => {
+                setSettingsOpen(true);
+                navigate('settings', undefined, undefined, 'categories');
+              }}
+              onCountChange={setOtherTicketsCount}
+            />
+          )}
           {page === 'ticket-detail' && (
             <TicketDetail
               key={selectedId || 'empty'}
@@ -612,6 +662,8 @@ function MainApp() {
             <Settings
               initialTab={settingsTab}
               onTabChange={(t) => navigate('settings', undefined, undefined, t)}
+              routingPrefill={routingPrefill}
+              onConsumeRoutingPrefill={() => setRoutingPrefill(null)}
             />
           )}
         </main>
@@ -634,6 +686,7 @@ export default function App() {
 // ── Icons ─────────────────────────────────────────────────────────────────────
 function GridIcon()   { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>; }
 function TicketIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 5v2M15 11v2M15 17v2M5 5h14a2 2 0 012 2v3a2 2 0 000 4v3a2 2 0 01-2 2H5a2 2 0 01-2-2v-3a2 2 0 000-4V7a2 2 0 012-2z"/></svg>; }
+function RouteAlertIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="6" cy="19" r="3"/><path d="M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15"/><circle cx="18" cy="5" r="3"/></svg>; }
 function ReviewIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11"/></svg>; }
 function SparklesIcon() { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3l1.9 5.8a2 2 0 001.3 1.3L21 12l-5.8 1.9a2 2 0 00-1.3 1.3L12 21l-1.9-5.8a2 2 0 00-1.3-1.3L3 12l5.8-1.9a2 2 0 001.3-1.3L12 3z"/></svg>; }
 function ChartIcon()  { return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>; }
