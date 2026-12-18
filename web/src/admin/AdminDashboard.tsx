@@ -22,7 +22,7 @@ import {
 } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
 import { formatVnTime } from '../utils/datetime';
-import { PriorityBadge } from '../components/StatusBadges';
+import { PriorityBadge, DeptLevelBadge } from '../components/StatusBadges';
 import PageHeader, {
   PAGE_CONTAINER,
   SECTION_TITLE,
@@ -75,6 +75,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
 
   // Bộ lọc cho cột Tình trạng Giải quyết theo Đơn vị
   const [deptSearch, setDeptSearch] = useState('');
+  const [deptLevelFilter, setDeptLevelFilter] = useState<'ALL' | 'CITY' | 'WARD' | 'THIRD_PARTY'>('ALL');
 
   const loadDashboardData = useCallback(async () => {
     const token = getAccessToken();
@@ -353,11 +354,18 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
 
   // Tiến độ xử lý theo từng cơ quan từ summary.departmentSummaries
   const deptProgress = useMemo(() => {
+    const deptLevelById = new Map<string, Department['level']>();
+    departments.forEach((d) => {
+      if (d.departmentId) deptLevelById.set(d.departmentId, d.level);
+    });
+
     if (summary?.departmentSummaries && summary.departmentSummaries.length > 0) {
       return summary.departmentSummaries
-        .map((ds) => {
+        .map((ds: any) => {
           const deptId = String(ds.departmentId || '');
           const name = ds.departmentName || 'Chưa phân công';
+          const rawLv = ds.managementLevel || ds.level || deptLevelById.get(deptId) || 'WARD';
+          const level = String(rawLv).toUpperCase() as Department['level'];
           const total = Number(ds.totalAssignedTickets ?? 0);
           const inProg = Number(ds.inProgressTickets ?? 0);
           const done = Number(ds.resolvedOrCompletedTickets ?? 0);
@@ -372,6 +380,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
           return {
             departmentId: deptId,
             name,
+            level,
             total,
             inProg,
             done,
@@ -392,6 +401,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
         return {
           departmentId: d.departmentId,
           name: d.name,
+          level: d.level || 'WARD',
           total,
           done,
           inProg,
@@ -404,10 +414,11 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
 
   const filteredDepts = useMemo(() => {
     return deptProgress.filter((d) => {
+      if (deptLevelFilter !== 'ALL' && d.level !== deptLevelFilter) return false;
       const q = deptSearch.trim();
       return !q || matchesSearch(d.name, q) || matchesSearch(d.departmentId, q);
     });
-  }, [deptProgress, deptSearch]);
+  }, [deptProgress, deptSearch, deptLevelFilter]);
 
   // Xuất CSV & Excel đồng bộ với Manager & Staff
   const handleExportCsv = () => {
@@ -1044,36 +1055,71 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
             </div>
           </div>
 
-          {/* Chú giải màu đồng bộ 1-1 với thanh tiến độ + nút bỏ lọc cơ quan */}
-          <div className="px-5 py-2.5 border-b border-gray-100 bg-gray-50/50 flex items-center justify-between gap-2 flex-wrap">
-            {/* Legend chú giải màu khớp 100% với 3 phân đoạn thanh tiến độ */}
-            <div className="flex items-center flex-wrap gap-x-3.5 gap-y-1 text-[11px] text-slate-500">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-orange-600" />
-                <span>Đã xong</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
-                <span>Đang làm</span>
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-slate-300" />
-                <span>Chờ xử lý</span>
-              </span>
+          {/* Bộ lọc cấp quản lý + Chú giải màu đồng bộ 1-1 với thanh tiến độ */}
+          <div className="px-5 py-2.5 border-b border-gray-100 bg-gray-50/50 space-y-2">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {[
+                { key: 'ALL', label: `Tất cả (${deptProgress.length})` },
+                {
+                  key: 'CITY',
+                  label: `Cấp TP (${deptProgress.filter((d) => d.level === 'CITY').length})`,
+                },
+                {
+                  key: 'WARD',
+                  label: `Cấp Phường/Xã (${deptProgress.filter((d) => d.level === 'WARD').length})`,
+                },
+                {
+                  key: 'THIRD_PARTY',
+                  label: `Bên thứ 3 (${deptProgress.filter((d) => d.level === 'THIRD_PARTY').length})`,
+                },
+              ].map((tab) => {
+                const active = deptLevelFilter === tab.key;
+                return (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setDeptLevelFilter(tab.key as any)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-orange-600 text-white shadow-2xs'
+                        : 'bg-white text-slate-600 border border-slate-200 hover:border-orange-300 hover:text-orange-700'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              {/* Legend chú giải màu khớp 100% với 3 phân đoạn thanh tiến độ */}
+              <div className="flex items-center flex-wrap gap-x-3.5 gap-y-1 text-[11px] text-slate-500">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-orange-600" />
+                  <span>Đã xong</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-amber-400" />
+                  <span>Đang làm</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-slate-300" />
+                  <span>Chờ xử lý</span>
+                </span>
+              </div>
 
-            {filterDept !== 'ALL' && (
-              <button
-                type="button"
-                onClick={() => {
-                  setFilterDept('ALL');
-                  setPage(1);
-                }}
-                className="px-2 py-0.5 rounded-md text-[11px] font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 transition-colors cursor-pointer"
-              >
-                Bỏ lọc cơ quan ×
-              </button>
-            )}
+              {filterDept !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterDept('ALL');
+                    setPage(1);
+                  }}
+                  className="px-2 py-0.5 rounded-md text-[11px] font-semibold text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 transition-colors cursor-pointer"
+                >
+                  Bỏ lọc cơ quan ×
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Danh sách cơ quan */}
@@ -1110,6 +1156,7 @@ export default function AdminDashboard({ onOpenTicket, onViewAll }: Props) {
                     {/* Hàng tiêu đề đơn vị + cảnh báo quá hạn (nếu có) + % hoàn thành */}
                     <div className="flex items-center justify-between text-xs mb-2.5 gap-2">
                       <div className="flex items-center gap-2 min-w-0">
+                        <DeptLevelBadge level={d.level} />
                         <span
                           className={`font-bold truncate ${
                             d.total === 0 ? 'text-slate-600' : 'text-slate-800'

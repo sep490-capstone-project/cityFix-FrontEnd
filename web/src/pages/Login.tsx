@@ -31,6 +31,48 @@ interface Props {
   onGoRegister: () => void;
 }
 
+async function tryGetBrowserCoordsIfGranted(): Promise<{
+  latitude: number;
+  longitude: number;
+} | null> {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return null;
+  try {
+    if (navigator.permissions?.query) {
+      const perm = await navigator.permissions.query({
+        name: 'geolocation' as PermissionName,
+      });
+      if (perm.state !== 'granted') return null;
+    } else {
+      return null;
+    }
+    return await new Promise((resolve) => {
+      const timer = window.setTimeout(() => resolve(null), 1500);
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          window.clearTimeout(timer);
+          const { latitude, longitude } = pos.coords;
+          if (
+            Number.isFinite(latitude) &&
+            Number.isFinite(longitude) &&
+            !(latitude === 0 && longitude === 0)
+          ) {
+            resolve({ latitude, longitude });
+          } else {
+            resolve(null);
+          }
+        },
+        () => {
+          window.clearTimeout(timer);
+          resolve(null);
+        },
+        { enableHighAccuracy: false, timeout: 1400, maximumAge: 120000 },
+      );
+    });
+  } catch {
+    return null;
+  }
+}
+
 export default function Login({ onLogin, onGoRegister }: Props) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -273,7 +315,14 @@ export default function Login({ onLogin, onGoRegister }: Props) {
     setLoading(true);
 
     try {
-      const res = await login({ email: normalizedEmail, password });
+      const loginCoords = await tryGetBrowserCoordsIfGranted();
+      const res = await login({
+        email: normalizedEmail,
+        password,
+        ...(loginCoords
+          ? { latitude: loginCoords.latitude, longitude: loginCoords.longitude }
+          : {}),
+      });
 
       // Decode JWT token để lấy role hoặc userId nếu có
       const decoded = decodeJwt(res.accessToken);

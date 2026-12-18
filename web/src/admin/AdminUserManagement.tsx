@@ -5,7 +5,7 @@ import { BuildingIcon } from '../components/Icons';
 import { downloadCsvFile } from '../utils/exportFile';
 import { formatVnDate } from '../utils/datetime';
 import PageHeader, { PAGE_CONTAINER } from '../components/PageHeader';
-import { ActiveStatusBadge } from '../components/StatusBadges';
+import { ActiveStatusBadge, DeptLevelBadge } from '../components/StatusBadges';
 import { SearchableSelect } from '../components';
 import {
   getAdminUsers,
@@ -16,6 +16,8 @@ import {
   getDepartments,
   DepartmentItem,
   formatDepartmentLevel,
+  getSpecialties,
+  SpecialtyItem,
   matchesSearch,
   ApiError,
   validateStrongPassword,
@@ -102,6 +104,48 @@ function extractUserDepartmentIds(u: any): string[] {
   return [];
 }
 
+function extractUserSpecialtyIds(u: any): string[] {
+  if (!u) return [];
+  if (Array.isArray(u.specialties) && u.specialties.length > 0) {
+    return u.specialties
+      .map((s: any) => (typeof s === 'string' ? s : s?.specialtyId || s?.id || ''))
+      .filter(Boolean);
+  }
+  if (Array.isArray(u.specialtyIds) && u.specialtyIds.length > 0) {
+    return u.specialtyIds.filter((x: any) => typeof x === 'string' && x.trim());
+  }
+  return [];
+}
+
+function extractUserSpecialties(
+  u: any,
+  allSpecialties: SpecialtyItem[],
+): Array<{ specialtyId: string; name: string }> {
+  if (!u) return [];
+  if (Array.isArray(u.specialties) && u.specialties.length > 0) {
+    return u.specialties
+      .map((s: any) => {
+        if (typeof s === 'string') {
+          const found = allSpecialties.find((sp) => sp.specialtyId === s);
+          return { specialtyId: s, name: found?.name || s };
+        }
+        const id = s?.specialtyId || s?.id || '';
+        const name = s?.name || allSpecialties.find((sp) => sp.specialtyId === id)?.name || '';
+        return id && name ? { specialtyId: id, name } : null;
+      })
+      .filter(Boolean) as Array<{ specialtyId: string; name: string }>;
+  }
+  if (Array.isArray(u.specialtyIds) && u.specialtyIds.length > 0) {
+    return u.specialtyIds
+      .map((id: string) => {
+        const found = allSpecialties.find((sp) => sp.specialtyId === id);
+        return found ? { specialtyId: id, name: found.name } : null;
+      })
+      .filter(Boolean) as Array<{ specialtyId: string; name: string }>;
+  }
+  return [];
+}
+
 const EMPTY_FORM = {
   fullName: '',
   email: '',
@@ -115,11 +159,14 @@ const EMPTY_FORM = {
   status: 'ACTIVE',
   departmentId: '',
   departmentIds: [] as string[],
+  specialtyIds: [] as string[],
+  isAvailable: true,
 };
 
 export default function UserManagement() {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [specialties, setSpecialties] = useState<SpecialtyItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modal, setModal] = useState<ModalMode>(null);
@@ -191,9 +238,20 @@ export default function UserManagement() {
     }
   }
 
+  async function fetchSpecialtiesList() {
+    try {
+      const list = await getSpecialties(true);
+      setSpecialties(Array.isArray(list) ? list : []);
+    } catch (err) {
+      console.warn('Lỗi khi tải danh mục chuyên môn:', err);
+      setSpecialties([]);
+    }
+  }
+
   useEffect(() => {
     fetchUsers();
     fetchDepartmentsList();
+    fetchSpecialtiesList();
   }, []);
 
   const filtered = useMemo(() => {
@@ -263,8 +321,21 @@ export default function UserManagement() {
     setFormError('');
   }
 
+  function toggleSpecialty(specId: string) {
+    setForm((f) => {
+      const exists = f.specialtyIds.includes(specId);
+      return {
+        ...f,
+        specialtyIds: exists
+          ? f.specialtyIds.filter((id) => id !== specId)
+          : [...f.specialtyIds, specId],
+      };
+    });
+    setFormError('');
+  }
+
   function openCreate() {
-    setForm({ ...EMPTY_FORM, departmentIds: [] });
+    setForm({ ...EMPTY_FORM, departmentIds: [], specialtyIds: [], isAvailable: true });
     setDeptSearch('');
     setSelected(null);
     setFormError('');
@@ -288,6 +359,8 @@ export default function UserManagement() {
       status: u.status || 'ACTIVE',
       departmentId: deptIds[0] || u.departmentId || '',
       departmentIds: deptIds,
+      specialtyIds: extractUserSpecialtyIds(u),
+      isAvailable: u.isAvailable !== false,
     });
     setDeptSearch('');
     setSelected(u);
@@ -359,6 +432,18 @@ export default function UserManagement() {
       const formattedAddress = formatStandardAddress(form.address);
 
       const normalizedEmail = form.email.trim().toLowerCase();
+      const isStaffRole = form.role === 'STAFF';
+      const resolvedSpecialties = isStaffRole
+        ? form.specialtyIds
+            .map((id) => specialties.find((sp) => sp.specialtyId === id))
+            .filter(Boolean)
+            .map((sp) => ({
+              specialtyId: sp!.specialtyId,
+              name: sp!.name,
+              description: sp!.description,
+              isActive: sp!.isActive,
+            }))
+        : [];
 
       if (modal === 'create') {
         const created = await createAdminUser({
@@ -374,6 +459,12 @@ export default function UserManagement() {
           departmentId: payloadDepartmentId,
           departmentIds: payloadDepartmentIds,
           status: form.status,
+          ...(isStaffRole
+            ? {
+                specialtyIds: form.specialtyIds,
+                isAvailable: form.isAvailable,
+              }
+            : {}),
         });
 
         setUsers((prev) => [
@@ -385,6 +476,14 @@ export default function UserManagement() {
             address: formattedAddress,
             departmentId: payloadDepartmentId,
             departmentIds: selectedDeptIds,
+            ...(isStaffRole
+              ? {
+                  specialtyIds: form.specialtyIds,
+                  specialties: created.specialties || resolvedSpecialties,
+                  isAvailable: created.isAvailable ?? form.isAvailable,
+                  completedTasksCount: created.completedTasksCount ?? 0,
+                }
+              : {}),
             createdAt: created.createdAt || new Date().toISOString(),
           },
           ...prev,
@@ -403,6 +502,12 @@ export default function UserManagement() {
           departmentId: payloadDepartmentId,
           departmentIds: payloadDepartmentIds,
           status: form.status,
+          ...(isStaffRole
+            ? {
+                specialtyIds: form.specialtyIds,
+                isAvailable: form.isAvailable,
+              }
+            : {}),
         });
 
         setUsers((prev) =>
@@ -417,6 +522,13 @@ export default function UserManagement() {
                   address: formattedAddress,
                   departmentId: payloadDepartmentId,
                   departmentIds: selectedDeptIds,
+                  ...(isStaffRole
+                    ? {
+                        specialtyIds: form.specialtyIds,
+                        specialties: updated.specialties || resolvedSpecialties,
+                        isAvailable: updated.isAvailable ?? form.isAvailable,
+                      }
+                    : { specialtyIds: [], specialties: [] }),
                   updatedAt: updated.updatedAt || new Date().toISOString(),
                 }
               : x,
@@ -715,6 +827,12 @@ export default function UserManagement() {
                     label: roleKey,
                     cls: 'text-gray-600 bg-gray-50 border-gray-200',
                   };
+                  const userSpecs =
+                    roleKey === 'STAFF'
+                      ? extractUserSpecialties(u, specialties)
+                      : [];
+                  const staffAvail = u.isAvailable !== false;
+                  const staffDoneCount = Number(u.completedTasksCount ?? 0);
 
                   return (
                     <tr
@@ -751,12 +869,35 @@ export default function UserManagement() {
                       <td className="px-4 py-3 font-mono-cf text-xs text-slate-600 whitespace-nowrap">
                         {u.phoneNumber || u.phone || '—'}
                       </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
-                        <span
-                          className={`inline-flex items-center whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${roleBadge.cls}`}
-                        >
-                          {roleBadge.label}
-                        </span>
+                      <td className="px-4 py-3.5">
+                        <div className="flex flex-col items-start gap-1">
+                          <span
+                            className={`inline-flex items-center whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${roleBadge.cls}`}
+                          >
+                            {roleBadge.label}
+                          </span>
+                          {roleKey === 'STAFF' && userSpecs.length > 0 && (
+                            <div className="flex flex-wrap gap-1 max-w-[200px]">
+                              {userSpecs.slice(0, 2).map((sp) => (
+                                <span
+                                  key={sp.specialtyId}
+                                  className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-medium truncate max-w-[140px]"
+                                  title={sp.name}
+                                >
+                                  {sp.name}
+                                </span>
+                              ))}
+                              {userSpecs.length > 2 && (
+                                <span
+                                  className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-semibold"
+                                  title={userSpecs.map((s) => s.name).join(', ')}
+                                >
+                                  +{userSpecs.length - 2}
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3.5 text-xs text-slate-600 max-w-[180px]">
                         {userDeptNames.length === 0 ? (
@@ -776,12 +917,35 @@ export default function UserManagement() {
                         )}
                       </td>
                       <td className="px-4 py-3.5 whitespace-nowrap">
-                        <ActiveStatusBadge
-                          active={u.status === 'ACTIVE'}
-                          activeLabel="Hoạt động"
-                          inactiveLabel="Bị khóa"
-                          inactiveDanger
-                        />
+                        <div className="flex flex-col items-start gap-1">
+                          <ActiveStatusBadge
+                            active={u.status === 'ACTIVE'}
+                            activeLabel="Hoạt động"
+                            inactiveLabel="Bị khóa"
+                            inactiveDanger
+                          />
+                          {roleKey === 'STAFF' && (
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                                  staffAvail
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-amber-50 text-amber-700 border-amber-200'
+                                }`}
+                              >
+                                <span
+                                  className={`w-1.5 h-1.5 rounded-full ${
+                                    staffAvail ? 'bg-emerald-500' : 'bg-amber-500'
+                                  }`}
+                                />
+                                {staffAvail ? 'Rảnh' : 'Đang bận'}
+                              </span>
+                              <span className="text-[10px] font-mono-cf text-slate-400">
+                                {staffDoneCount} xong
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       </td>
                       <td className="px-4 py-3.5 font-mono-cf text-[11px] text-slate-400 whitespace-nowrap">
                         {formatVnDate(u.createdAt, '—')}
@@ -897,24 +1061,99 @@ export default function UserManagement() {
                           {selDeptList.length === 0 ? (
                             <p className="text-xs text-gray-500">—</p>
                           ) : selDeptList.length === 1 ? (
-                            <p className="text-xs text-gray-800 font-semibold">
-                              {selDeptList[0].name}{' '}
-                              {selDeptList[0].level ? `(${formatDepartmentLevel(selDeptList[0].level)})` : ''}
-                            </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-xs text-gray-800 font-semibold">
+                                {selDeptList[0].name}
+                              </p>
+                              {(selDeptList[0].managementLevel || selDeptList[0].level) && (
+                                <DeptLevelBadge
+                                  level={selDeptList[0].managementLevel || selDeptList[0].level}
+                                />
+                              )}
+                            </div>
                           ) : (
                             <div className="flex flex-wrap gap-1.5">
-                              {selDeptList.map((d) => (
-                                <span
-                                  key={d.departmentId}
-                                  className="px-2.5 py-1 rounded-lg bg-orange-50 border border-orange-200 text-orange-800 text-[11px] font-semibold"
-                                >
-                                  {d.name} {d.level ? `(${formatDepartmentLevel(d.level)})` : ''}
-                                </span>
-                              ))}
+                              {selDeptList.map((d) => {
+                                const lv = d.managementLevel || d.level;
+                                return (
+                                  <span
+                                    key={d.departmentId}
+                                    className="px-2.5 py-1 rounded-lg bg-orange-50 border border-orange-200 text-orange-800 text-[11px] font-semibold"
+                                  >
+                                    {d.name} {lv ? `(${formatDepartmentLevel(lv)})` : ''}
+                                  </span>
+                                );
+                              })}
                             </div>
                           )}
                         </div>
                       </div>
+
+                      {extractUserRole(selected) === 'STAFF' && (() => {
+                        const selSpecs = extractUserSpecialties(selected, specialties);
+                        const selAvail = selected.isAvailable !== false;
+                        return (
+                          <>
+                            <div className="flex items-center gap-4 px-5 py-3">
+                              <p className="text-[11px] font-bold text-gray-400 w-32 flex-shrink-0">
+                                Hồ sơ Đội
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span
+                                  className={`text-[10px] font-bold px-2.5 py-0.5 rounded-lg border inline-flex items-center gap-1.5 ${
+                                    selAvail
+                                      ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                                      : 'text-amber-700 bg-amber-50 border-amber-200'
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-1.5 h-1.5 rounded-full ${
+                                      selAvail ? 'bg-emerald-500' : 'bg-amber-500'
+                                    }`}
+                                  />
+                                  {selAvail ? 'Đang rảnh (Sẵn sàng)' : 'Đang bận'}
+                                </span>
+                                <span className="text-[11px] font-semibold text-slate-600 bg-slate-100 px-2.5 py-0.5 rounded-lg">
+                                  Hoàn thành: {Number(selected.completedTasksCount ?? 0)} việc
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex items-start gap-4 px-5 py-3">
+                              <p className="text-[11px] font-bold text-gray-400 w-32 flex-shrink-0 pt-0.5">
+                                Chuyên môn
+                              </p>
+                              <div className="flex-1 flex flex-wrap gap-1.5">
+                                {selSpecs.length === 0 ? (
+                                  <span className="text-xs text-gray-400">Chưa gắn chuyên môn</span>
+                                ) : (
+                                  selSpecs.map((sp) => (
+                                    <span
+                                      key={sp.specialtyId}
+                                      className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 text-[11px] font-semibold"
+                                    >
+                                      {sp.name}
+                                    </span>
+                                  ))
+                                )}
+                              </div>
+                            </div>
+
+                            {selected.lastLoginLatitude != null &&
+                              selected.lastLoginLongitude != null && (
+                                <div className="flex items-center gap-4 px-5 py-3">
+                                  <p className="text-[11px] font-bold text-gray-400 w-32 flex-shrink-0">
+                                    Vị trí gần nhất
+                                  </p>
+                                  <p className="text-xs text-gray-800 font-mono-cf">
+                                    {Number(selected.lastLoginLatitude).toFixed(5)},{' '}
+                                    {Number(selected.lastLoginLongitude).toFixed(5)}
+                                  </p>
+                                </div>
+                              )}
+                          </>
+                        );
+                      })()}
 
                       <div className="flex items-center gap-4 px-5 py-3">
                         <p className="text-[11px] font-bold text-gray-400  w-32 flex-shrink-0">
@@ -1198,9 +1437,9 @@ export default function UserManagement() {
                                   className="w-4 h-4 rounded text-orange-600 focus:ring-orange-500 border-gray-300 cursor-pointer"
                                 />
                                 <span className="flex-1 truncate">{d.name}</span>
-                                {d.level && (
+                                {(d.managementLevel || d.level) && (
                                   <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 font-normal">
-                                    {formatDepartmentLevel(d.level)}
+                                    {formatDepartmentLevel(d.managementLevel || d.level)}
                                   </span>
                                 )}
                               </label>
@@ -1231,12 +1470,97 @@ export default function UserManagement() {
                         className="w-full bg-gray-50 border border-gray-300 rounded-xl px-3.5 py-2 text-xs text-gray-900 outline-none focus:border-orange-500 cursor-pointer"
                       >
                         <option value="">— Không có —</option>
-                        {departments.map((d) => (
-                          <option key={d.departmentId} value={d.departmentId}>
-                            {d.name} {d.level ? `(${formatDepartmentLevel(d.level)})` : ''}
-                          </option>
-                        ))}
+                        {departments.map((d) => {
+                          const lv = d.managementLevel || d.level;
+                          return (
+                            <option key={d.departmentId} value={d.departmentId}>
+                              {d.name} {lv ? `(${formatDepartmentLevel(lv)})` : ''}
+                            </option>
+                          );
+                        })}
                       </select>
+                      {form.role === 'STAFF' &&
+                        (() => {
+                          const picked = departments.find(
+                            (d) => d.departmentId === form.departmentId,
+                          );
+                          const lv = picked?.managementLevel || picked?.level;
+                          if (lv !== 'THIRD_PARTY') return null;
+                          return (
+                            <p className="text-[11px] text-purple-700 bg-purple-50 border border-purple-200 rounded-xl px-3 py-1.5 mt-1">
+                              Cơ quan cấp <strong>Đơn vị bên thứ 3</strong> chỉ cho phép tối đa{' '}
+                              <strong>1 Đội (STAFF) đang hoạt động</strong>.
+                            </p>
+                          );
+                        })()}
+                    </div>
+                  )}
+
+                  {form.role === 'STAFF' && (
+                    <div className="space-y-3 col-span-2 bg-purple-50/40 border border-purple-200/80 rounded-2xl p-3.5">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <label className="text-[11px] font-bold text-slate-700">
+                          Chuyên môn của Đội ({form.specialtyIds.length} đã chọn)
+                        </label>
+                        {form.specialtyIds.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setField('specialtyIds', [])}
+                            className="text-[10px] text-red-500 hover:text-red-700 font-semibold cursor-pointer underline"
+                          >
+                            Bỏ chọn tất cả
+                          </button>
+                        )}
+                      </div>
+
+                      {specialties.length === 0 ? (
+                        <p className="text-[11px] text-gray-400">
+                          Chưa có danh mục chuyên môn hoạt động. Vui lòng tạo tại Cài đặt hệ thống → Chuyên môn.
+                        </p>
+                      ) : (
+                        <div className="max-h-36 overflow-y-auto flex flex-wrap gap-1.5 bg-white border border-purple-100 rounded-xl p-2 scrollbar-thin">
+                          {specialties.map((sp) => {
+                            const checked = form.specialtyIds.includes(sp.specialtyId);
+                            return (
+                              <button
+                                key={sp.specialtyId}
+                                type="button"
+                                onClick={() => toggleSpecialty(sp.specialtyId)}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all cursor-pointer ${
+                                  checked
+                                    ? 'bg-purple-600 text-white border-purple-600 shadow-2xs'
+                                    : 'bg-white text-slate-700 border-gray-200 hover:border-purple-300 hover:bg-purple-50'
+                                }`}
+                              >
+                                {checked ? '✓ ' : '+ '}
+                                {sp.name}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+
+                      <div className="flex items-center justify-between pt-2 border-t border-purple-100">
+                        <div>
+                          <p className="text-[11px] font-bold text-slate-700">
+                            Trạng thái sẵn sàng nhận việc
+                          </p>
+                          <p className="text-[10.5px] text-slate-500">
+                            Hệ thống tự động cập nhật khi giao/hoàn thành bước xử lý; Admin có thể bật/tắt thủ công.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setField('isAvailable', !form.isAvailable)}
+                          className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer flex-shrink-0 ${
+                            form.isAvailable
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                              : 'bg-amber-50 text-amber-700 border-amber-300'
+                          }`}
+                        >
+                          {form.isAvailable ? '● Đang rảnh' : '● Đang bận'}
+                        </button>
+                      </div>
                     </div>
                   )}
 

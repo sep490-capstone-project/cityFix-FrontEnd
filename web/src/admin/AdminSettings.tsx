@@ -5,6 +5,7 @@ import PageHeader, { PAGE_CONTAINER } from '../components/PageHeader';
 import {
   PriorityBadge,
   ActiveStatusBadge,
+  DeptLevelBadge,
   CategoryPill,
   ShortIdBadge,
 } from '../components/StatusBadges';
@@ -40,13 +41,21 @@ import {
   updateDepartment,
   deleteDepartment,
   DepartmentItem,
+  ManagementLevel,
+  normalizeManagementLevel,
+  formatDepartmentLevel,
+  getSpecialties,
+  createSpecialty,
+  updateSpecialty,
+  deleteSpecialty,
+  SpecialtyItem,
   matchesSearch,
   matchesLocation,
   normalizeLocationKey,
   ApiError,
 } from '../services';
 
-export type SettingsTab = 'categories' | 'subcategories' | 'departments' | 'routing';
+export type SettingsTab = 'categories' | 'subcategories' | 'specialties' | 'departments' | 'routing';
 
 export interface RoutingPrefillProps {
   categoryId?: string;
@@ -95,11 +104,15 @@ export default function Settings({
     },
     subcategories: {
       label: 'Danh mục con',
-      desc: 'Quản lý danh mục con chi tiết, thời hạn xử lý (SLA) và độ ưu tiên mặc định',
+      desc: 'Quản lý danh mục con chi tiết, thời hạn xử lý (SLA), cấp xử lý mặc định và độ ưu tiên',
+    },
+    specialties: {
+      label: 'Chuyên môn',
+      desc: 'Thiết lập danh mục chuyên môn kỹ thuật để gán cho từng bước quy trình và từng Đội xử lý (Staff)',
     },
     departments: {
       label: 'Cơ quan phụ trách',
-      desc: 'Quản lý thông tin các cơ quan phụ trách cấp Thành phố và cấp Phường / Xã tiếp nhận sự cố',
+      desc: 'Quản lý thông tin các cơ quan phụ trách theo cấp quản lý (Phường/Xã, Thành phố, Bên thứ 3)',
     },
     routing: {
       label: 'Quy tắc định tuyến',
@@ -126,6 +139,7 @@ export default function Settings({
           onResetCategoryFilter={() => setCategoryFilterForSub('')}
         />
       )}
+      {tab === 'specialties' && <SpecialtyMgmt />}
       {tab === 'departments' && <DepartmentMgmt />}
       {tab === 'routing' && (
         <RoutingMgmt
@@ -403,6 +417,7 @@ function SubCategoryMgmt({
     description: string;
     sla: number;
     priority: SubCategoryPriority;
+    defaultLevel: ManagementLevel;
     isActive: boolean;
   }>({
     categoryId: '',
@@ -410,6 +425,7 @@ function SubCategoryMgmt({
     description: '',
     sla: 24,
     priority: 'LOW',
+    defaultLevel: 'WARD',
     isActive: true,
   });
 
@@ -462,6 +478,7 @@ function SubCategoryMgmt({
       description: '',
       sla: 0,
       priority: 'LOW',
+      defaultLevel: 'WARD',
       isActive: true,
     });
     setSel(null);
@@ -476,6 +493,7 @@ function SubCategoryMgmt({
       description: s.description || '',
       sla: s.sla ?? 0,
       priority: (s.priority as SubCategoryPriority) || 'LOW',
+      defaultLevel: normalizeManagementLevel(s.defaultLevel),
       isActive: (s.isActive ?? s.active) !== false,
     });
     setSel(s);
@@ -508,6 +526,7 @@ function SubCategoryMgmt({
           description: form.description.trim(),
           sla: Number(form.sla) || 0,
           priority: form.priority || 'LOW',
+          defaultLevel: form.defaultLevel || 'WARD',
           isActive: form.isActive,
         });
         setSubs((prev) => [created, ...prev]);
@@ -519,6 +538,7 @@ function SubCategoryMgmt({
           description: form.description.trim(),
           sla: Number(form.sla) || 0,
           priority: form.priority || 'LOW',
+          defaultLevel: form.defaultLevel || 'WARD',
           isActive: form.isActive,
         });
         setSubs((prev) =>
@@ -671,6 +691,7 @@ function SubCategoryMgmt({
           'Mã',
           'Tên danh mục con',
           'Danh mục sự cố',
+          'Cấp mặc định',
           'SLA (giờ)',
           'Độ ưu tiên',
           'Trạng thái',
@@ -679,7 +700,7 @@ function SubCategoryMgmt({
       >
         {filteredSubs.length === 0 ? (
           <tr>
-            <td colSpan={7} className="px-4 py-8 text-center text-gray-400 text-[13px]">
+            <td colSpan={8} className="px-4 py-8 text-center text-gray-400 text-[13px]">
               {loading
                 ? 'Đang tải dữ liệu danh mục con...'
                 : 'Không tìm thấy danh mục con nào phù hợp.'}
@@ -711,6 +732,9 @@ function SubCategoryMgmt({
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap">
                   <CategoryPill name={catName} />
+                </td>
+                <td className="px-4 py-3 whitespace-nowrap">
+                  <DeptLevelBadge level={s.defaultLevel || 'WARD'} />
                 </td>
                 <td className="px-4 py-3 whitespace-nowrap">
                   <span
@@ -817,6 +841,23 @@ function SubCategoryMgmt({
             </select>
           </div>
 
+          <div className={`space-y-1.5 ${modal === 'edit' ? 'col-span-2' : ''}`}>
+            <label className="text-[12px] font-semibold text-slate-600 ">
+              Cấp xử lý mặc định <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={form.defaultLevel}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, defaultLevel: e.target.value as ManagementLevel }))
+              }
+              className={inpModal}
+            >
+              <option value="WARD">Cấp Phường / Xã (WARD)</option>
+              <option value="CITY">Cấp Thành phố (CITY)</option>
+              <option value="THIRD_PARTY">Đơn vị bên thứ 3 (THIRD_PARTY)</option>
+            </select>
+          </div>
+
           <div className="space-y-1.5 col-span-2">
             <label className="text-[12px] font-semibold text-slate-600 ">
               Mô tả chi tiết
@@ -851,6 +892,259 @@ function SubCategoryMgmt({
   );
 }
 
+// ── 2b. Specialty Management (Chuyên môn kỹ thuật — Giai đoạn 1 V46) ──────────
+function SpecialtyMgmt() {
+  const [items, setItems] = useState<SpecialtyItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [modal, setModal] = useState<'create' | 'edit' | null>(null);
+  const [sel, setSel] = useState<SpecialtyItem | null>(null);
+  const [form, setForm] = useState({
+    name: '',
+    description: '',
+    isActive: true,
+  });
+  const [actionError, setActionError] = useState('');
+  const [searchSpec, setSearchSpec] = useState('');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'active' | 'inactive'>('all');
+
+  async function fetchSpecialties() {
+    setLoading(true);
+    setActionError('');
+    try {
+      const data = await getSpecialties(false);
+      setItems(data);
+    } catch (err: any) {
+      console.warn('Lỗi tải danh sách chuyên môn:', err);
+      setItems([]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchSpecialties();
+  }, []);
+
+  const filteredItems = useMemo(() => {
+    const q = searchSpec.trim();
+    return items.filter((sp) => {
+      const isAct = sp.isActive !== false;
+      if (filterStatus === 'active' && !isAct) return false;
+      if (filterStatus === 'inactive' && isAct) return false;
+      if (q) {
+        return (
+          matchesSearch(sp.specialtyId, q) ||
+          matchesSearch(sp.name, q) ||
+          matchesSearch(sp.description, q)
+        );
+      }
+      return true;
+    });
+  }, [items, searchSpec, filterStatus]);
+
+  function openCreate() {
+    setForm({ name: '', description: '', isActive: true });
+    setSel(null);
+    setActionError('');
+    setModal('create');
+  }
+
+  function openEdit(sp: SpecialtyItem) {
+    setForm({
+      name: sp.name || '',
+      description: sp.description || '',
+      isActive: sp.isActive !== false,
+    });
+    setSel(sp);
+    setActionError('');
+    setModal('edit');
+  }
+
+  async function save() {
+    const cleanName = form.name.trim().replace(/\s+/g, ' ');
+    if (!cleanName || cleanName.length < 2) {
+      setActionError('Vui lòng nhập tên chuyên môn (tối thiểu 2 ký tự).');
+      return;
+    }
+
+    setSaving(true);
+    setActionError('');
+    try {
+      if (modal === 'create') {
+        const created = await createSpecialty({
+          name: cleanName,
+          description: form.description.trim(),
+          isActive: form.isActive,
+        });
+        setItems((prev) => [created, ...prev]);
+      } else if (sel) {
+        const updated = await updateSpecialty(sel.specialtyId, {
+          name: cleanName,
+          description: form.description.trim(),
+          isActive: form.isActive,
+        });
+        setItems((prev) =>
+          prev.map((x) => (x.specialtyId === sel.specialtyId ? { ...x, ...updated } : x))
+        );
+      }
+      setModal(null);
+    } catch (err: any) {
+      setActionError(
+        err instanceof ApiError ? err.message : 'Không thể lưu chuyên môn. Vui lòng thử lại.'
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function del(sp: SpecialtyItem) {
+    if (!window.confirm(`Bạn có chắc muốn xóa mềm chuyên môn "${sp.name}" không?`)) return;
+    try {
+      await deleteSpecialty(sp.specialtyId);
+      setItems((prev) => prev.filter((x) => x.specialtyId !== sp.specialtyId));
+    } catch (err: any) {
+      alert(err instanceof ApiError ? err.message : 'Xóa chuyên môn thất bại.');
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-3.5 border border-gray-200 rounded-2xl shadow-xs">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <input
+            type="text"
+            value={searchSpec}
+            onChange={(e) => setSearchSpec(e.target.value)}
+            placeholder="Tìm theo mã, tên chuyên môn, mô tả..."
+            className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-[12px] text-gray-700 outline-none focus:border-orange-500 focus:bg-white w-64"
+          />
+
+          <select
+            value={filterStatus}
+            onChange={(e) => setFilterStatus(e.target.value as 'all' | 'active' | 'inactive')}
+            className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-[12px] text-gray-700 outline-none focus:border-orange-500 cursor-pointer"
+          >
+            <option value="all">Tất cả trạng thái</option>
+            <option value="active">Đang hoạt động</option>
+            <option value="inactive">Đã tắt</option>
+          </select>
+
+          {(searchSpec || filterStatus !== 'all') && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchSpec('');
+                setFilterStatus('all');
+              }}
+              className="text-[11px] text-red-600 hover:text-red-700 font-semibold px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 cursor-pointer"
+            >
+              Xóa bộ lọc
+            </button>
+          )}
+        </div>
+
+        <div className="flex items-center gap-3">
+          <p className="text-[12px] text-gray-500 font-medium">
+            {filteredItems.length} / {items.length} chuyên môn
+          </p>
+          <button
+            type="button"
+            onClick={fetchSpecialties}
+            disabled={loading}
+            className="text-[11px] text-orange-600 hover:text-orange-700 font-semibold cursor-pointer disabled:opacity-50"
+          >
+            {loading ? 'Đang tải...' : '↻ Làm mới'}
+          </button>
+          <CTA onClick={openCreate} label="+ Thêm chuyên môn" />
+        </div>
+      </div>
+
+      <Table headers={['Mã', 'Tên chuyên môn', 'Mô tả', 'Trạng thái', 'Thao tác']}>
+        {filteredItems.length === 0 ? (
+          <tr>
+            <td colSpan={5} className="px-4 py-8 text-center text-gray-400 text-[13px]">
+              {loading ? 'Đang tải danh sách chuyên môn...' : 'Chưa có chuyên môn nào phù hợp.'}
+            </td>
+          </tr>
+        ) : (
+          filteredItems.map((sp) => (
+            <tr key={sp.specialtyId} className="hover:bg-orange-50/50 transition-colors">
+              <td className="px-4 py-3 whitespace-nowrap">
+                <ShortIdBadge id={sp.specialtyId} />
+              </td>
+              <td className="px-4 py-3 text-[13px] text-slate-900 font-semibold min-w-[200px]">
+                {sp.name}
+              </td>
+              <td className="px-4 py-3 text-[12px] text-slate-500 max-w-[360px]">
+                {sp.description || '—'}
+              </td>
+              <td className="px-4 py-3 whitespace-nowrap">
+                <ActiveStatusBadge active={sp.isActive !== false} inactiveLabel="Đã tắt" />
+              </td>
+              <td className="px-4 py-3 whitespace-nowrap">
+                <div className="flex items-center gap-1.5">
+                  <SmBtn onClick={() => openEdit(sp)}>Sửa</SmBtn>
+                  <SmBtn onClick={() => del(sp)} danger>
+                    Xóa
+                  </SmBtn>
+                </div>
+              </td>
+            </tr>
+          ))
+        )}
+      </Table>
+
+      {modal && (
+        <StandardModal
+          title={modal === 'create' ? 'Tạo chuyên môn mới' : 'Chỉnh sửa chuyên môn'}
+          onClose={() => setModal(null)}
+          onSave={save}
+          saveLabel="Lưu chuyên môn"
+          saving={saving}
+          error={actionError}
+        >
+          <div className="space-y-1.5 col-span-2">
+            <label className="text-[12px] font-semibold text-slate-600">
+              Tên chuyên môn <span className="text-red-500">*</span>
+            </label>
+            <input
+              value={form.name}
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              placeholder="VD: Cưa cắt cây xanh, Xử lý điện trung thế, Thông cống thoát nước..."
+              className={inpModal}
+            />
+          </div>
+
+          <div className="space-y-1.5 col-span-2">
+            <label className="text-[12px] font-semibold text-slate-600">Mô tả chi tiết</label>
+            <textarea
+              rows={3}
+              value={form.description}
+              onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
+              placeholder="Mô tả phạm vi công việc của đội có chuyên môn này..."
+              className={inpModal}
+            />
+          </div>
+
+          <div className="col-span-2 flex items-center gap-2 pt-1">
+            <input
+              type="checkbox"
+              id="specialtyActive"
+              checked={form.isActive}
+              onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
+              className="w-4 h-4 text-orange-600 rounded border-gray-300 focus:ring-orange-500 cursor-pointer"
+            />
+            <label htmlFor="specialtyActive" className="text-[12px] text-gray-700 font-medium cursor-pointer">
+              Đang hoạt động (cho phép gán vào Bước xử lý và Đội)
+            </label>
+          </div>
+        </StandardModal>
+      )}
+    </div>
+  );
+}
+
 // ── 3. Department Management ──────────────────────────────────────────────────
 function DepartmentMgmt() {
   const [depts, setDepts] = useState<DepartmentItem[]>([]);
@@ -858,8 +1152,15 @@ function DepartmentMgmt() {
   const [saving, setSaving] = useState(false);
   const [modal, setModal] = useState<'create' | 'edit' | null>(null);
   const [sel, setSel] = useState<DepartmentItem | null>(null);
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<{
+    name: string;
+    managementLevel: ManagementLevel;
+    contactEmail: string;
+    phoneNumber: string;
+    isActive: boolean;
+  }>({
     name: '',
+    managementLevel: 'WARD',
     contactEmail: '',
     phoneNumber: '',
     isActive: true,
@@ -869,6 +1170,7 @@ function DepartmentMgmt() {
   // Bộ lọc
   const [searchDept, setSearchDept] = useState('');
   const [filterActive, setFilterActive] = useState<string>('all');
+  const [filterLevel, setFilterLevel] = useState<'ALL' | ManagementLevel>('ALL');
 
   async function fetchDepts() {
     setLoading(true);
@@ -905,22 +1207,26 @@ function DepartmentMgmt() {
       const isAct = d.isActive !== false;
       if (filterActive === 'active' && !isAct) return false;
       if (filterActive === 'inactive' && isAct) return false;
+      const lvl = normalizeManagementLevel(d.managementLevel || d.level);
+      if (filterLevel !== 'ALL' && lvl !== filterLevel) return false;
 
       if (q) {
         const match =
           matchesSearch(d.departmentId, q) ||
           matchesSearch(d.name, q) ||
           matchesSearch(d.contactEmail, q) ||
-          matchesSearch(d.phoneNumber, q);
+          matchesSearch(d.phoneNumber, q) ||
+          matchesSearch(formatDepartmentLevel(lvl), q);
         if (!match) return false;
       }
       return true;
     });
-  }, [depts, searchDept, filterActive]);
+  }, [depts, searchDept, filterActive, filterLevel]);
 
   function openCreate() {
     setForm({
       name: '',
+      managementLevel: 'WARD',
       contactEmail: '',
       phoneNumber: '',
       isActive: true,
@@ -934,8 +1240,10 @@ function DepartmentMgmt() {
     const targetId = d.departmentId || '';
     setActionError('');
     setSel(d);
+    const resolvedLevel = normalizeManagementLevel(d.managementLevel || d.level);
     setForm({
       name: d.name || '',
+      managementLevel: resolvedLevel,
       contactEmail: d.contactEmail || '',
       phoneNumber: d.phoneNumber || '',
       isActive: d.isActive !== false,
@@ -948,6 +1256,9 @@ function DepartmentMgmt() {
         if (detail) {
           setForm({
             name: detail.name || d.name || '',
+            managementLevel: normalizeManagementLevel(
+              detail.managementLevel || detail.level || resolvedLevel
+            ),
             contactEmail: detail.contactEmail || d.contactEmail || '',
             phoneNumber: detail.phoneNumber || d.phoneNumber || '',
             isActive: detail.isActive !== false,
@@ -978,9 +1289,11 @@ function DepartmentMgmt() {
     setActionError('');
 
     try {
+      const targetLevel = form.managementLevel || 'WARD';
       if (modal === 'create') {
         const created = await createDepartment({
           name: form.name.trim(),
+          managementLevel: targetLevel,
           contactEmail: form.contactEmail.trim(),
           phoneNumber: cleanPhone,
         });
@@ -988,6 +1301,8 @@ function DepartmentMgmt() {
           created || {
             ...form,
             name: form.name.trim(),
+            managementLevel: targetLevel,
+            level: targetLevel,
             contactEmail: form.contactEmail.trim(),
             phoneNumber: cleanPhone,
             departmentId: `D${Date.now()}`,
@@ -998,13 +1313,16 @@ function DepartmentMgmt() {
         const targetId = sel.departmentId;
         const updated = await updateDepartment(targetId, {
           name: form.name.trim(),
+          managementLevel: targetLevel,
           contactEmail: form.contactEmail.trim(),
           phoneNumber: cleanPhone,
           isActive: form.isActive,
         });
         setDepts((prev) =>
           prev.map((x) =>
-            x.departmentId === targetId ? { ...x, ...updated, ...form } : x,
+            x.departmentId === targetId
+              ? { ...x, ...updated, ...form, managementLevel: targetLevel, level: targetLevel }
+              : x,
           ),
         );
       }
@@ -1051,6 +1369,17 @@ function DepartmentMgmt() {
           />
 
           <select
+            value={filterLevel}
+            onChange={(e) => setFilterLevel(e.target.value as 'ALL' | ManagementLevel)}
+            className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-[12px] text-gray-700 outline-none focus:border-orange-500 cursor-pointer"
+          >
+            <option value="ALL">Mọi cấp quản lý</option>
+            <option value="WARD">Cấp Phường / Xã</option>
+            <option value="CITY">Cấp Thành phố</option>
+            <option value="THIRD_PARTY">Đơn vị bên thứ 3</option>
+          </select>
+
+          <select
             value={filterActive}
             onChange={(e) => setFilterActive(e.target.value)}
             className="bg-gray-50 border border-gray-200 rounded-xl px-3 py-1.5 text-[12px] text-gray-700 outline-none focus:border-orange-500 cursor-pointer"
@@ -1060,11 +1389,12 @@ function DepartmentMgmt() {
             <option value="inactive">Tạm ngưng</option>
           </select>
 
-          {(searchDept || filterActive !== 'all') && (
+          {(searchDept || filterActive !== 'all' || filterLevel !== 'ALL') && (
             <button
               onClick={() => {
                 setSearchDept('');
                 setFilterActive('all');
+                setFilterLevel('ALL');
               }}
               className="text-[11px] text-red-600 hover:text-red-700 font-semibold px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 cursor-pointer"
             >
@@ -1092,16 +1422,17 @@ function DepartmentMgmt() {
         headers={[
           'Mã',
           'Tên cơ quan phụ trách',
+          'Cấp quản lý',
           'Email liên hệ',
           'Số điện thoại',
-          'Cán bộ kỹ thuật',
+          'Cán bộ / Đội',
           'Trạng thái',
           'Thao tác',
         ]}
       >
         {filteredDepts.length === 0 ? (
           <tr>
-            <td colSpan={7} className="px-4 py-8 text-center text-gray-400 text-[13px]">
+            <td colSpan={8} className="px-4 py-8 text-center text-gray-400 text-[13px]">
               {loading ? 'Đang tải danh sách cơ quan...' : 'Không tìm thấy cơ quan nào phù hợp.'}
             </td>
           </tr>
@@ -1113,6 +1444,9 @@ function DepartmentMgmt() {
               </td>
               <td className="px-4 py-3 text-[13px] text-slate-900 font-semibold min-w-[200px] max-w-[260px] truncate" title={d.name}>
                 {d.name}
+              </td>
+              <td className="px-4 py-3 whitespace-nowrap">
+                <DeptLevelBadge level={d.managementLevel || d.level || 'WARD'} />
               </td>
               <td className="px-4 py-3 font-mono-cf text-[11px] text-slate-500 whitespace-nowrap">
                 {d.contactEmail}
@@ -1160,7 +1494,29 @@ function DepartmentMgmt() {
             />
           </div>
 
-          <div className="space-y-1.5 col-span-2">
+          <div className="space-y-1.5">
+            <label className="text-[12px] font-semibold text-slate-600 ">
+              Cấp quản lý <span className="text-red-500">*</span>
+            </label>
+            <select
+              value={form.managementLevel}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, managementLevel: e.target.value as ManagementLevel }))
+              }
+              className={inpModal}
+            >
+              <option value="WARD">Cấp Phường / Xã (WARD)</option>
+              <option value="CITY">Cấp Thành phố (CITY)</option>
+              <option value="THIRD_PARTY">Đơn vị bên thứ 3 (THIRD_PARTY)</option>
+            </select>
+            {form.managementLevel === 'THIRD_PARTY' && (
+              <p className="text-[10.5px] text-purple-700 leading-snug">
+                Đơn vị bên thứ 3 chỉ được phép có tối đa 1 tài khoản Đội (STAFF) đang hoạt động.
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
             <label className="text-[12px] font-semibold text-slate-600 ">
               Trạng thái
             </label>

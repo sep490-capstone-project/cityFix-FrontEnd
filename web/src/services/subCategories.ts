@@ -1,5 +1,6 @@
 import { APP_CONFIG } from '../config';
 import { getAccessToken, ApiError, ApiResponse } from './auth';
+import type { ManagementLevel } from './departments';
 
 const BASE_URL = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
 
@@ -12,6 +13,7 @@ export interface AdminSubCategory {
   description?: string;
   sla?: number;
   priority?: SubCategoryPriority;
+  defaultLevel?: ManagementLevel | string;
   active?: boolean;
   isActive?: boolean;
   createdAt?: string;
@@ -24,6 +26,7 @@ export interface CreateSubCategoryPayload {
   description?: string;
   sla?: number;
   priority?: SubCategoryPriority;
+  defaultLevel?: ManagementLevel | string;
   isActive?: boolean;
 }
 
@@ -33,6 +36,7 @@ export interface UpdateSubCategoryPayload {
   description?: string;
   sla?: number;
   priority?: SubCategoryPriority;
+  defaultLevel?: ManagementLevel | string;
   isActive?: boolean;
 }
 
@@ -121,6 +125,7 @@ export async function createSubCategory(
       description: (payload.description || '').trim(),
       sla: Number(payload.sla) || 0,
       priority: payload.priority || 'LOW',
+      defaultLevel: payload.defaultLevel || 'WARD',
       isActive: payload.isActive ?? true,
     }),
   });
@@ -144,6 +149,7 @@ export async function updateSubCategory(
       description: (payload.description || '').trim(),
       sla: Number(payload.sla) || 0,
       priority: payload.priority || 'LOW',
+      defaultLevel: payload.defaultLevel || 'WARD',
       isActive: payload.isActive ?? true,
     }),
   });

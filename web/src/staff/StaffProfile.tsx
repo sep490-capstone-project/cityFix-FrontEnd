@@ -1,6 +1,18 @@
 import { useState, useEffect } from 'react';
 import { User, getDept } from '../data';
-import { getProfile, updateProfile, getDepartments, getDepartmentById, DepartmentItem, UserProfile, ApiError } from '../services';
+import {
+  getProfile,
+  updateProfile,
+  getDepartments,
+  getDepartmentById,
+  getStaffDispatchProfile,
+  updateMyStaffLocation,
+  DepartmentItem,
+  UserProfile,
+  StaffDispatchProfile,
+  ApiError,
+} from '../services';
+import { DeptLevelBadge } from '../components/StatusBadges';
 import { formatProvinceName, formatWardName, formatStandardAddress } from '../constants/vnProvinces2025';
 import PageHeader, { PAGE_CONTAINER, SECTION_TITLE } from '../components/PageHeader';
 
@@ -24,6 +36,8 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
   });
 
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [dispatchProfile, setDispatchProfile] = useState<StaffDispatchProfile | null>(null);
+  const [updatingLocation, setUpdatingLocation] = useState(false);
   const [loading, setLoading] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -49,11 +63,26 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
         ]);
 
         let currentDeptId = currentUser.departmentId;
+        let resolvedUid = currentUser.userId;
+        let resolvedRole = String(currentUser.role || '').toUpperCase();
 
         if (profileData.status === 'fulfilled' && profileData.value && mounted) {
           const p = profileData.value;
           currentDeptId = p.departmentId || currentDeptId;
+          resolvedUid = p.userId || resolvedUid;
+          resolvedRole = String(p.roleName || resolvedRole).toUpperCase();
           setProfile(p);
+        }
+
+        if (resolvedRole.includes('STAFF') && resolvedUid && resolvedUid.length > 5) {
+          try {
+            const dp = await getStaffDispatchProfile(resolvedUid);
+            if (dp && mounted) {
+              setDispatchProfile(dp);
+            }
+          } catch (e) {
+            console.warn('Không thể tải hồ sơ điều phối của Đội:', e);
+          }
         }
 
         let list: DepartmentItem[] = [];
@@ -163,6 +192,69 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
     }
   }
 
+  function handleUpdateStaffLocation() {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setFeedback({
+        type: 'error',
+        message: 'Trình duyệt hiện tại không hỗ trợ định vị GPS.',
+      });
+      return;
+    }
+    setUpdatingLocation(true);
+    setFeedback(null);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude, longitude } = pos.coords;
+          const updated = await updateMyStaffLocation(latitude, longitude);
+          const nextLat = updated?.lastLoginLatitude ?? latitude;
+          const nextLng = updated?.lastLoginLongitude ?? longitude;
+          setDispatchProfile((prev) => ({
+            staffId: prev?.staffId || profile.userId || currentUser.userId || '',
+            fullName: prev?.fullName || profile.fullName,
+            email: prev?.email || profile.email,
+            isAvailable: prev?.isAvailable ?? profile.isAvailable ?? true,
+            completedTasksCount:
+              prev?.completedTasksCount ?? profile.completedTasksCount ?? 0,
+            specialties: prev?.specialties ?? [],
+            lastLoginLatitude: nextLat,
+            lastLoginLongitude: nextLng,
+          }));
+          setProfile((prev) => ({
+            ...prev,
+            lastLoginLatitude: nextLat,
+            lastLoginLongitude: nextLng,
+          }));
+          setFeedback({
+            type: 'success',
+            message: `Đã cập nhật vị trí hoạt động gần nhất (${latitude.toFixed(5)}, ${longitude.toFixed(5)})!`,
+          });
+        } catch (err: any) {
+          setFeedback({
+            type: 'error',
+            message:
+              err instanceof ApiError
+                ? err.message
+                : 'Không thể cập nhật vị trí hoạt động lên máy chủ.',
+          });
+        } finally {
+          setUpdatingLocation(false);
+        }
+      },
+      (geoErr) => {
+        setUpdatingLocation(false);
+        setFeedback({
+          type: 'error',
+          message:
+            geoErr.code === 1
+              ? 'Bạn đã từ chối quyền truy cập vị trí. Vui lòng bật quyền vị trí cho trình duyệt rồi thử lại.'
+              : 'Không thể lấy tọa độ GPS hiện tại. Vui lòng thử lại.',
+        });
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 },
+    );
+  }
+
   const dept =
     departments.find((d) => d.departmentId === (profile.departmentId || currentUser.departmentId)) ||
     getDept(profile.departmentId || currentUser.departmentId || '');
@@ -170,6 +262,13 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
   const displayFullName = profile.fullName || currentUser.fullName || 'Cán bộ kỹ thuật';
   const displayEmail = profile.email || currentUser.email || '—';
   const rawRole = (profile.roleName || currentUser.role || 'STAFF').toUpperCase();
+  const isStaffAccount = rawRole.includes('STAFF');
+  const effectiveAvailable = dispatchProfile?.isAvailable ?? profile.isAvailable ?? true;
+  const effectiveCompletedTasks =
+    dispatchProfile?.completedTasksCount ?? profile.completedTasksCount ?? 0;
+  const effectiveSpecialties = dispatchProfile?.specialties ?? [];
+  const effectiveLat = dispatchProfile?.lastLoginLatitude ?? profile.lastLoginLatitude;
+  const effectiveLng = dispatchProfile?.lastLoginLongitude ?? profile.lastLoginLongitude;
   const displayRoleLabel = rawRole.includes('ADMIN')
     ? 'Quản trị viên'
     : rawRole.includes('MANAGER')
@@ -400,10 +499,102 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
         </div>
       )}
 
+      {/* V46: Hồ sơ điều phối Đội (chỉ hiển thị cho tài khoản STAFF — chỉ đọc + cập nhật GPS) */}
+      {isStaffAccount && (
+        <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden card-depth">
+          <div className="px-4 sm:px-5 pt-3.5 pb-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <div className="flex flex-col gap-0.5 opacity-70">
+                <div className="h-0.5 w-3 rounded-full bg-purple-600 opacity-90" />
+                <div className="h-0.5 w-3 rounded-full bg-purple-600 opacity-50" />
+              </div>
+              <h2 className={SECTION_TITLE}>Hồ sơ điều phối Đội</h2>
+            </div>
+
+            <button
+              type="button"
+              disabled={updatingLocation}
+              onClick={handleUpdateStaffLocation}
+              className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl border border-orange-200 bg-orange-50 text-orange-700 hover:bg-orange-100 text-[12px] font-semibold transition-all cursor-pointer disabled:opacity-50"
+            >
+              <span>{updatingLocation ? 'Đang lấy GPS...' : '📍 Cập nhật vị trí hoạt động'}</span>
+            </button>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between px-4 sm:px-5 py-3 gap-1 sm:gap-4">
+              <div>
+                <p className="text-[11px] font-semibold text-slate-500">Trạng thái điều phối</p>
+                <p className="text-[10.5px] text-slate-400">
+                  Tự động đồng bộ theo bước xử lý (chỉ Quản lý điều phối mới có quyền chỉnh tay)
+                </p>
+              </div>
+              <span
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11.5px] font-bold border self-start sm:self-auto ${
+                  effectiveAvailable
+                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                    : 'bg-amber-50 text-amber-700 border-amber-200'
+                }`}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    effectiveAvailable ? 'bg-emerald-500' : 'bg-amber-500'
+                  }`}
+                />
+                {effectiveAvailable ? 'Đang rảnh (Sẵn sàng nhận việc)' : 'Đang bận'}
+              </span>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between px-4 sm:px-5 py-3 gap-1 sm:gap-4">
+              <p className="text-[11px] font-semibold text-slate-500">Số công việc đã hoàn thành</p>
+              <p className="text-[13px] font-mono-cf font-bold text-slate-900">
+                {effectiveCompletedTasks} công việc
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between px-4 sm:px-5 py-3 gap-1.5 sm:gap-4">
+              <p className="text-[11px] font-semibold text-slate-500 sm:mt-0.5 flex-shrink-0">
+                Chuyên môn của Đội
+              </p>
+              <div className="flex flex-wrap sm:justify-end gap-1.5">
+                {effectiveSpecialties.length === 0 ? (
+                  <span className="text-[12px] text-slate-400 italic">Chưa được gán chuyên môn</span>
+                ) : (
+                  effectiveSpecialties.map((sp) => (
+                    <span
+                      key={sp.specialtyId}
+                      className="px-2.5 py-0.5 rounded-lg bg-purple-50 text-purple-700 border border-purple-200 text-[11.5px] font-semibold"
+                    >
+                      {sp.name}
+                    </span>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between px-4 sm:px-5 py-3 gap-1 sm:gap-4">
+              <p className="text-[11px] font-semibold text-slate-500">Vị trí hoạt động gần nhất</p>
+              {effectiveLat != null && effectiveLng != null ? (
+                <a
+                  href={`https://www.google.com/maps?q=${effectiveLat},${effectiveLng}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[12.5px] font-mono-cf font-semibold text-orange-600 hover:underline"
+                >
+                  {Number(effectiveLat).toFixed(5)}, {Number(effectiveLng).toFixed(5)} ↗
+                </a>
+              ) : (
+                <span className="text-[12px] text-slate-400">Chưa ghi nhận tọa độ GPS</span>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Department detail card */}
       {dept && (
         <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden card-depth">
-          <div className="px-4 sm:px-5 pt-3.5 pb-3 border-b border-slate-200">
+          <div className="px-4 sm:px-5 pt-3.5 pb-3 border-b border-slate-200 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <div className="flex flex-col gap-0.5 opacity-70">
                 <div className="h-0.5 w-3 rounded-full bg-orange-500 opacity-90" />
@@ -413,6 +604,9 @@ export default function StaffProfile({ currentUser, onProfileUpdated }: Props) {
                 Cơ quan phụ trách
               </h2>
             </div>
+            {((dept as any).managementLevel || dept.level) && (
+              <DeptLevelBadge level={(dept as any).managementLevel || dept.level} />
+            )}
           </div>
           <div className="divide-y divide-slate-100">
             {[

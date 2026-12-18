@@ -38,6 +38,7 @@ const VALID_ADMIN_PAGES: readonly AdminPage[] = [
 const VALID_SETTINGS_TABS: readonly SettingsTab[] = [
   'categories',
   'subcategories',
+  'specialties',
   'departments',
   'routing',
 ];

@@ -108,6 +108,8 @@ export interface ApiResponse<T = any> {
 export interface LoginPayload {
   email: string;
   password: string;
+  latitude?: number;
+  longitude?: number;
 }
 
 export interface LoginData {
@@ -164,6 +166,10 @@ export interface UserProfile {
   address: string;
   province: string;
   ward: string;
+  isAvailable?: boolean;
+  completedTasksCount?: number;
+  lastLoginLatitude?: number | null;
+  lastLoginLongitude?: number | null;
 }
 
 export interface UpdateProfilePayload {
@@ -572,12 +578,22 @@ async function request<T>(
  * POST /api/v1/auth/login
  */
 export async function login(payload: LoginPayload): Promise<LoginData> {
+  const reqBody: Record<string, any> = {
+    email: payload.email.trim().toLowerCase(),
+    password: payload.password,
+  };
+  if (
+    typeof payload.latitude === 'number' &&
+    typeof payload.longitude === 'number' &&
+    Number.isFinite(payload.latitude) &&
+    Number.isFinite(payload.longitude)
+  ) {
+    reqBody.latitude = payload.latitude;
+    reqBody.longitude = payload.longitude;
+  }
   const res = await request<LoginData>('/api/v1/auth/login', {
     method: 'POST',
-    body: JSON.stringify({
-      email: payload.email.trim().toLowerCase(),
-      password: payload.password,
-    }),
+    body: JSON.stringify(reqBody),
   });
 
   if (!res.data?.accessToken) {

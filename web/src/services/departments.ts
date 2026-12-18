@@ -4,25 +4,39 @@ import { PageableResponse } from './routingRules';
 
 const BASE_URL = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
 
+export type ManagementLevel = 'WARD' | 'CITY' | 'THIRD_PARTY';
+
 export interface DepartmentItem {
   departmentId: string;
   name: string;
-  level?: 'CITY' | 'WARD' | string;
+  managementLevel?: ManagementLevel | string;
+  level?: ManagementLevel | string;
   contactEmail: string;
   phoneNumber: string;
   officerCount?: number;
   isActive?: boolean;
 }
 
-export function formatDepartmentLevel(level?: string): string {
+export function normalizeManagementLevel(
+  level?: string | null
+): ManagementLevel {
+  const upper = (level || '').trim().toUpperCase();
+  if (upper === 'CITY') return 'CITY';
+  if (upper === 'THIRD_PARTY') return 'THIRD_PARTY';
+  return 'WARD';
+}
+
+export function formatDepartmentLevel(level?: string | null): string {
   const upper = (level || '').trim().toUpperCase();
   if (upper === 'CITY') return 'Cấp Thành phố';
+  if (upper === 'THIRD_PARTY') return 'Đơn vị bên thứ 3';
   if (upper === 'WARD') return 'Cấp Phường / Xã';
   return level || 'Cấp Phường / Xã';
 }
 
 export interface CreateDepartmentPayload {
   name: string;
+  managementLevel?: ManagementLevel | string;
   level?: string;
   contactEmail: string;
   phoneNumber: string;
@@ -30,6 +44,7 @@ export interface CreateDepartmentPayload {
 
 export interface UpdateDepartmentPayload {
   name?: string;
+  managementLevel?: ManagementLevel | string;
   level?: string;
   contactEmail?: string;
   phoneNumber?: string;
@@ -71,7 +86,16 @@ async function departmentRequest<T>(
   }
 
   const payload = (await response.json().catch(() => null)) as ApiResponse<T> | null;
-  const message = payload?.message || `Yêu cầu thất bại (${response.status})`;
+  const errorCode = (payload as any)?.errorCode || '';
+  let message = payload?.message || `Yêu cầu thất bại (${response.status})`;
+
+  if (errorCode === 'DEPARTMENT_NAME_EXISTS') {
+    message = payload?.message || 'Tên cơ quan phụ trách đã tồn tại trong hệ thống.';
+  } else if (errorCode === 'THIRD_PARTY_SINGLE_STAFF_LIMIT') {
+    message =
+      payload?.message ||
+      'Đơn vị bên thứ 3 (THIRD_PARTY) chỉ được phép có tối đa 1 tài khoản Đội (STAFF) đang hoạt động.';
+  }
 
   if (!response.ok || (payload && payload.success === false)) {
     throw new ApiError(message, response.status, payload);
@@ -105,14 +129,13 @@ export async function updateDepartment(
 export async function createDepartment(
   payload: CreateDepartmentPayload
 ): Promise<DepartmentItem> {
+  const resolvedLevel = payload.managementLevel || payload.level || 'WARD';
   const body: Record<string, any> = {
     name: payload.name.trim(),
     contactEmail: payload.contactEmail.trim(),
     phoneNumber: payload.phoneNumber.trim(),
+    managementLevel: resolvedLevel,
   };
-  if (payload.level) {
-    body.level = payload.level;
-  }
   const res = await departmentRequest<DepartmentItem>('/api/v1/departments', {
     method: 'POST',
     body: JSON.stringify(body),

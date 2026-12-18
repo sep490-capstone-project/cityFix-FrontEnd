@@ -1,7 +1,7 @@
 import { APP_CONFIG } from '../config';
 import { getAccessToken } from './auth';
 import { Ticket, TicketHistory, Department, Severity, DangerLevel, StatusKey } from '../data';
-import { getDepartments, DepartmentItem } from './departments';
+import { getDepartments, DepartmentItem, normalizeManagementLevel } from './departments';
 import { getRoutingRules, RoutingRuleItem } from './routingRules';
 import { formatVnDateTime } from '../utils/datetime';
 
@@ -13,6 +13,8 @@ export interface AdminStep {
   stepName: string;
   description: string;
   duration: number;
+  requiredSpecialtyId?: string | null;
+  requiredSpecialtyName?: string | null;
 }
 
 export interface CreateAdminStepRequest {
@@ -20,6 +22,7 @@ export interface CreateAdminStepRequest {
   stepName: string;
   description: string;
   duration: number;
+  requiredSpecialtyId?: string | null;
 }
 
 // ── Admin Ticket & Detail DTOs (GET /api/v1/admin/tickets & /api/v1/admin/tickets/{id}) ──
@@ -1018,7 +1021,7 @@ export async function fetchAllDepartmentsForAdmin(): Promise<Department[]> {
     return list.map((d) => ({
       departmentId: String(d.departmentId || ''),
       name: d.name || '',
-      level: d.level === 'WARD' ? 'WARD' : 'CITY',
+      level: normalizeManagementLevel(d.managementLevel ?? d.level),
       contactEmail: d.contactEmail || '',
       phoneNumber: d.phoneNumber || '',
     }));

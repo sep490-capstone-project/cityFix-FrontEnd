@@ -46,6 +46,28 @@ export interface UserProfile {
   roleName?: string;
   departmentId?: string;
   status?: string;
+  isAvailable?: boolean;
+  completedTasksCount?: number;
+  lastLoginLatitude?: number | null;
+  lastLoginLongitude?: number | null;
+}
+
+export interface StaffSpecialtyItem {
+  specialtyId: string;
+  name: string;
+  description?: string;
+  isActive?: boolean;
+}
+
+export interface StaffDispatchProfile {
+  staffId: string;
+  fullName?: string;
+  email?: string;
+  isAvailable: boolean;
+  completedTasksCount: number;
+  lastLoginLatitude?: number | null;
+  lastLoginLongitude?: number | null;
+  specialties: StaffSpecialtyItem[];
 }
 
 export interface UpdateTemporaryLocationPayload {
@@ -559,9 +581,26 @@ export class ApiError extends Error {
 
 export async function login(
   email: string,
-  password: string
+  password: string,
+  coords?: { latitude?: number; longitude?: number }
 ): Promise<LoginResult> {
   let response: Response;
+
+  const loginBody: Record<string, any> = {
+    email: email.trim().toLowerCase(),
+    password,
+  };
+  if (
+    coords &&
+    typeof coords.latitude === 'number' &&
+    typeof coords.longitude === 'number' &&
+    Number.isFinite(coords.latitude) &&
+    Number.isFinite(coords.longitude) &&
+    !(coords.latitude === 0 && coords.longitude === 0)
+  ) {
+    loginBody.latitude = coords.latitude;
+    loginBody.longitude = coords.longitude;
+  }
 
   try {
     response = await fetch(
@@ -572,10 +611,7 @@ export async function login(
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({
-          email: email.trim().toLowerCase(),
-          password,
-        }),
+        body: JSON.stringify(loginBody),
       }
     );
   } catch {
@@ -840,6 +876,139 @@ export async function updateTemporaryLocation(
     return parsed.data;
   } catch (err: any) {
     console.warn('⚠️ Lỗi mạng khi cập nhật vị trí tạm thời:', err?.message || err);
+    return null;
+  }
+}
+
+/**
+ * V46: Lấy hồ sơ điều phối của Đội (trạng thái rảnh/bận, số việc xong, vị trí gần nhất, chuyên môn)
+ * GET /api/v1/staffs/{staffId}/dispatch-profile
+ */
+export async function getStaffDispatchProfile(
+  staffId: string,
+  accessToken?: string | null
+): Promise<StaffDispatchProfile | null> {
+  const cleanId = (staffId || '').trim();
+  if (!cleanId) return null;
+
+  const token = await getValidAccessToken(accessToken);
+  if (!token) return null;
+
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/staffs/${encodeURIComponent(cleanId)}/dispatch-profile`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    const parsed = (await res.json().catch(() => null)) as
+      | ApiResponse<any>
+      | null;
+    if (!res.ok || !parsed?.success || !parsed.data) {
+      return null;
+    }
+    const raw = parsed.data;
+    const specialties: StaffSpecialtyItem[] = Array.isArray(raw.specialties)
+      ? raw.specialties
+          .map((s: any) => ({
+            specialtyId: String(s?.specialtyId || s?.id || ''),
+            name: String(s?.name || ''),
+            description: s?.description,
+            isActive: s?.isActive ?? s?.active ?? true,
+          }))
+          .filter((s: StaffSpecialtyItem) => Boolean(s.specialtyId && s.name))
+      : [];
+
+    return {
+      staffId: String(raw.staffId || raw.userId || raw.id || cleanId),
+      fullName: raw.fullName,
+      email: raw.email,
+      isAvailable: raw.isAvailable !== false,
+      completedTasksCount: Number(raw.completedTasksCount ?? 0),
+      lastLoginLatitude:
+        typeof raw.lastLoginLatitude === 'number' ? raw.lastLoginLatitude : null,
+      lastLoginLongitude:
+        typeof raw.lastLoginLongitude === 'number' ? raw.lastLoginLongitude : null,
+      specialties,
+    };
+  } catch (err: any) {
+    console.warn('⚠️ Không thể tải hồ sơ điều phối của Đội:', err?.message || err);
+    return null;
+  }
+}
+
+/**
+ * V46: Đội (STAFF) tự cập nhật tọa độ hoạt động gần nhất (last_login_location)
+ * PATCH /api/v1/staffs/location
+ */
+export async function updateStaffLocation(
+  latitude: number,
+  longitude: number,
+  accessToken?: string | null
+): Promise<StaffDispatchProfile | null> {
+  if (
+    !Number.isFinite(latitude) ||
+    !Number.isFinite(longitude) ||
+    latitude < -90 ||
+    latitude > 90 ||
+    longitude < -180 ||
+    longitude > 180 ||
+    (latitude === 0 && longitude === 0)
+  ) {
+    return null;
+  }
+
+  const token = await getValidAccessToken(accessToken);
+  if (!token) return null;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/api/v1/staffs/location`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ latitude, longitude }),
+    });
+    const parsed = (await res.json().catch(() => null)) as
+      | ApiResponse<any>
+      | null;
+    if (!res.ok || !parsed?.success) {
+      console.warn(
+        '⚠️ Cập nhật vị trí Đội không thành công:',
+        parsed?.message || res.status
+      );
+      return null;
+    }
+    const raw = parsed.data || {};
+    return {
+      staffId: String(raw.staffId || raw.userId || raw.id || ''),
+      fullName: raw.fullName,
+      email: raw.email,
+      isAvailable: raw.isAvailable !== false,
+      completedTasksCount: Number(raw.completedTasksCount ?? 0),
+      lastLoginLatitude:
+        typeof raw.lastLoginLatitude === 'number' ? raw.lastLoginLatitude : latitude,
+      lastLoginLongitude:
+        typeof raw.lastLoginLongitude === 'number' ? raw.lastLoginLongitude : longitude,
+      specialties: Array.isArray(raw.specialties)
+        ? raw.specialties
+            .map((s: any) => ({
+              specialtyId: String(s?.specialtyId || s?.id || ''),
+              name: String(s?.name || ''),
+              description: s?.description,
+              isActive: s?.isActive ?? s?.active ?? true,
+            }))
+            .filter((s: StaffSpecialtyItem) => Boolean(s.specialtyId && s.name))
+        : [],
+    };
+  } catch (err: any) {
+    console.warn('⚠️ Lỗi mạng khi cập nhật vị trí Đội:', err?.message || err);
     return null;
   }
 }

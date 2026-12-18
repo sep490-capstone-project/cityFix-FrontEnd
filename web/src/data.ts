@@ -2,7 +2,7 @@ export type StatusKey = 'INITIATED' | 'PENDING_REVIEW' | 'OPEN' | 'ASSIGNED' | '
 export type Severity = 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
 export type DangerLevel = 'SAFE' | 'CAUTION' | 'DANGEROUS' | 'CRITICAL';
 export type Role = 'RESIDENT' | 'STAFF' | 'MANAGER' | 'ADMIN';
-export type DeptLevel = 'CITY' | 'WARD';
+export type DeptLevel = 'CITY' | 'WARD' | 'THIRD_PARTY';
 
 export interface Ticket {
   ticketId: string;

@@ -62,6 +62,35 @@ interface Props {
 
 type ModalView = 'dispatch' | 'reject' | 'steps';
 
+function staffMatchesSpecialty(
+  staff: DepartmentStaffUser,
+  requiredSpecialtyId?: string | null,
+): boolean {
+  if (!requiredSpecialtyId) return false;
+  return Boolean(
+    staff.specialties?.some((sp) => sp.specialtyId === requiredSpecialtyId),
+  );
+}
+
+function sortStaffsForStep(
+  staffs: DepartmentStaffUser[],
+  requiredSpecialtyId?: string | null,
+): DepartmentStaffUser[] {
+  return [...staffs].sort((a, b) => {
+    const aSpec = staffMatchesSpecialty(a, requiredSpecialtyId) ? 1 : 0;
+    const bSpec = staffMatchesSpecialty(b, requiredSpecialtyId) ? 1 : 0;
+    const aAvail = a.isAvailable !== false ? 1 : 0;
+    const bAvail = b.isAvailable !== false ? 1 : 0;
+    const aScore = aSpec * 2 + aAvail;
+    const bScore = bSpec * 2 + bAvail;
+    if (bScore !== aScore) return bScore - aScore;
+    const aDone = Number(a.completedTasksCount ?? 0);
+    const bDone = Number(b.completedTasksCount ?? 0);
+    if (aDone !== bDone) return aDone - bDone;
+    return (a.fullName || '').localeCompare(b.fullName || '', 'vi');
+  });
+}
+
 export default function ManagerDispatch({ onOpenTicket }: Props) {
   // 1. Danh sách vé chờ điều phối
   const [tickets, setTickets] = useState<ManagerTicketItem[]>([]);
@@ -266,6 +295,11 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                 role: u.role || 'STAFF',
                 departmentId: dept.departmentId || dept.id,
                 departmentName: dept.name,
+                isAvailable: u.isAvailable,
+                completedTasksCount: u.completedTasksCount,
+                specialties: Array.isArray(u.specialties) ? u.specialties : undefined,
+                lastLoginLatitude: u.lastLoginLatitude,
+                lastLoginLongitude: u.lastLoginLongitude,
               });
             }
           });
@@ -471,7 +505,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
 
         const formatted: ReviewStepItemPayload[] = stepsFromApi.map((st, idx) => {
           const stepSubCatId = st.subCategoryId || validIds[0] || '';
-          const candidateStaffs =
+          const rawCandidates =
             (stepSubCatId && fetchedStaffMap[stepSubCatId]?.length > 0
               ? fetchedStaffMap[stepSubCatId]
               : null) ||
@@ -479,10 +513,14 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
               ? fetchedStaffMap[validIds[0]]
               : null) ||
             staffList;
+          const candidateStaffs = sortStaffsForStep(
+            rawCandidates,
+            st.requiredSpecialtyId,
+          );
 
           const defaultAssigneeId =
             candidateStaffs.length > 0
-              ? candidateStaffs[idx % candidateStaffs.length]?.userId || ''
+              ? candidateStaffs[0]?.userId || ''
               : '';
 
           return {
@@ -494,6 +532,8 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
             dependsOnStepIds: idx === 0 ? [] : (stepsFromApi[idx - 1]?.stepId ? [stepsFromApi[idx - 1].stepId] : []),
             deadline: null,
             notes: st.description || st.stepName || '',
+            requiredSpecialtyId: st.requiredSpecialtyId ?? null,
+            requiredSpecialtyName: st.requiredSpecialtyName ?? null,
           };
         });
         setReviewSteps(formatted);
@@ -537,6 +577,8 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
               dependsOnStepIds: st.dependsOnStepIds || (idx === 0 ? [] : [tSteps[idx - 1]?.stepId || tSteps[idx - 1]?.id || '']),
               deadline: st.deadline ? toVnDateTimeLocalInput(st.deadline) || null : null,
               notes: st.notes || '',
+              requiredSpecialtyId: st.requiredSpecialtyId ?? null,
+              requiredSpecialtyName: st.requiredSpecialtyName ?? null,
             };
           })
         );
@@ -2036,7 +2078,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                 : true
                             );
                             // Lấy danh sách cán bộ từ API GET /api/v1/departments/staffs/by-sub-category?subCategoryIds=...
-                            const staffsForCurrentStep: DepartmentStaffUser[] =
+                            const rawStaffsForCurrentStep: DepartmentStaffUser[] =
                               (stepSubCatId &&
                               Array.isArray(staffBySubCategoryMap[stepSubCatId]) &&
                               staffBySubCategoryMap[stepSubCatId].length > 0
@@ -2052,6 +2094,23 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                 ? staffBySubCategoryMap[selectedSubCategoryIds[0]]
                                 : null) ||
                               staffList;
+                            const stepReqSpecId =
+                              st.requiredSpecialtyId ||
+                              allSystemSteps.find((s) => s.stepId === st.stepId)
+                                ?.requiredSpecialtyId ||
+                              null;
+                            const stepReqSpecName =
+                              st.requiredSpecialtyName ||
+                              allSystemSteps.find((s) => s.stepId === st.stepId)
+                                ?.requiredSpecialtyName ||
+                              null;
+                            const staffsForCurrentStep = sortStaffsForStep(
+                              rawStaffsForCurrentStep,
+                              stepReqSpecId,
+                            );
+                            const pickedStaffObj = staffsForCurrentStep.find(
+                              (u) => u.userId === st.assigneeId,
+                            );
 
                             return (
                               <div
@@ -2075,6 +2134,11 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                     {stepSubCatObj?.name && (
                                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200">
                                         {stepSubCatObj.name}
+                                      </span>
+                                    )}
+                                    {stepReqSpecName && (
+                                      <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200">
+                                        Yêu cầu CM: {stepReqSpecName}
                                       </span>
                                     )}
                                   </div>
@@ -2120,8 +2184,22 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                         handleReviewStepFieldChange(idx, 'stepName', chosen.stepName);
                                         handleReviewStepFieldChange(idx, 'duration', chosen.duration || 24);
                                         handleReviewStepFieldChange(idx, 'notes', chosen.description || chosen.stepName);
-                                        if (nextStaffs.length > 0 && !nextStaffs.some((u) => u.userId === st.assigneeId)) {
-                                          handleReviewStepFieldChange(idx, 'assigneeId', nextStaffs[0]?.userId || '');
+                                        handleReviewStepFieldChange(
+                                          idx,
+                                          'requiredSpecialtyId',
+                                          chosen.requiredSpecialtyId ?? null,
+                                        );
+                                        handleReviewStepFieldChange(
+                                          idx,
+                                          'requiredSpecialtyName',
+                                          chosen.requiredSpecialtyName ?? null,
+                                        );
+                                        const sortedNext = sortStaffsForStep(
+                                          nextStaffs,
+                                          chosen.requiredSpecialtyId,
+                                        );
+                                        if (sortedNext.length > 0 && !sortedNext.some((u) => u.userId === st.assigneeId)) {
+                                          handleReviewStepFieldChange(idx, 'assigneeId', sortedNext[0]?.userId || '');
                                         }
                                       } else {
                                         handleReviewStepFieldChange(idx, 'stepId', e.target.value);
@@ -2162,14 +2240,80 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                       className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-2 text-[11px] font-semibold text-slate-800 outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-200"
                                     >
                                       <option value="">-- Chọn cán bộ tiếp nhận công việc --</option>
-                                      {staffsForCurrentStep.map((staff) => (
-                                        <option key={staff.userId || staff.email} value={staff.userId}>
-                                          {staff.fullName}
-                                          {staff.phoneNumber ? ` - ${staff.phoneNumber}` : ''}
-                                          {staff.departmentName ? ` (${staff.departmentName})` : ' (Cán bộ kỹ thuật)'}
-                                        </option>
-                                      ))}
+                                      {staffsForCurrentStep.map((staff) => {
+                                        const availText =
+                                          staff.isAvailable === false ? 'Đang bận' : 'Rảnh';
+                                        const matchSpec = staffMatchesSpecialty(
+                                          staff,
+                                          stepReqSpecId,
+                                        );
+                                        const doneCount =
+                                          staff.completedTasksCount != null
+                                            ? `${staff.completedTasksCount} việc xong`
+                                            : '';
+                                        const statusBits = [
+                                          matchSpec ? '✓ Khớp chuyên môn' : '',
+                                          availText,
+                                          doneCount,
+                                        ]
+                                          .filter(Boolean)
+                                          .join(' • ');
+                                        return (
+                                          <option key={staff.userId || staff.email} value={staff.userId}>
+                                            {staff.fullName}
+                                            {statusBits ? ` [${statusBits}]` : ''}
+                                            {staff.departmentName ? ` — ${staff.departmentName}` : ''}
+                                          </option>
+                                        );
+                                      })}
                                     </select>
+
+                                    {pickedStaffObj && (
+                                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                                        <span
+                                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                                            pickedStaffObj.isAvailable !== false
+                                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                                          }`}
+                                        >
+                                          <span
+                                            className={`w-1.5 h-1.5 rounded-full ${
+                                              pickedStaffObj.isAvailable !== false
+                                                ? 'bg-emerald-500'
+                                                : 'bg-amber-500'
+                                            }`}
+                                          />
+                                          {pickedStaffObj.isAvailable !== false ? 'Đang rảnh' : 'Đang bận'}
+                                        </span>
+
+                                        {pickedStaffObj.completedTasksCount != null && (
+                                          <span className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-600 text-[10px] font-semibold">
+                                            {pickedStaffObj.completedTasksCount} việc xong
+                                          </span>
+                                        )}
+
+                                        {stepReqSpecId &&
+                                          (staffMatchesSpecialty(pickedStaffObj, stepReqSpecId) ? (
+                                            <span className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-semibold">
+                                              ✓ Khớp chuyên môn
+                                            </span>
+                                          ) : (
+                                            <span className="px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-semibold">
+                                              ⚠ Chưa có chuyên môn yêu cầu
+                                            </span>
+                                          ))}
+
+                                        {pickedStaffObj.specialties?.slice(0, 3).map((sp) => (
+                                          <span
+                                            key={sp.specialtyId}
+                                            className="px-1.5 py-0.5 rounded bg-white text-purple-700 border border-purple-200 text-[10px] font-medium"
+                                          >
+                                            {sp.name}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    )}
                                   </div>
 
                                   {/* Ghi chú nội dung công việc */}

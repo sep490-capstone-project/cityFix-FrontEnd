@@ -18,6 +18,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { ApiError, login, getProfile, UserProfile, decodeJwt } from '../api';
 
 export interface AuthUser {
@@ -30,6 +31,10 @@ export interface AuthUser {
   province?: string;
   role?: 'STAFF' | 'CITIZEN' | 'MANAGER' | 'ADMIN' | string;
   departmentId?: string;
+  isAvailable?: boolean;
+  completedTasksCount?: number;
+  lastLoginLatitude?: number | null;
+  lastLoginLongitude?: number | null;
 }
 
 interface Props {
@@ -296,7 +301,31 @@ export default function LoginScreen({ navigate, onLogin }: Props) {
 
     setLoading(true);
     try {
-      const result = await login(normalizedEmail, password);
+      // V46: Nếu đã được cấp quyền định vị, lấy nhanh tọa độ gần nhất gửi kèm login (không bật popup chặn đăng nhập)
+      let loginCoords: { latitude: number; longitude: number } | undefined;
+      try {
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.status === 'granted') {
+          const lastPos = await Location.getLastKnownPositionAsync({
+            maxAge: 5 * 60 * 1000,
+          });
+          if (
+            lastPos?.coords &&
+            Number.isFinite(lastPos.coords.latitude) &&
+            Number.isFinite(lastPos.coords.longitude) &&
+            !(lastPos.coords.latitude === 0 && lastPos.coords.longitude === 0)
+          ) {
+            loginCoords = {
+              latitude: lastPos.coords.latitude,
+              longitude: lastPos.coords.longitude,
+            };
+          }
+        }
+      } catch {
+        // Bỏ qua lỗi GPS khi login
+      }
+
+      const result = await login(normalizedEmail, password, loginCoords);
 
       // Lưu access token, refresh token & email đăng nhập gần nhất
       await AsyncStorage.setItem('accessToken', result.accessToken);
@@ -347,6 +376,10 @@ export default function LoginScreen({ navigate, onLogin }: Props) {
         province: profile?.province?.trim() || '',
         role: resolvedRole,
         departmentId: profile?.departmentId,
+        isAvailable: profile?.isAvailable,
+        completedTasksCount: profile?.completedTasksCount,
+        lastLoginLatitude: profile?.lastLoginLatitude,
+        lastLoginLongitude: profile?.lastLoginLongitude,
       };
 
       // Lưu trữ phiên đăng nhập để tự động khôi phục
