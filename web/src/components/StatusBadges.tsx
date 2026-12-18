@@ -65,17 +65,20 @@ export function ActiveStatusBadge({
   );
 }
 
-export function DeptLevelBadge({ level }: { level?: string }) {
-  const isCity = (level || '').toUpperCase() === 'CITY';
+export function DeptLevelBadge({ level }: { level?: string | null }) {
+  const upper = (level || '').trim().toUpperCase();
   const label = formatDepartmentLevel(level);
+
+  const toneCls =
+    upper === 'CITY'
+      ? 'bg-orange-50 text-orange-700 border-orange-200'
+      : upper === 'THIRD_PARTY'
+      ? 'bg-purple-50 text-purple-700 border-purple-200'
+      : 'bg-slate-100 text-slate-700 border-slate-200';
 
   return (
     <span
-      className={`inline-flex items-center whitespace-nowrap flex-shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold leading-4 ${
-        isCity
-          ? 'bg-orange-50 text-orange-700 border-orange-200'
-          : 'bg-slate-100 text-slate-700 border-slate-200'
-      }`}
+      className={`inline-flex items-center whitespace-nowrap flex-shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold leading-4 ${toneCls}`}
     >
       {label}
     </span>

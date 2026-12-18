@@ -18,6 +18,13 @@ import {
   formatViolationDateTime,
   formatOverdueDuration,
   getViolationCompletionDisplay,
+  getSpecialties,
+  getStaffDispatchProfile,
+  updateStaffSpecialties,
+  updateStaffAvailability,
+  SpecialtyItem,
+  StaffDispatchProfile,
+  normalizeManagementLevel,
 } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
 import { getVnNowYearMonth } from '../utils/datetime';
@@ -194,6 +201,15 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
   const [selectedUserViolation, setSelectedUserViolation] = useState<StaffDeadlineViolationSummary | null>(null);
   const [loadingSelectedViolation, setLoadingSelectedViolation] = useState<boolean>(false);
 
+  // V46: Chuyên môn (Specialty), trạng thái rảnh/bận (isAvailable) & Hồ sơ điều phối của Đội
+  const [allSpecialties, setAllSpecialties] = useState<SpecialtyItem[]>([]);
+  const [togglingAvailId, setTogglingAvailId] = useState<string | null>(null);
+  const [specialtyModalStaff, setSpecialtyModalStaff] = useState<EnrichedStaffMember | null>(null);
+  const [specialtyModalSelectedIds, setSpecialtyModalSelectedIds] = useState<string[]>([]);
+  const [savingSpecialties, setSavingSpecialties] = useState(false);
+  const [selectedDispatchProfile, setSelectedDispatchProfile] = useState<StaffDispatchProfile | null>(null);
+  const [loadingDispatchProfile, setLoadingDispatchProfile] = useState(false);
+
   const yearOptions = useMemo(() => {
     const base = vnNow.year;
     const set = new Set<number>([base - 2, base - 1, base, base + 1, violationYear, modalYear]);
@@ -271,6 +287,11 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                 province: u.province,
                 ward: u.ward,
                 address: u.address,
+                isAvailable: u.isAvailable,
+                completedTasksCount: u.completedTasksCount,
+                specialties: Array.isArray(u.specialties) ? u.specialties : undefined,
+                lastLoginLatitude: u.lastLoginLatitude,
+                lastLoginLongitude: u.lastLoginLongitude,
               }));
 
             const deptUsers: DepartmentStaffUser[] = [];
@@ -332,6 +353,143 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
     loadDepartments();
   }, [loadDepartments]);
 
+  useEffect(() => {
+    getSpecialties(true)
+      .then((list) => setAllSpecialties(Array.isArray(list) ? list : []))
+      .catch((err) => console.warn('Lỗi tải danh mục chuyên môn:', err));
+  }, []);
+
+  const syncStaffFieldsLocally = useCallback(
+    (
+      staffId: string,
+      patch: Partial<
+        Pick<
+          DepartmentStaffUser,
+          'isAvailable' | 'specialties' | 'completedTasksCount' | 'lastLoginLatitude' | 'lastLoginLongitude'
+        >
+      >,
+    ) => {
+      setDepartments((prev) =>
+        prev.map((dept) => ({
+          ...dept,
+          users: (dept.users || []).map((u) =>
+            u.userId === staffId ? { ...u, ...patch } : u,
+          ),
+        })),
+      );
+      setSelectedUser((prev) =>
+        prev && prev.userId === staffId ? { ...prev, ...patch } : prev,
+      );
+      setSelectedDispatchProfile((prev) =>
+        prev && prev.staffId === staffId
+          ? {
+              ...prev,
+              ...(patch.isAvailable !== undefined ? { isAvailable: patch.isAvailable } : {}),
+              ...(patch.specialties !== undefined ? { specialties: patch.specialties as any } : {}),
+              ...(patch.completedTasksCount !== undefined
+                ? { completedTasksCount: patch.completedTasksCount }
+                : {}),
+              ...(patch.lastLoginLatitude !== undefined
+                ? { lastLoginLatitude: patch.lastLoginLatitude }
+                : {}),
+              ...(patch.lastLoginLongitude !== undefined
+                ? { lastLoginLongitude: patch.lastLoginLongitude }
+                : {}),
+            }
+          : prev,
+      );
+    },
+    [],
+  );
+
+  const handleToggleStaffAvailability = useCallback(
+    async (staff: { userId?: string; fullName?: string; isAvailable?: boolean }) => {
+      const sid = staff.userId;
+      if (!sid) return;
+      const nextVal = staff.isAvailable === false ? true : false;
+      setTogglingAvailId(sid);
+      try {
+        const res = await updateStaffAvailability(sid, nextVal);
+        syncStaffFieldsLocally(sid, {
+          isAvailable: res.isAvailable ?? nextVal,
+          ...(res.completedTasksCount !== undefined
+            ? { completedTasksCount: res.completedTasksCount }
+            : {}),
+        });
+        message.success(
+          `${staff.fullName || 'Đội'} đã chuyển sang trạng thái ${
+            (res.isAvailable ?? nextVal) ? 'Đang rảnh (Sẵn sàng)' : 'Đang bận'
+          }.`,
+        );
+      } catch (err: any) {
+        message.error(
+          err instanceof ApiError
+            ? err.message
+            : 'Không thể cập nhật trạng thái rảnh/bận của Đội.',
+        );
+      } finally {
+        setTogglingAvailId(null);
+      }
+    },
+    [syncStaffFieldsLocally],
+  );
+
+  const openSpecialtyModal = useCallback(
+    (staff: EnrichedStaffMember) => {
+      const currentIds = (staff.specialties || [])
+        .map((s) => s.specialtyId)
+        .filter(Boolean);
+      setSpecialtyModalStaff(staff);
+      setSpecialtyModalSelectedIds(currentIds);
+      if (allSpecialties.length === 0) {
+        getSpecialties(true)
+          .then((list) => setAllSpecialties(Array.isArray(list) ? list : []))
+          .catch(() => {});
+      }
+    },
+    [allSpecialties.length],
+  );
+
+  const handleSaveStaffSpecialties = useCallback(async () => {
+    if (!specialtyModalStaff?.userId) return;
+    setSavingSpecialties(true);
+    try {
+      const res = await updateStaffSpecialties(
+        specialtyModalStaff.userId,
+        specialtyModalSelectedIds,
+      );
+      const nextSpecs =
+        Array.isArray(res.specialties) && res.specialties.length >= 0
+          ? res.specialties
+          : specialtyModalSelectedIds
+              .map((id) => allSpecialties.find((sp) => sp.specialtyId === id))
+              .filter(Boolean)
+              .map((sp) => ({
+                specialtyId: sp!.specialtyId,
+                name: sp!.name,
+                description: sp!.description,
+                isActive: sp!.isActive,
+              }));
+      syncStaffFieldsLocally(specialtyModalStaff.userId, {
+        specialties: nextSpecs,
+      });
+      message.success(
+        specialtyModalSelectedIds.length > 0
+          ? `Đã cập nhật ${specialtyModalSelectedIds.length} chuyên môn cho ${specialtyModalStaff.fullName}.`
+          : `Đã gỡ toàn bộ chuyên môn của ${specialtyModalStaff.fullName}.`,
+      );
+      setSpecialtyModalStaff(null);
+    } catch (err: any) {
+      message.error(
+        err instanceof ApiError
+          ? err.message
+          : 'Không thể cập nhật chuyên môn của Đội.',
+      );
+    } finally {
+      setSavingSpecialties(false);
+    }
+  }, [specialtyModalStaff, specialtyModalSelectedIds, allSpecialties, syncStaffFieldsLocally]);
+
   const loadViolationsList = useCallback(async () => {
     setLoadingViolations(true);
     try {
@@ -378,6 +536,37 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
       setSelectedUserViolation(null);
     }
   }, [selectedUser, violationMonth, violationYear]);
+
+  useEffect(() => {
+    if (!selectedUser || selectedUser.role === 'MANAGER' || !selectedUser.userId) {
+      setSelectedDispatchProfile(null);
+      return;
+    }
+    let active = true;
+    setLoadingDispatchProfile(true);
+    getStaffDispatchProfile(selectedUser.userId)
+      .then((profile) => {
+        if (!active) return;
+        setSelectedDispatchProfile(profile);
+        syncStaffFieldsLocally(selectedUser.userId!, {
+          isAvailable: profile.isAvailable,
+          completedTasksCount: profile.completedTasksCount,
+          specialties: profile.specialties,
+          lastLoginLatitude: profile.lastLoginLatitude,
+          lastLoginLongitude: profile.lastLoginLongitude,
+        });
+      })
+      .catch((err) => {
+        console.warn('Lỗi tải hồ sơ điều phối của Đội:', err);
+        if (active) setSelectedDispatchProfile(null);
+      })
+      .finally(() => {
+        if (active) setLoadingDispatchProfile(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedUser?.userId, selectedUser?.role, syncStaffFieldsLocally]);
 
   useEffect(() => {
     if (!selectedUser || selectedUser.role === 'MANAGER' || !selectedUser.userId) {
@@ -1242,7 +1431,11 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                     <div className="space-y-1.5 pl-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <h3 className={SECTION_TITLE}>{dept.name}</h3>
-                        <DeptLevelBadge level={isWardLevel ? 'WARD' : 'CITY'} />
+                        <DeptLevelBadge
+                          level={normalizeManagementLevel(
+                            dept.managementLevel || dept.level || (isWardLevel ? 'WARD' : 'CITY'),
+                          )}
+                        />
                         <span className="inline-flex items-center whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
                           {roleFilter === 'MANAGER'
                             ? `${members.length} quản lý điều phối`
@@ -1329,9 +1522,15 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                           const copyId = `${dept.departmentId}-${staff.userId}`;
                           const isCopied = staff.userId ? copiedKey === copyId : false;
                           const activeTasks = getActiveTaskCount(staff.userId);
-                          const completedTasks = getCompletedTaskCount(staff.userId);
+                          const completedTasks =
+                            staff.completedTasksCount != null
+                              ? Number(staff.completedTasksCount)
+                              : getCompletedTaskCount(staff.userId);
                           const totalTasks = activeTasks + completedTasks;
                           const doneRatio = totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0;
+                          const isStaffAvailable = staff.isAvailable !== false;
+                          const staffSpecs = Array.isArray(staff.specialties) ? staff.specialties : [];
+                          const isTogglingAvail = togglingAvailId === staff.userId;
 
                           return (
                             <div
@@ -1371,20 +1570,45 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                                   {!isManager && (
                                     <span
                                       className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 flex-shrink-0 ${
-                                        activeTasks > 0
-                                          ? 'bg-orange-50 text-orange-700 border-orange-200'
-                                          : 'bg-slate-50 text-slate-600 border-slate-200'
+                                        isStaffAvailable
+                                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                          : 'bg-amber-50 text-amber-700 border-amber-200'
                                       }`}
+                                      title="Trạng thái điều phối (tự động đồng bộ theo bước đang làm hoặc Quản lý bật/tắt thủ công)"
                                     >
                                       <span
                                         className={`w-1.5 h-1.5 rounded-full ${
-                                          activeTasks > 0 ? 'bg-orange-500' : 'bg-emerald-500'
+                                          isStaffAvailable ? 'bg-emerald-500' : 'bg-amber-500'
                                         }`}
                                       />
-                                      {activeTasks > 0 ? `${activeTasks} đang xử lý` : 'Sẵn sàng'}
+                                      {isStaffAvailable
+                                        ? 'Rảnh'
+                                        : activeTasks > 0
+                                        ? `Đang bận (${activeTasks})`
+                                        : 'Đang bận'}
                                     </span>
                                   )}
                                 </div>
+
+                                {/* Chuyên môn của Đội */}
+                                {!isManager && (
+                                  <div className="mt-2.5 flex flex-wrap items-center gap-1">
+                                    {staffSpecs.length > 0 ? (
+                                      staffSpecs.map((sp) => (
+                                        <span
+                                          key={sp.specialtyId}
+                                          className="px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 text-[10.5px] font-semibold"
+                                        >
+                                          {sp.name}
+                                        </span>
+                                      ))
+                                    ) : (
+                                      <span className="text-[10.5px] text-slate-400 italic">
+                                        Chưa gắn chuyên môn
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
 
                                 {/* Thông tin liên hệ gọn gàng */}
                                 <div className="mt-3.5 pt-3 border-t border-slate-100 space-y-1.5 text-[12px]">
@@ -1450,10 +1674,38 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
 
                               {/* Hàng thao tác dưới cùng */}
                               <div
-                                className="mt-3.5 pt-2.5 border-t border-slate-100 flex items-center justify-between"
+                                className="mt-3.5 pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2 flex-wrap"
                                 onClick={(e) => e.stopPropagation()}
                               >
-                                {staff.userId ? (
+                                {!isManager && staff.userId ? (
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <button
+                                      type="button"
+                                      disabled={isTogglingAvail}
+                                      onClick={() => handleToggleStaffAvailability(staff)}
+                                      className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold border transition-colors cursor-pointer disabled:opacity-50 ${
+                                        isStaffAvailable
+                                          ? 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                                          : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                                      }`}
+                                      title="Bật/tắt thủ công trạng thái rảnh/bận của Đội"
+                                    >
+                                      {isTogglingAvail
+                                        ? '...'
+                                        : isStaffAvailable
+                                        ? 'Đặt bận'
+                                        : 'Đặt rảnh'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => openSpecialtyModal(staff)}
+                                      className="px-2 py-1 rounded-lg text-[10.5px] font-semibold border bg-purple-50 border-purple-200 text-purple-700 hover:bg-purple-100 transition-colors cursor-pointer"
+                                      title="Gán hoặc thay đổi chuyên môn của Đội"
+                                    >
+                                      Chuyên môn
+                                    </button>
+                                  </div>
+                                ) : staff.userId ? (
                                   <button
                                     type="button"
                                     onClick={() => copyToClipboard(staff.userId!, copyId)}
@@ -1531,7 +1783,12 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                     const isCopied = st.userId ? copiedKey === `tbl-${st.userId}` : false;
                     const isManager = st.role === 'MANAGER';
                     const activeTasks = getActiveTaskCount(st.userId);
-                    const completedTasks = getCompletedTaskCount(st.userId);
+                    const completedTasks =
+                      st.completedTasksCount != null
+                        ? Number(st.completedTasksCount)
+                        : getCompletedTaskCount(st.userId);
+                    const stAvail = st.isAvailable !== false;
+                    const stSpecs = Array.isArray(st.specialties) ? st.specialties : [];
 
                     return (
                       <tr
@@ -1591,16 +1848,39 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                           </div>
                         </td>
 
-                        <td className="py-3 px-3.5 whitespace-nowrap">
-                          <span
-                            className={`inline-flex items-center whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
-                              isManager
-                                ? 'bg-orange-50 text-orange-700 border-orange-200'
-                                : 'bg-slate-100 text-slate-700 border-slate-200'
-                            }`}
-                          >
-                            {isManager ? 'Quản lý điều phối' : 'Cán bộ kỹ thuật'}
-                          </span>
+                        <td className="py-3 px-3.5">
+                          <div className="flex flex-col items-start gap-1">
+                            <span
+                              className={`inline-flex items-center whitespace-nowrap text-[11px] font-semibold px-2.5 py-0.5 rounded-full border ${
+                                isManager
+                                  ? 'bg-orange-50 text-orange-700 border-orange-200'
+                                  : 'bg-slate-100 text-slate-700 border-slate-200'
+                              }`}
+                            >
+                              {isManager ? 'Quản lý điều phối' : 'Cán bộ kỹ thuật'}
+                            </span>
+                            {!isManager && stSpecs.length > 0 && (
+                              <div className="flex flex-wrap gap-1 max-w-[180px]">
+                                {stSpecs.slice(0, 2).map((sp) => (
+                                  <span
+                                    key={sp.specialtyId}
+                                    className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-medium truncate max-w-[130px]"
+                                    title={sp.name}
+                                  >
+                                    {sp.name}
+                                  </span>
+                                ))}
+                                {stSpecs.length > 2 && (
+                                  <span
+                                    className="px-1.5 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-semibold"
+                                    title={stSpecs.map((s) => s.name).join(', ')}
+                                  >
+                                    +{stSpecs.length - 2}
+                                  </span>
+                                )}
+                              </div>
+                            )}
+                          </div>
                         </td>
 
                         <td className="py-3 px-3.5 text-slate-700 font-medium min-w-[150px] max-w-[205px]">
@@ -1638,17 +1918,21 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                             <div className="inline-flex items-center gap-1.5 whitespace-nowrap">
                               <span
                                 className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 whitespace-nowrap ${
-                                  activeTasks > 0
-                                    ? 'bg-orange-50 text-orange-700 border-orange-200'
-                                    : 'bg-slate-50 text-slate-600 border-slate-200'
+                                  stAvail
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-amber-50 text-amber-700 border-amber-200'
                                 }`}
                               >
                                 <span
                                   className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${
-                                    activeTasks > 0 ? 'bg-orange-500' : 'bg-emerald-500'
+                                    stAvail ? 'bg-emerald-500' : 'bg-amber-500'
                                   }`}
                                 />
-                                {activeTasks > 0 ? `${activeTasks} đang xử lý` : 'Sẵn sàng'}
+                                {stAvail
+                                  ? 'Rảnh'
+                                  : activeTasks > 0
+                                  ? `Đang bận (${activeTasks})`
+                                  : 'Đang bận'}
                               </span>
                               <span className="text-[11px] text-slate-400 whitespace-nowrap">
                                 ({completedTasks} xong)
@@ -1676,14 +1960,42 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                           })()}
                         </td>
 
-                        <td className="py-3 px-3.5 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={() => setSelectedUser(st)}
-                            className="inline-flex items-center whitespace-nowrap text-[12px] font-semibold text-orange-600 hover:text-orange-700 cursor-pointer"
-                          >
-                            Chi tiết →
-                          </button>
+                        <td
+                          className="py-3 px-3.5 text-right whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center gap-2">
+                            {!isManager && st.userId && (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={togglingAvailId === st.userId}
+                                  onClick={() => handleToggleStaffAvailability(st)}
+                                  className={`px-2 py-1 rounded-lg text-[10.5px] font-semibold border cursor-pointer disabled:opacity-50 ${
+                                    stAvail
+                                      ? 'bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100'
+                                      : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                                  }`}
+                                >
+                                  {togglingAvailId === st.userId ? '...' : stAvail ? 'Đặt bận' : 'Đặt rảnh'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => openSpecialtyModal(st)}
+                                  className="px-2 py-1 rounded-lg text-[10.5px] font-semibold border bg-purple-50 border-purple-200 text-purple-700 hover:bg-purple-100 cursor-pointer"
+                                >
+                                  Chuyên môn
+                                </button>
+                              </>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => setSelectedUser(st)}
+                              className="inline-flex items-center whitespace-nowrap text-[12px] font-semibold text-orange-600 hover:text-orange-700 cursor-pointer"
+                            >
+                              Chi tiết →
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1817,6 +2129,126 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                     </span>
                   </div>
                 </div>
+
+                {/* V46: Hồ sơ điều phối Đội (rảnh/bận, chuyên môn, vị trí gần nhất) */}
+                {selectedUser.role !== 'MANAGER' && selectedUser.userId && (() => {
+                  const profAvail =
+                    selectedDispatchProfile?.isAvailable ?? selectedUser.isAvailable ?? true;
+                  const profSpecs =
+                    selectedDispatchProfile?.specialties ?? selectedUser.specialties ?? [];
+                  const profLat =
+                    selectedDispatchProfile?.lastLoginLatitude ?? selectedUser.lastLoginLatitude;
+                  const profLng =
+                    selectedDispatchProfile?.lastLoginLongitude ?? selectedUser.lastLoginLongitude;
+                  const profDone =
+                    selectedDispatchProfile?.completedTasksCount ??
+                    selectedUser.completedTasksCount;
+
+                  return (
+                    <div className="p-4 bg-purple-50/40 rounded-xl border border-purple-200/80 space-y-3 text-[12px]">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <span className="font-bold text-slate-900">
+                          Hồ sơ điều phối Đội {loadingDispatchProfile ? '(đang đồng bộ...)' : ''}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={togglingAvailId === selectedUser.userId}
+                            onClick={() =>
+                              handleToggleStaffAvailability({
+                                userId: selectedUser.userId,
+                                fullName: selectedUser.fullName,
+                                isAvailable: profAvail,
+                              })
+                            }
+                            className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer disabled:opacity-50 ${
+                              profAvail
+                                ? 'bg-amber-50 border-amber-300 text-amber-700 hover:bg-amber-100'
+                                : 'bg-emerald-50 border-emerald-300 text-emerald-700 hover:bg-emerald-100'
+                            }`}
+                          >
+                            {togglingAvailId === selectedUser.userId
+                              ? 'Đang lưu...'
+                              : profAvail
+                              ? 'Đặt Đang bận'
+                              : 'Đặt Sẵn sàng'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openSpecialtyModal({
+                                ...selectedUser,
+                                specialties: profSpecs,
+                              })
+                            }
+                            className="px-2.5 py-1 rounded-lg text-[11px] font-bold border bg-purple-600 border-purple-600 text-white hover:bg-purple-700 transition-colors cursor-pointer"
+                          >
+                            Cập nhật chuyên môn
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-slate-500">Trạng thái điều phối:</span>
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                            profAvail
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              profAvail ? 'bg-emerald-500' : 'bg-amber-500'
+                            }`}
+                          />
+                          {profAvail ? 'Đang rảnh (Sẵn sàng)' : 'Đang bận'}
+                        </span>
+                      </div>
+
+                      {profDone != null && (
+                        <div className="flex items-center justify-between gap-4">
+                          <span className="text-slate-500">Tổng việc đã hoàn thành (hệ thống):</span>
+                          <span className="font-mono-cf font-bold text-slate-900">{profDone} việc</span>
+                        </div>
+                      )}
+
+                      <div className="flex items-start justify-between gap-4">
+                        <span className="text-slate-500 flex-shrink-0 pt-0.5">Chuyên môn:</span>
+                        <div className="flex flex-wrap justify-end gap-1.5">
+                          {profSpecs.length === 0 ? (
+                            <span className="text-slate-400 italic">Chưa gắn chuyên môn</span>
+                          ) : (
+                            profSpecs.map((sp) => (
+                              <span
+                                key={sp.specialtyId}
+                                className="px-2 py-0.5 rounded-md bg-white text-purple-700 border border-purple-200 text-[11px] font-semibold"
+                              >
+                                {sp.name}
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-slate-500">Vị trí hoạt động gần nhất:</span>
+                        {profLat != null && profLng != null ? (
+                          <a
+                            href={`https://www.google.com/maps?q=${profLat},${profLng}`}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="font-mono-cf font-semibold text-orange-600 hover:underline"
+                          >
+                            {Number(profLat).toFixed(5)}, {Number(profLng).toFixed(5)} ↗
+                          </a>
+                        ) : (
+                          <span className="text-slate-400">Chưa ghi nhận GPS</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
 
                 {/* Danh sách hồ sơ đang phụ trách thực tế (bấm để mở ngay Chi tiết hồ sơ) */}
                 {selectedUser.role !== 'MANAGER' && (() => {
@@ -2023,6 +2455,120 @@ export default function ManagerStaff({ currentUser, onOpenTicket }: Props) {
                   className="h-9 px-5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[12px] font-semibold transition-colors cursor-pointer"
                 >
                   Đóng
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* =========================================================================
+          6. MODAL GÁN / CẬP NHẬT CHUYÊN MÔN CHO ĐỘI (PUT /api/v1/staffs/{id}/specialties)
+         ========================================================================= */}
+      {specialtyModalStaff &&
+        createPortal(
+          <div
+            onClick={() => !savingSpecialties && setSpecialtyModalStaff(null)}
+            className="fixed inset-0 z-[120] bg-slate-900/55 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="relative bg-white border border-slate-200 rounded-2xl max-w-lg w-full overflow-hidden shadow-2xl flex flex-col"
+            >
+              <div className="h-1 bg-purple-600 w-full" />
+              <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                <div>
+                  <h3 className="text-[15px] font-bold text-slate-900">
+                    Cập nhật chuyên môn của Đội
+                  </h3>
+                  <p className="text-[12px] text-slate-500 mt-0.5">
+                    {specialtyModalStaff.fullName} · {specialtyModalStaff.departmentName || 'Cơ quan phụ trách'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingSpecialties}
+                  onClick={() => setSpecialtyModalStaff(null)}
+                  className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  <XMarkIcon className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-3 max-h-[60vh] overflow-y-auto">
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-semibold text-slate-700">
+                    Đã chọn {specialtyModalSelectedIds.length} chuyên môn
+                  </span>
+                  {specialtyModalSelectedIds.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => setSpecialtyModalSelectedIds([])}
+                      className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
+                    >
+                      Gỡ tất cả chuyên môn
+                    </button>
+                  )}
+                </div>
+
+                {allSpecialties.length === 0 ? (
+                  <div className="p-6 text-center rounded-xl border border-dashed border-slate-200 text-xs text-slate-400">
+                    Chưa có danh mục chuyên môn nào đang hoạt động trên hệ thống.
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    {allSpecialties.map((sp) => {
+                      const checked = specialtyModalSelectedIds.includes(sp.specialtyId);
+                      return (
+                        <label
+                          key={sp.specialtyId}
+                          className={`flex items-start gap-2.5 p-3 rounded-xl border transition-all cursor-pointer select-none ${
+                            checked
+                              ? 'bg-purple-50 border-purple-300 text-purple-950'
+                              : 'bg-white border-slate-200 hover:border-purple-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSpecialtyModalSelectedIds((prev) =>
+                                prev.includes(sp.specialtyId)
+                                  ? prev.filter((id) => id !== sp.specialtyId)
+                                  : [...prev, sp.specialtyId],
+                              )
+                            }
+                            className="mt-0.5 w-4 h-4 rounded text-purple-600 focus:ring-purple-500 border-slate-300 cursor-pointer"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="text-[12.5px] font-bold text-slate-900">{sp.name}</p>
+                            {sp.description && (
+                              <p className="text-[11px] text-slate-500 mt-0.5">{sp.description}</p>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              <div className="px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={savingSpecialties}
+                  onClick={() => setSpecialtyModalStaff(null)}
+                  className="h-9 px-4 rounded-xl border border-slate-300 text-slate-700 text-[12px] font-semibold hover:bg-slate-100 cursor-pointer disabled:opacity-50"
+                >
+                  Hủy
+                </button>
+                <button
+                  type="button"
+                  disabled={savingSpecialties}
+                  onClick={handleSaveStaffSpecialties}
+                  className="h-9 px-5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-[12px] font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {savingSpecialties ? 'Đang lưu...' : 'Lưu chuyên môn'}
                 </button>
               </div>
             </div>

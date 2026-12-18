@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Location from 'expo-location';
 import LoginScreen, { AuthUser } from '../screens/LoginScreen';
 import RegisterScreen from '../screens/RegisterScreen';
 import VerifyPhoneScreen from '../screens/VerifyPhoneScreen';
@@ -41,6 +42,7 @@ import {
   ReportedTicket,
   NotificationItem,
   getProfile,
+  updateStaffLocation,
   decodeJwt,
   isTokenExpired,
   refreshAccessToken,
@@ -135,6 +137,30 @@ export default function AppNavigator() {
     };
   }, [user?.userId]);
 
+  // V46: Đồng bộ vị trí hoạt động gần nhất cho Đội (STAFF) lên PATCH /api/v1/staffs/location
+  const syncStaffLocationIfApplicable = useCallback(async (role?: string) => {
+    if (!String(role || '').toUpperCase().includes('STAFF')) return;
+    try {
+      const perm = await Location.getForegroundPermissionsAsync();
+      if (perm.status !== 'granted') return;
+      let pos: Location.LocationObject | null = null;
+      try {
+        pos = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+      } catch {
+        pos = await Location.getLastKnownPositionAsync({
+          maxAge: 5 * 60 * 1000,
+        });
+      }
+      if (pos?.coords) {
+        await updateStaffLocation(pos.coords.latitude, pos.coords.longitude);
+      }
+    } catch {
+      // Không chặn luồng chính nếu GPS lỗi
+    }
+  }, []);
+
   // Tự động đồng bộ vị trí GPS tạm thời (PUT /api/v1/profile/temporary-location) để nhận cảnh báo SOS cùng phường / bán kính 1km
   useEffect(() => {
     if (!user?.userId) {
@@ -146,6 +172,7 @@ export default function AppNavigator() {
     syncTemporaryLocation({ requestPermission: true, force: true }).then(() => {
       if (!cancelled && userRef.current && !isLoggingOutRef.current) {
         void startTemporaryLocationWatcher();
+        void syncStaffLocationIfApplicable(userRef.current.role);
       }
     });
 
@@ -153,7 +180,7 @@ export default function AppNavigator() {
       cancelled = true;
       stopTemporaryLocationWatcher();
     };
-  }, [user?.userId]);
+  }, [user?.userId, syncStaffLocationIfApplicable]);
 
   const handleLogout = useCallback(async (showExpiredAlert = false) => {
     const shouldShowAlert = showExpiredAlert === true;
@@ -286,6 +313,7 @@ export default function AppNavigator() {
         syncTemporaryLocation({ requestPermission: false, force: false }).then(() => {
           if (userRef.current && !isLoggingOutRef.current) {
             void startTemporaryLocationWatcher();
+            void syncStaffLocationIfApplicable(userRef.current.role);
           }
         });
       }

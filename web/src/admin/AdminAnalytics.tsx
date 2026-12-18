@@ -21,6 +21,7 @@ import {
   formatViolationDateTime,
 } from '../services';
 import { DeadlineViolationsModal } from '../components';
+import { DeptLevelBadge } from '../components/StatusBadges';
 import { downloadExcelReport } from '../utils/exportFile';
 import {
   createVnDate,
@@ -408,11 +409,18 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
   // Thống kê theo Cơ quan phụ trách (Department Breakdown) từ API
   const filteredDepts = useMemo(() => {
     const q = deptTableSearch.trim();
+    const deptLevelById = new Map<string, Department['level']>();
+    departments.forEach((dep) => {
+      if (dep.departmentId) deptLevelById.set(dep.departmentId, dep.level);
+    });
 
     return (analytics?.departmentBreakdown || [])
-      .map((d) => {
+      .map((d: any) => {
         const deptId = String(d.departmentId || '');
         const name = d.departmentName || 'Chưa phân tuyến';
+        const level = String(
+          d.managementLevel || d.level || deptLevelById.get(deptId) || 'WARD',
+        ).toUpperCase() as Department['level'];
         const total = Number(d.totalTickets ?? 0);
         const completed = Number(d.resolvedOrCompletedTickets ?? 0);
         const inProgress = Number(d.inProgressTickets ?? 0);
@@ -429,6 +437,7 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
         return {
           id: deptId,
           name,
+          level,
           total,
           inProgress,
           completed,
@@ -441,7 +450,7 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
         if (q && !matchesSearch(d.name, q) && !matchesSearch(d.id, q)) return false;
         return true;
       });
-  }, [analytics, deptTableSearch]);
+  }, [analytics, departments, deptTableSearch]);
 
   // Xuất CSV từ API GET /api/v1/admin/analytics/export
   async function handleExportCSV() {
@@ -1096,6 +1105,7 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
               <tr className="border-b border-gray-200 bg-gray-50/80">
                 {[
                   'Cơ quan phụ trách',
+                  'Cấp quản lý',
                   'Tổng tiếp nhận',
                   'Đang xử lý',
                   'Đã hoàn thành',
@@ -1114,7 +1124,7 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
             <tbody className="divide-y divide-gray-100">
               {filteredDepts.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="text-center py-10 text-gray-400 text-xs">
+                  <td colSpan={7} className="text-center py-10 text-gray-400 text-xs">
                     {loading ? 'Đang tải bảng thống kê đơn vị...' : 'Chưa có dữ liệu thống kê đơn vị.'}
                   </td>
                 </tr>
@@ -1126,6 +1136,9 @@ export default function AdminAnalytics({ onOpenTicket }: AdminAnalyticsProps = {
                       <p className="font-mono-cf text-[10px] text-slate-400 mt-0.5">
                         {d.id && d.id.length > 12 ? `#${d.id.slice(0, 8)}` : d.id || '—'}
                       </p>
+                    </td>
+                    <td className="px-4 py-3.5 whitespace-nowrap">
+                      <DeptLevelBadge level={d.level} />
                     </td>
                     <td className="px-4 py-3.5 font-mono-cf text-xs font-bold text-slate-900 whitespace-nowrap tabular-nums">
                       {d.total}

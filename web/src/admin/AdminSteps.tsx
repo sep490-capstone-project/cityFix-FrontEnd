@@ -25,7 +25,7 @@ import {
 } from '@ant-design/icons';
 
 import { APP_CONFIG } from '../config';
-import { getAccessToken, matchesSearch } from '../services';
+import { getAccessToken, getSpecialties, matchesSearch, type SpecialtyItem } from '../services';
 import { getAllSubCategories } from '../services/subCategories';
 import PageHeader, { PAGE_CONTAINER, SECTION_TITLE } from '../components/PageHeader';
 
@@ -42,6 +42,8 @@ interface AdminStep {
   stepName: string;
   description: string;
   duration: number;
+  requiredSpecialtyId?: string | null;
+  requiredSpecialtyName?: string | null;
 }
 
 interface AdminSubCategory {
@@ -64,6 +66,7 @@ interface StepFormValues {
   stepName: string;
   description: string;
   duration: number;
+  requiredSpecialtyId?: string | null;
 }
 
 // ==================== API STEP ====================
@@ -138,9 +141,11 @@ const adminStepApi = {
 export default function AdminSteps() {
   const [steps, setSteps] = useState<AdminStep[]>([]);
   const [subCategories, setSubCategories] = useState<AdminSubCategory[]>([]);
+  const [specialties, setSpecialties] = useState<SpecialtyItem[]>([]);
 
   const [loading, setLoading] = useState(false);
   const [loadingSubCategories, setLoadingSubCategories] = useState(false);
+  const [loadingSpecialties, setLoadingSpecialties] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
@@ -204,10 +209,27 @@ export default function AdminSteps() {
     }
   }, []);
 
+  const loadSpecialties = useCallback(async () => {
+    setLoadingSpecialties(true);
+    try {
+      const items = await getSpecialties(true);
+      setSpecialties(Array.isArray(items) ? items : []);
+    } catch (error) {
+      message.error(
+        error instanceof Error
+          ? error.message
+          : 'Không thể tải danh sách chuyên môn.',
+      );
+    } finally {
+      setLoadingSpecialties(false);
+    }
+  }, []);
+
   useEffect(() => {
     void loadSubCategories();
+    void loadSpecialties();
     void loadSteps();
-  }, [loadSubCategories, loadSteps]);
+  }, [loadSubCategories, loadSpecialties, loadSteps]);
 
   const filterSubCategoryOptions = subCategories.map((item) => ({
     value: item.subCategoryId,
@@ -221,6 +243,23 @@ export default function AdminSteps() {
       label: item.name,
     }));
 
+  const specialtyOptions = React.useMemo(() => {
+    const base = specialties.map((sp) => ({
+      value: sp.specialtyId,
+      label: sp.name,
+    }));
+    if (
+      editingStep?.requiredSpecialtyId &&
+      !base.some((o) => o.value === editingStep.requiredSpecialtyId)
+    ) {
+      base.unshift({
+        value: editingStep.requiredSpecialtyId,
+        label: `${editingStep.requiredSpecialtyName || editingStep.requiredSpecialtyId} (đã tắt)`,
+      });
+    }
+    return base;
+  }, [specialties, editingStep]);
+
   const openCreateModal = () => {
     setEditingStep(null);
     form.resetFields();
@@ -230,6 +269,7 @@ export default function AdminSteps() {
       duration: 1,
       stepName: '',
       description: '',
+      requiredSpecialtyId: undefined,
     });
 
     setModalOpen(true);
@@ -243,10 +283,14 @@ export default function AdminSteps() {
       stepName: step.stepName,
       description: step.description,
       duration: Math.max(1, Number(step.duration) || 1),
+      requiredSpecialtyId: step.requiredSpecialtyId || undefined,
     });
 
     if (subCategories.length === 0) {
       void loadSubCategories();
+    }
+    if (specialties.length === 0) {
+      void loadSpecialties();
     }
 
     setModalOpen(true);
@@ -274,6 +318,7 @@ export default function AdminSteps() {
         stepName: values.stepName.trim(),
         description: values.description?.trim() ?? '',
         duration: Math.max(1, Number(values.duration) || 1),
+        requiredSpecialtyId: values.requiredSpecialtyId || null,
       };
 
       if (editingStep) {
@@ -323,6 +368,15 @@ export default function AdminSteps() {
     );
   };
 
+  const getSpecialtyName = (step: AdminStep): string => {
+    if (step.requiredSpecialtyName) return step.requiredSpecialtyName;
+    if (!step.requiredSpecialtyId) return '';
+    return (
+      specialties.find((sp) => sp.specialtyId === step.requiredSpecialtyId)
+        ?.name ?? ''
+    );
+  };
+
   // ── Tính toán dữ liệu cho Sơ đồ Tiến trình Quy trình (Workflow Pipeline Diagram) ──
   const activeSubCategory = filterSubCategoryId
     ? subCategories.find((s) => s.subCategoryId === filterSubCategoryId)
@@ -361,12 +415,14 @@ export default function AdminSteps() {
     if (!keyword) return true;
 
     const subCategoryName = getSubCategoryName(step.subCategoryId);
+    const specialtyName = getSpecialtyName(step);
 
     return (
       matchesSearch(step.stepId, keyword) ||
       matchesSearch(step.stepName, keyword) ||
       matchesSearch(step.description, keyword) ||
-      matchesSearch(subCategoryName, keyword)
+      matchesSearch(subCategoryName, keyword) ||
+      matchesSearch(specialtyName, keyword)
     );
   });
 
@@ -396,6 +452,22 @@ export default function AdminSteps() {
       dataIndex: 'subCategoryId',
       key: 'subCategoryId',
       render: (id: string) => <Text>{getSubCategoryName(id)}</Text>,
+    },
+    {
+      title: 'Chuyên môn yêu cầu',
+      dataIndex: 'requiredSpecialtyId',
+      key: 'requiredSpecialtyId',
+      width: 190,
+      render: (_val: string | null | undefined, record: AdminStep) => {
+        const spName = getSpecialtyName(record);
+        return spName ? (
+          <Tag color="purple">{spName}</Tag>
+        ) : (
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            Không ràng buộc
+          </Text>
+        );
+      },
     },
     {
       title: 'Thời lượng',
@@ -441,8 +513,8 @@ export default function AdminSteps() {
     <div className={PAGE_CONTAINER}>
       {/* Header Card */}
       <PageHeader
-        title="Quy trình xử lý"
-        subtitle="Thiết lập các bước xử lý sự cố và thời lượng thực hiện chuẩn theo từng danh mục con"
+        title="Bước xử lý"
+        subtitle="Thiết lập các bước xử lý sự cố, chuyên môn yêu cầu và thời lượng thực hiện chuẩn theo từng danh mục con"
         actions={
           <Space wrap>
             <Button
@@ -450,6 +522,7 @@ export default function AdminSteps() {
               loading={loading}
               onClick={() => {
                 void loadSubCategories();
+                void loadSpecialties();
                 void loadSteps(filterSubCategoryId);
               }}
             >
@@ -472,7 +545,7 @@ export default function AdminSteps() {
         <Alert
           type="warning"
           showIcon
-          message="Quy tắc tính thời lượng quy trình"
+          message="Quy tắc tính thời lượng bước xử lý"
           description="Thời lượng của mỗi bước được tính bằng đơn vị giờ (h). Tổng thời lượng của các bước đang hoạt động sẽ được hệ thống tự động tính cho danh mục con tương ứng."
         />
 
@@ -525,7 +598,7 @@ export default function AdminSteps() {
               <div className="flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full bg-orange-500 animate-pulse" />
                 <h3 className={SECTION_TITLE}>
-                  Sơ đồ quy trình xử lý
+                  Sơ đồ các bước xử lý
                 </h3>
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-100/70 text-orange-700 border border-orange-200">
                   {pipelineSubCategoryName}
@@ -597,6 +670,14 @@ export default function AdminSteps() {
                           <p className="text-[11px] text-gray-500 line-clamp-2 mt-1 leading-snug">
                             {s.description || 'Không có mô tả chi tiết'}
                           </p>
+
+                          {getSpecialtyName(s) && (
+                            <div className="mt-2">
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200 text-[10px] font-semibold max-w-full truncate">
+                                {getSpecialtyName(s)}
+                              </span>
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex items-center justify-end gap-1 pt-2.5 mt-2 border-t border-gray-100">
@@ -741,6 +822,26 @@ export default function AdminSteps() {
               style={{ width: '100%' }}
               addonAfter="giờ"
               placeholder="Nhập thời lượng thực hiện (tối thiểu 1 giờ)"
+            />
+          </Form.Item>
+
+          <Form.Item
+            name="requiredSpecialtyId"
+            label="Chuyên môn yêu cầu (tùy chọn)"
+            extra="Để trống nếu bất kỳ Đội nào trong cơ quan đều có thể thực hiện bước này."
+          >
+            <Select
+              allowClear
+              showSearch
+              loading={loadingSpecialties}
+              placeholder="Không ràng buộc chuyên môn"
+              optionFilterProp="label"
+              options={specialtyOptions}
+              notFoundContent={
+                loadingSpecialties
+                  ? 'Đang tải chuyên môn...'
+                  : 'Chưa có danh mục chuyên môn nào'
+              }
             />
           </Form.Item>
         </Form>

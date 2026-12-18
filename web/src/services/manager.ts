@@ -1,6 +1,7 @@
 import { APP_CONFIG } from '../config';
 import { getAccessToken, ApiError, ApiResponse } from './auth';
 import { parseBackendDate } from '../utils/datetime';
+import type { SpecialtyItem } from './specialties';
 
 const BASE_URL = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
 
@@ -17,6 +18,8 @@ export interface TicketStep {
   id?: string;
   stepId?: string;
   stepName?: string;
+  requiredSpecialtyId?: string | null;
+  requiredSpecialtyName?: string | null;
   assigneeId?: string;
   assigneeName?: string;
   status?: string;
@@ -234,6 +237,8 @@ export interface ReviewStepItemPayload {
   stepTitle?: string;
   duration?: number;
   deadline?: string | null;
+  requiredSpecialtyId?: string | null;
+  requiredSpecialtyName?: string | null;
 }
 
 export interface ReviewTicketPayload {
@@ -263,6 +268,11 @@ export interface DepartmentStaffUser {
   departmentId?: string;
   departmentName?: string;
   status?: string;
+  isAvailable?: boolean;
+  completedTasksCount?: number;
+  specialties?: SpecialtyItem[];
+  lastLoginLatitude?: number | null;
+  lastLoginLongitude?: number | null;
   joinedAt?: string;
   createdAt?: string;
 }
@@ -271,6 +281,7 @@ export interface ManagerDepartment {
   departmentId: string;
   id?: string;
   name: string;
+  managementLevel?: string;
   level?: string;
   contactEmail?: string;
   phoneNumber?: string;
@@ -305,6 +316,7 @@ export interface UpdateStepDependenciesPayload {
 export interface SuggestedDepartment {
   departmentId: string;
   name: string;
+  managementLevel?: string;
   level?: string;
   contactEmail?: string;
   phoneNumber?: string;
@@ -902,6 +914,8 @@ export async function getStepsBySubCategories(
   stepName: string;
   description: string;
   duration: number;
+  requiredSpecialtyId?: string | null;
+  requiredSpecialtyName?: string | null;
 }>> {
   const validIds = Array.from(new Set((subCategoryIds || []).map((id) => (id || '').trim()).filter(Boolean)));
   if (validIds.length === 0) return [];
@@ -958,6 +972,8 @@ export async function getStepsBySubCategory(
   stepName: string;
   description: string;
   duration: number;
+  requiredSpecialtyId?: string | null;
+  requiredSpecialtyName?: string | null;
 }>> {
   if (!subCategoryId || !subCategoryId.trim()) return [];
   return getStepsBySubCategories([subCategoryId.trim()]);
@@ -1021,6 +1037,11 @@ export async function getDepartmentStaffsBySubCategories(params: {
         joinedAt: u.joinedAt,
         departmentId: u.departmentId,
         departmentName: u.departmentName,
+        isAvailable: u.isAvailable,
+        completedTasksCount: u.completedTasksCount,
+        specialties: Array.isArray(u.specialties) ? u.specialties : undefined,
+        lastLoginLatitude: u.lastLoginLatitude,
+        lastLoginLongitude: u.lastLoginLongitude,
       }))
       .filter((u) => Boolean(u.userId));
   } catch (err) {

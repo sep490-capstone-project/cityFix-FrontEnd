@@ -12,8 +12,10 @@ import {
   StyleSheet,
   StatusBar,
   Modal,
+  Linking,
 } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { AuthUser } from '../LoginScreen';
 import {
   getStaffAssignedTickets,
@@ -21,6 +23,9 @@ import {
   mapBackendStatus,
   updateProfile,
   getProfile,
+  getStaffDispatchProfile,
+  updateStaffLocation,
+  StaffDispatchProfile,
   ApiError,
 } from '../../api';
 import { Alert, ActivityIndicator, RefreshControl } from 'react-native';
@@ -63,6 +68,8 @@ export default function StaffProfileScreen({
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [assignedTickets, setAssignedTickets] = useState<ReportedTicket[]>([]);
   const [totalAssignedCount, setTotalAssignedCount] = useState<number>(0);
+  const [dispatchProfile, setDispatchProfile] = useState<StaffDispatchProfile | null>(null);
+  const [updatingLocation, setUpdatingLocation] = useState(false);
 
   // Picker modal state for 2025 Merged Provinces & Wards
   const [pickerMode, setPickerMode] = useState<'province' | 'ward' | null>(null);
@@ -143,16 +150,24 @@ export default function StaffProfileScreen({
         getStaffAssignedTickets(null, 'all', 0, 50),
       ]);
 
+      let resolvedStaffId = authUser?.userId || '';
+
       if (profileRes.status === 'fulfilled' && profileRes.value) {
         const p = profileRes.value;
+        resolvedStaffId = p.userId || resolvedStaffId;
         if (authUser) {
           onUpdateUser({
             ...authUser,
+            userId: resolvedStaffId || authUser.userId,
             fullName: p.fullName || authUser.fullName,
             phone: p.phoneNumber || authUser.phone,
             address: p.address ?? authUser.address,
             province: p.province ?? authUser.province,
             ward: p.ward ?? authUser.ward,
+            isAvailable: p.isAvailable ?? authUser.isAvailable,
+            completedTasksCount: p.completedTasksCount ?? authUser.completedTasksCount,
+            lastLoginLatitude: p.lastLoginLatitude ?? authUser.lastLoginLatitude,
+            lastLoginLongitude: p.lastLoginLongitude ?? authUser.lastLoginLongitude,
           });
         }
         setEditFullName(p.fullName || authUser?.fullName || '');
@@ -160,6 +175,13 @@ export default function StaffProfileScreen({
         setEditAddress(p.address ?? authUser?.address ?? '');
         setEditProvince(p.province ?? authUser?.province ?? '');
         setEditWard(p.ward ?? authUser?.ward ?? '');
+      }
+
+      if (resolvedStaffId) {
+        const dp = await getStaffDispatchProfile(resolvedStaffId);
+        if (dp) {
+          setDispatchProfile(dp);
+        }
       }
 
       if (ticketsRes.status === 'fulfilled' && ticketsRes.value && Array.isArray(ticketsRes.value.content)) {
@@ -281,6 +303,91 @@ export default function StaffProfileScreen({
     }
   }
 
+  const handleUpdateStaffLocationNow = async () => {
+    if (updatingLocation) return;
+    setUpdatingLocation(true);
+    try {
+      let { status } = await Location.getForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        const req = await Location.requestForegroundPermissionsAsync();
+        status = req.status;
+      }
+      if (status !== 'granted') {
+        Alert.alert(
+          'Chưa cấp quyền vị trí',
+          'Vui lòng bật quyền truy cập GPS trong Cài đặt thiết bị để cập nhật vị trí hoạt động của Đội.'
+        );
+        return;
+      }
+
+      let pos: Location.LocationObject | null = null;
+      try {
+        pos = await Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Balanced,
+        });
+      } catch {
+        pos = await Location.getLastKnownPositionAsync({
+          maxAge: 2 * 60 * 1000,
+        });
+      }
+
+      if (!pos?.coords) {
+        Alert.alert('Không lấy được GPS', 'Không thể xác định tọa độ hiện tại. Vui lòng thử lại.');
+        return;
+      }
+
+      const { latitude, longitude } = pos.coords;
+      const updated = await updateStaffLocation(latitude, longitude);
+      if (!updated) {
+        Alert.alert(
+          'Cập nhật thất bại',
+          'Không thể gửi vị trí hoạt động lên máy chủ. Vui lòng thử lại.'
+        );
+        return;
+      }
+
+      setDispatchProfile((prev) => ({
+        staffId: updated.staffId || prev?.staffId || authUser?.userId || '',
+        fullName: updated.fullName || prev?.fullName || authUser?.fullName,
+        email: updated.email || prev?.email || authUser?.email,
+        isAvailable: updated.isAvailable ?? prev?.isAvailable ?? authUser?.isAvailable ?? true,
+        completedTasksCount:
+          updated.completedTasksCount ?? prev?.completedTasksCount ?? authUser?.completedTasksCount ?? 0,
+        specialties:
+          updated.specialties.length > 0 ? updated.specialties : prev?.specialties ?? [],
+        lastLoginLatitude: updated.lastLoginLatitude ?? latitude,
+        lastLoginLongitude: updated.lastLoginLongitude ?? longitude,
+      }));
+
+      if (authUser) {
+        onUpdateUser({
+          ...authUser,
+          lastLoginLatitude: updated.lastLoginLatitude ?? latitude,
+          lastLoginLongitude: updated.lastLoginLongitude ?? longitude,
+        });
+      }
+
+      Alert.alert(
+        'Đã cập nhật vị trí',
+        `Tọa độ hoạt động gần nhất của Đội: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`
+      );
+    } catch (err: any) {
+      Alert.alert(
+        'Lỗi cập nhật vị trí',
+        err?.message || 'Không thể cập nhật vị trí hoạt động. Vui lòng thử lại.'
+      );
+    } finally {
+      setUpdatingLocation(false);
+    }
+  };
+
+  const effectiveAvailable = dispatchProfile?.isAvailable ?? authUser?.isAvailable ?? true;
+  const effectiveCompletedTasks =
+    dispatchProfile?.completedTasksCount ?? authUser?.completedTasksCount ?? doneCount;
+  const effectiveSpecialties = dispatchProfile?.specialties ?? [];
+  const effectiveLat = dispatchProfile?.lastLoginLatitude ?? authUser?.lastLoginLatitude;
+  const effectiveLng = dispatchProfile?.lastLoginLongitude ?? authUser?.lastLoginLongitude;
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
@@ -334,6 +441,98 @@ export default function StaffProfileScreen({
         </View>
 
         <View style={styles.contentPadding}>
+          {/* V46: Hồ sơ điều phối Đội (chỉ đọc + nút cập nhật vị trí GPS) */}
+          <View style={styles.sectionCard}>
+            <View style={styles.cardHeader}>
+              <Text style={styles.cardHeaderTitle}>HỒ SƠ ĐIỀU PHỐI ĐỘI</Text>
+              <View
+                style={[
+                  styles.availPill,
+                  effectiveAvailable ? styles.availPillReady : styles.availPillBusy,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.availDot,
+                    { backgroundColor: effectiveAvailable ? '#10b981' : '#f59e0b' },
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.availPillText,
+                    { color: effectiveAvailable ? '#047857' : '#b45309' },
+                  ]}
+                >
+                  {effectiveAvailable ? 'Đang rảnh' : 'Đang bận'}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.infoList}>
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Trạng thái</Text>
+                <Text style={styles.dispatchNoteText}>
+                  {effectiveAvailable ? 'Sẵn sàng nhận việc' : 'Đang xử lý công việc'} (tự động)
+                </Text>
+              </View>
+
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Việc hoàn thành</Text>
+                <Text style={styles.infoValue}>{effectiveCompletedTasks} công việc</Text>
+              </View>
+
+              <View style={styles.dispatchSpecBlock}>
+                <Text style={styles.infoLabel}>Chuyên môn được gán</Text>
+                <View style={styles.specChipWrap}>
+                  {effectiveSpecialties.length === 0 ? (
+                    <Text style={styles.dispatchEmptyText}>Chưa được gán chuyên môn</Text>
+                  ) : (
+                    effectiveSpecialties.map((sp) => (
+                      <View key={sp.specialtyId} style={styles.specChip}>
+                        <Text style={styles.specChipText}>{sp.name}</Text>
+                      </View>
+                    ))
+                  )}
+                </View>
+              </View>
+
+              <View style={styles.infoRow}>
+                <Text style={styles.infoLabel}>Vị trí gần nhất</Text>
+                {effectiveLat != null && effectiveLng != null ? (
+                  <TouchableOpacity
+                    onPress={() =>
+                      Linking.openURL(`https://www.google.com/maps?q=${effectiveLat},${effectiveLng}`).catch(
+                        () => {}
+                      )
+                    }
+                  >
+                    <Text style={styles.coordLinkText}>
+                      {Number(effectiveLat).toFixed(5)}, {Number(effectiveLng).toFixed(5)} ↗
+                    </Text>
+                  </TouchableOpacity>
+                ) : (
+                  <Text style={styles.dispatchEmptyText}>Chưa ghi nhận GPS</Text>
+                )}
+              </View>
+
+              <TouchableOpacity
+                style={[styles.updateLocBtn, updatingLocation && { opacity: 0.65 }]}
+                onPress={handleUpdateStaffLocationNow}
+                disabled={updatingLocation}
+                activeOpacity={0.8}
+              >
+                {updatingLocation ? (
+                  <ActivityIndicator size="small" color="#ea580c" />
+                ) : (
+                  <Ionicons name="locate" size={16} color="#ea580c" />
+                )}
+                <Text style={styles.updateLocBtnText}>
+                  {updatingLocation ? 'Đang lấy tọa độ GPS...' : 'Cập nhật vị trí hoạt động ngay'}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
           {/* Account Info Section */}
           <View style={styles.sectionCard}>
             <View style={styles.cardHeader}>
@@ -1394,6 +1593,91 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#64748b',
     marginTop: 2,
+  },
+  availPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    gap: 5,
+  },
+  availPillReady: {
+    backgroundColor: '#ecfdf5',
+    borderColor: '#a7f3d0',
+  },
+  availPillBusy: {
+    backgroundColor: '#fffbeb',
+    borderColor: '#fde68a',
+  },
+  availDot: {
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+  },
+  availPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  dispatchNoteText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: '#334155',
+    flex: 1,
+    textAlign: 'right',
+  },
+  dispatchSpecBlock: {
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+    gap: 8,
+  },
+  specChipWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  specChip: {
+    backgroundColor: '#faf5ff',
+    borderColor: '#d8b4fe',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+  },
+  specChipText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#7e22ce',
+  },
+  dispatchEmptyText: {
+    fontSize: 12,
+    color: '#94a3b8',
+    fontStyle: 'italic',
+  },
+  coordLinkText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#ea580c',
+  },
+  updateLocBtn: {
+    marginTop: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 12,
+    backgroundColor: '#fff7ed',
+    borderWidth: 1,
+    borderColor: '#fed7aa',
+  },
+  updateLocBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#ea580c',
   },
 });
 

@@ -1,5 +1,6 @@
 import { APP_CONFIG } from '../config';
 import { getAccessToken, ApiError, ApiResponse } from './auth';
+import type { SpecialtyItem } from './specialties';
 
 const BASE_URL = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
 
@@ -27,6 +28,12 @@ export interface AdminUser {
   departments?: any[];
   status?: 'ACTIVE' | 'BLOCKED' | 'INACTIVE' | string;
   isDispatcher?: boolean;
+  isAvailable?: boolean;
+  completedTasksCount?: number;
+  specialties?: SpecialtyItem[];
+  specialtyIds?: string[];
+  lastLoginLatitude?: number | null;
+  lastLoginLongitude?: number | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -43,6 +50,8 @@ export interface CreateAdminUserPayload {
   role?: string;
   departmentId?: string;
   departmentIds?: string[];
+  specialtyIds?: string[];
+  isAvailable?: boolean;
   status?: string;
   isDispatcher?: boolean;
 }
@@ -58,6 +67,8 @@ export interface UpdateAdminUserPayload {
   role?: string;
   departmentId?: string;
   departmentIds?: string[];
+  specialtyIds?: string[];
+  isAvailable?: boolean;
   status?: string;
   isDispatcher?: boolean;
 }
@@ -90,7 +101,16 @@ async function adminUserRequest<T>(
   }
 
   const payload = (await response.json().catch(() => null)) as ApiResponse<T> | null;
-  const message = payload?.message || `Yêu cầu thất bại (${response.status})`;
+  const errorCode = (payload as any)?.errorCode || '';
+  let message = payload?.message || `Yêu cầu thất bại (${response.status})`;
+
+  if (errorCode === 'THIRD_PARTY_SINGLE_STAFF_LIMIT') {
+    message =
+      payload?.message ||
+      'Đơn vị bên thứ 3 (THIRD_PARTY) chỉ được phép có tối đa 1 tài khoản Đội (STAFF) đang hoạt động.';
+  } else if (errorCode === 'SPECIALTY_NOT_FOUND') {
+    message = payload?.message || 'Chuyên môn đã chọn không tồn tại hoặc đã bị vô hiệu hóa.';
+  }
 
   if (!response.ok || (payload && payload.success === false)) {
     throw new ApiError(message, response.status, payload);
@@ -154,6 +174,12 @@ export async function createAdminUser(
   if (departmentIds && departmentIds.length > 0) {
     reqBody.departmentIds = departmentIds;
   }
+  if (payload.specialtyIds !== undefined) {
+    reqBody.specialtyIds = payload.specialtyIds;
+  }
+  if (payload.isAvailable !== undefined) {
+    reqBody.isAvailable = payload.isAvailable;
+  }
 
   const res = await adminUserRequest<AdminUser>('/api/v1/admin/users', {
     method: 'POST',
@@ -206,6 +232,12 @@ export async function updateAdminUser(
   }
   if (departmentIds && departmentIds.length > 0) {
     reqBody.departmentIds = departmentIds;
+  }
+  if (payload.specialtyIds !== undefined) {
+    reqBody.specialtyIds = payload.specialtyIds;
+  }
+  if (payload.isAvailable !== undefined) {
+    reqBody.isAvailable = payload.isAvailable;
   }
 
   const res = await adminUserRequest<AdminUser>(`/api/v1/admin/users/${encodeURIComponent(id)}`, {

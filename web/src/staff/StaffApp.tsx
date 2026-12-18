@@ -6,7 +6,14 @@ import StaffTickets from './StaffTickets';
 import StaffTicketDetail from './StaffTicketDetail';
 import StaffProfile from './StaffProfile';
 import cityfixLogo from '../assets/cityfix-logo.png';
-import { getProfile, getDepartments, getDepartmentById, DepartmentItem, UserProfile } from '../services';
+import {
+  getProfile,
+  getDepartments,
+  getDepartmentById,
+  updateMyStaffLocation,
+  DepartmentItem,
+  UserProfile,
+} from '../services';
 import { NotificationBell } from '../components';
 import { setDocumentTitle } from '../components/PageHeader';
 import { formatVnDate } from '../utils/datetime';
@@ -112,6 +119,35 @@ export default function StaffApp({ userId, onLogout }: Props) {
     }
 
     fetchUserData();
+
+    // V46: Nếu trình duyệt đã cấp quyền vị trí, đồng bộ nhẹ tọa độ hoạt động gần nhất của Đội (PATCH /api/v1/staffs/location)
+    if (
+      typeof navigator !== 'undefined' &&
+      navigator.geolocation &&
+      navigator.permissions?.query
+    ) {
+      navigator.permissions
+        .query({ name: 'geolocation' as PermissionName })
+        .then((perm) => {
+          if (perm.state !== 'granted' || !mounted) return;
+          navigator.geolocation.getCurrentPosition(
+            (pos) => {
+              if (!mounted) return;
+              const { latitude, longitude } = pos.coords;
+              if (
+                Number.isFinite(latitude) &&
+                Number.isFinite(longitude) &&
+                !(latitude === 0 && longitude === 0)
+              ) {
+                updateMyStaffLocation(latitude, longitude).catch(() => {});
+              }
+            },
+            () => {},
+            { enableHighAccuracy: false, timeout: 4000, maximumAge: 180000 },
+          );
+        })
+        .catch(() => {});
+    }
 
     return () => {
       mounted = false;

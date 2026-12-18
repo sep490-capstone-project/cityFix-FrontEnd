@@ -53,7 +53,7 @@ const NAV: { key: string; label: string; icon: () => React.ReactElement; hasSubm
   { key: 'analytics',     label: 'Thống kê & báo cáo',      icon: ChartIcon      },
   { key: 'users',         label: 'Quản lý người dùng',      icon: UsersIcon      },
   { key: 'settings',      label: 'Cài đặt hệ thống',        icon: GearIcon,      hasSubmenu: true },
-  { key: 'steps',         label: 'Quy trình xử lý',         icon: ReviewIcon     },
+  { key: 'steps',         label: 'Bước xử lý',              icon: ReviewIcon     },
   { key: 'ai-prompts',    label: 'Cấu hình AI Prompt',      icon: SparklesIcon   },
 ];
 
@@ -363,7 +363,7 @@ function MainApp() {
     page === 'ticket-detail' ? 'Chi tiết hồ sơ' :
     page === 'analytics' ? 'Thống kê & báo cáo' :
     page === 'users' ? 'Quản lý người dùng' :
-    page === 'steps' ? 'Quy trình xử lý' :
+    page === 'steps' ? 'Bước xử lý' :
     page === 'ai-prompts' ? 'Cấu hình AI Prompt' :
     'Cài đặt hệ thống';
 
@@ -557,6 +557,7 @@ function MainApp() {
                     {[
                       { sub: 'categories' as SettingsTab,    label: 'Danh mục sự cố' },
                       { sub: 'subcategories' as SettingsTab, label: 'Danh mục con' },
+                      { sub: 'specialties' as SettingsTab,   label: 'Chuyên môn' },
                       { sub: 'departments' as SettingsTab,   label: 'Cơ quan phụ trách' },
                       { sub: 'routing' as SettingsTab,       label: 'Quy tắc định tuyến' },
                     ].map(s => {
