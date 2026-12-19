@@ -2,6 +2,7 @@ import { APP_CONFIG } from '../config';
 import { getAccessToken } from './auth';
 import { Ticket, TicketHistory, Department, Severity, DangerLevel, StatusKey } from '../data';
 import { getDepartments, DepartmentItem, normalizeManagementLevel } from './departments';
+import type { SubStepItem } from './workflows';
 import { getRoutingRules, RoutingRuleItem } from './routingRules';
 import { formatVnDateTime } from '../utils/datetime';
 
@@ -15,6 +16,7 @@ export interface AdminStep {
   duration: number;
   requiredSpecialtyId?: string | null;
   requiredSpecialtyName?: string | null;
+  subSteps?: SubStepItem[];
 }
 
 export interface CreateAdminStepRequest {

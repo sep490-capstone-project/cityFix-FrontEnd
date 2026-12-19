@@ -175,13 +175,21 @@ export default function WorkflowDagGraph({
       });
     });
 
+    const hasZeroOrderIndex = steps.some((s) => s.orderIndex === 0);
+    const resolveStepNumber = (st: WorkflowDagStep, idx: number): number => {
+      if (typeof st.orderIndex === 'number' && Number.isFinite(st.orderIndex)) {
+        return hasZeroOrderIndex ? st.orderIndex + 1 : Math.max(1, st.orderIndex);
+      }
+      return idx + 1;
+    };
+
     const nodes: DagNode[] = steps.map((st, idx) => {
       const pos = nodePositions.get(idx)!;
       const readiness = checkStepReadiness(st, steps);
       const stUpper = String(st.status || 'PENDING').trim().toUpperCase();
       const isDone = stUpper === 'COMPLETED' || stUpper === 'RESOLVED';
       const isInProgress = stUpper === 'IN_PROGRESS';
-      const stepNumber = typeof st.orderIndex === 'number' ? st.orderIndex + 1 : idx + 1;
+      const stepNumber = resolveStepNumber(st, idx);
       const isMyStep = Boolean(
         currentUserId &&
           st.assigneeId &&
@@ -190,7 +198,7 @@ export default function WorkflowDagGraph({
       const parents = parentMap[idx];
       const parentNumbers = parents.map((pIdx) => {
         const pSt = steps[pIdx];
-        return typeof pSt.orderIndex === 'number' ? pSt.orderIndex + 1 : pIdx + 1;
+        return resolveStepNumber(pSt, pIdx);
       });
 
       return {

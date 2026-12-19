@@ -11,6 +11,7 @@ export type AdminPage =
   | 'users'
   | 'settings'
   | 'steps'
+  | 'workflows'
   | 'ai-prompts';
 
 export type ManagerPage =
@@ -32,6 +33,7 @@ const VALID_ADMIN_PAGES: readonly AdminPage[] = [
   'users',
   'settings',
   'steps',
+  'workflows',
   'ai-prompts',
 ];
 

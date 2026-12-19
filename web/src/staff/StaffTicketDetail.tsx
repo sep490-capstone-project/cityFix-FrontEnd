@@ -31,6 +31,8 @@ import {
   getAdminCategories,
   AdminCategory,
   checkStepReadiness,
+  getSubStepsByStep,
+  type SubStepItem,
   ApiError,
   subscribeWebSocketNotification,
 } from '../services';
@@ -358,6 +360,44 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
 
   // Timeline / Evidences list
   const [evidencesList, setEvidencesList] = useState<StaffTicketStepEvidence[]>([]);
+  // V47: Checklist mẫu (SubStep) theo template stepId
+  const [subStepsByStepId, setSubStepsByStepId] = useState<Record<string, SubStepItem[]>>({});
+  const fetchedSubStepIdsRef = useRef<Set<string>>(new Set());
+
+  // V47: Tải checklist mẫu (SubStep) cho các bước có template stepId
+  useEffect(() => {
+    const stepList: any[] = Array.isArray(ticket?.steps) ? ticket.steps : [];
+    const templateIds: string[] = Array.from(
+      new Set<string>(
+        stepList
+          .map((s: any) => String(s?.stepId || s?.templateStepId || s?.step?.stepId || '').trim())
+          .filter((id: string) => Boolean(id) && !fetchedSubStepIdsRef.current.has(id)),
+      ),
+    );
+    if (templateIds.length === 0) return;
+
+    let cancelled = false;
+    templateIds.forEach((id) => fetchedSubStepIdsRef.current.add(id));
+
+    Promise.allSettled(
+      templateIds.map(async (id) => ({ id, items: await getSubStepsByStep(id) })),
+    ).then((results) => {
+      if (cancelled) return;
+      const patch: Record<string, SubStepItem[]> = {};
+      results.forEach((r) => {
+        if (r.status === 'fulfilled') {
+          patch[r.value.id] = r.value.items;
+        }
+      });
+      if (Object.keys(patch).length > 0) {
+        setSubStepsByStepId((prev) => ({ ...prev, ...patch }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ticket?.steps]);
 
   useEffect(() => {
     setSelectedImageIdx(0);
@@ -1327,6 +1367,48 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                               {stInfo.label}
                             </span>
                           </div>
+
+                          {/* V47: Checklist hướng dẫn thực hiện (SubStep) */}
+                          {(() => {
+                            const tplId = String(
+                              (st as any).stepId ||
+                                (st as any).templateStepId ||
+                                (st as any).step?.stepId ||
+                                '',
+                            ).trim();
+                            const stepChecklist: SubStepItem[] =
+                              Array.isArray((st as any).subSteps) && (st as any).subSteps.length > 0
+                                ? (st as any).subSteps
+                                : tplId && Array.isArray(subStepsByStepId[tplId])
+                                ? subStepsByStepId[tplId]
+                                : [];
+                            if (stepChecklist.length === 0) return null;
+                            return (
+                              <div className="rounded-lg bg-sky-50/70 border border-sky-200/80 px-3 py-2.5 space-y-1.5">
+                                <p className="text-[11px] font-bold text-sky-900">
+                                  Checklist hướng dẫn thực hiện ({stepChecklist.length} mục)
+                                </p>
+                                <ol className="space-y-1">
+                                  {stepChecklist.map((sub, subIdx) => (
+                                    <li
+                                      key={sub.subStepId || subIdx}
+                                      className="text-[12px] text-slate-700 leading-snug flex items-start gap-2"
+                                    >
+                                      <span className="font-mono-cf text-[11px] font-bold text-sky-700 mt-0.5 flex-shrink-0">
+                                        {subIdx + 1}.
+                                      </span>
+                                      <div className="min-w-0">
+                                        <span className="font-semibold text-slate-800">{sub.title}</span>
+                                        {sub.description ? (
+                                          <span className="text-slate-500"> — {sub.description}</span>
+                                        ) : null}
+                                      </div>
+                                    </li>
+                                  ))}
+                                </ol>
+                              </div>
+                            );
+                          })()}
 
                           {/* Minh chứng đã nộp của riêng bước này */}
                           {st.evidences && st.evidences.length > 0 && (

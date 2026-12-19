@@ -2,6 +2,8 @@ import { APP_CONFIG } from '../config';
 import { getAccessToken, ApiError, ApiResponse } from './auth';
 import { parseBackendDate } from '../utils/datetime';
 import type { SpecialtyItem } from './specialties';
+import type { SubStepItem } from './workflows';
+import type { ManagementLevel } from './departments';
 
 const BASE_URL = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
 
@@ -239,6 +241,8 @@ export interface ReviewStepItemPayload {
   deadline?: string | null;
   requiredSpecialtyId?: string | null;
   requiredSpecialtyName?: string | null;
+  managementLevel?: ManagementLevel;
+  subSteps?: SubStepItem[];
 }
 
 export interface ReviewTicketPayload {
@@ -916,6 +920,7 @@ export async function getStepsBySubCategories(
   duration: number;
   requiredSpecialtyId?: string | null;
   requiredSpecialtyName?: string | null;
+  subSteps?: SubStepItem[];
 }>> {
   const validIds = Array.from(new Set((subCategoryIds || []).map((id) => (id || '').trim()).filter(Boolean)));
   if (validIds.length === 0) return [];
@@ -974,6 +979,7 @@ export async function getStepsBySubCategory(
   duration: number;
   requiredSpecialtyId?: string | null;
   requiredSpecialtyName?: string | null;
+  subSteps?: SubStepItem[];
 }>> {
   if (!subCategoryId || !subCategoryId.trim()) return [];
   return getStepsBySubCategories([subCategoryId.trim()]);
