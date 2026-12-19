@@ -70,6 +70,15 @@ export interface StaffDispatchProfile {
   specialties: StaffSpecialtyItem[];
 }
 
+export interface SubStepItem {
+  subStepId: string;
+  id?: string;
+  stepId: string;
+  title: string;
+  description?: string;
+  orderIndex: number;
+}
+
 export interface UpdateTemporaryLocationPayload {
   latitude: number;
   longitude: number;
@@ -1010,6 +1019,50 @@ export async function updateStaffLocation(
   } catch (err: any) {
     console.warn('⚠️ Lỗi mạng khi cập nhật vị trí Đội:', err?.message || err);
     return null;
+  }
+}
+
+/**
+ * V47: Lấy danh sách checklist mẫu (SubStep) của một Step theo thứ tự orderIndex
+ * GET /api/v1/admin/sub-steps/step/{stepId} (ADMIN, MANAGER, STAFF)
+ */
+export async function getSubStepsByStep(
+  stepId: string,
+  accessToken?: string | null
+): Promise<SubStepItem[]> {
+  const cleanId = (stepId || '').trim();
+  if (!cleanId) return [];
+
+  const token = await getValidAccessToken(accessToken);
+  if (!token) return [];
+
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/admin/sub-steps/step/${encodeURIComponent(cleanId)}`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    const parsed = (await res.json().catch(() => null)) as ApiResponse<any> | null;
+    if (!res.ok || !parsed?.success) return [];
+    const list = Array.isArray(parsed.data) ? parsed.data : [];
+    return list
+      .map((s: any) => ({
+        subStepId: String(s?.subStepId || s?.id || ''),
+        id: String(s?.subStepId || s?.id || ''),
+        stepId: String(s?.stepId || cleanId),
+        title: String(s?.title || '').trim(),
+        description: s?.description ?? '',
+        orderIndex: Number(s?.orderIndex ?? 1),
+      }))
+      .filter((s: SubStepItem) => Boolean(s.subStepId && s.title))
+      .sort((a: SubStepItem, b: SubStepItem) => a.orderIndex - b.orderIndex);
+  } catch {
+    return [];
   }
 }
 

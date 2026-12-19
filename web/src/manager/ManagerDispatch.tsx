@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { BuildingIcon, MapPinIcon, TagIcon, TrashIcon, AlertTriangleIcon, InfoIcon, CheckIcon, XIcon, PaperclipIcon, SlidersIcon, ClockIcon, CameraIcon, ZoomInIcon } from '../components/Icons';
 import PageHeader, { PAGE_CONTAINER, SOS_ROW_CLASS, SosBadge, SosLeftAccentBar, TicketIdBadge } from '../components/PageHeader';
-import { PriorityBadge } from '../components/StatusBadges';
+import { PriorityBadge, DeptLevelBadge } from '../components/StatusBadges';
+import { WorkflowDagGraph } from '../components';
 import {
   priorityInfo,
 } from '../data';
@@ -48,6 +49,8 @@ import {
   ReviewTicketPayload,
   getAdminSteps,
   AdminStep,
+  matchWorkflow,
+  type WorkflowItem,
   subscribeWebSocketNotification,
 } from '../services';
 import {
@@ -120,6 +123,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
   const [selectedSubCategoryIds, setSelectedSubCategoryIds] = useState<string[]>([]);
   const [primarySubCategoryCount, setPrimarySubCategoryCount] = useState<number>(1);
   const [reviewSteps, setReviewSteps] = useState<ReviewStepItemPayload[]>([]);
+  const [matchedWorkflow, setMatchedWorkflow] = useState<WorkflowItem | null>(null);
   const [loadingSteps, setLoadingSteps] = useState(false);
   const [targetDeptId, setTargetDeptId] = useState('');
   const [selectedDeptIds, setSelectedDeptIds] = useState<string[]>([]);
@@ -481,11 +485,68 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
     const activeTicket = ticket || selectedTicket;
     setLoadingSteps(true);
     try {
-      const [stepsFromApiRaw, fetchedStaffMap] = await Promise.all([
+      const [matchedWf, stepsFromApiRaw, fetchedStaffMap] = await Promise.all([
+        validIds.length > 0 ? matchWorkflow(validIds).catch(() => null) : Promise.resolve(null),
         validIds.length > 0 ? getStepsBySubCategories(validIds) : Promise.resolve([]),
         validIds.length > 0 ? fetchStaffMapForSubCategories(validIds, activeTicket) : Promise.resolve({} as Record<string, DepartmentStaffUser[]>),
       ]);
 
+      // V47: Nếu tìm thấy Quy trình mẫu đang kích hoạt (GET /api/v1/admin/workflows/match) → ưu tiên nạp nguyên DAG + cấp quản lý + checklist mẫu
+      if (matchedWf && Array.isArray(matchedWf.steps) && matchedWf.steps.length > 0) {
+        setMatchedWorkflow(matchedWf);
+        setAllSystemSteps((prev) => {
+          const map = new Map(prev.map((s) => [s.stepId, s]));
+          matchedWf.steps.forEach((s) => {
+            if (s.stepId) {
+              map.set(s.stepId, {
+                stepId: s.stepId,
+                subCategoryId: s.subCategoryId || validIds[0] || '',
+                stepName: s.stepName,
+                description: s.description || '',
+                duration: s.duration || 24,
+                requiredSpecialtyId: s.requiredSpecialtyId ?? null,
+                requiredSpecialtyName: s.requiredSpecialtyName ?? null,
+                subSteps: s.subSteps || [],
+              });
+            }
+          });
+          return Array.from(map.values());
+        });
+
+        const formattedFromWorkflow: ReviewStepItemPayload[] = matchedWf.steps.map((st) => {
+          const stepSubCatId = st.subCategoryId || validIds[0] || '';
+          const rawCandidates =
+            (stepSubCatId && fetchedStaffMap[stepSubCatId]?.length > 0
+              ? fetchedStaffMap[stepSubCatId]
+              : null) ||
+            (validIds[0] && fetchedStaffMap[validIds[0]]?.length > 0
+              ? fetchedStaffMap[validIds[0]]
+              : null) ||
+            staffList;
+          const candidateStaffs = sortStaffsForStep(
+            rawCandidates,
+            st.requiredSpecialtyId,
+          );
+          return {
+            stepId: st.stepId,
+            subCategoryId: stepSubCatId,
+            stepName: st.stepName,
+            duration: st.duration || 24,
+            assigneeId: candidateStaffs[0]?.userId || '',
+            dependsOnStepIds: Array.isArray(st.dependsOnStepIds) ? [...st.dependsOnStepIds] : [],
+            deadline: null,
+            notes: st.description || st.stepName || '',
+            requiredSpecialtyId: st.requiredSpecialtyId ?? null,
+            requiredSpecialtyName: st.requiredSpecialtyName ?? null,
+            managementLevel: st.managementLevel,
+            subSteps: st.subSteps || [],
+          };
+        });
+        setReviewSteps(formattedFromWorkflow);
+        return;
+      }
+
+      setMatchedWorkflow(null);
       let stepsFromApi: any[] = Array.isArray(stepsFromApiRaw) ? stepsFromApiRaw : [];
 
       // Nếu API chưa trả về bước, thử lọc từ allSystemSteps theo subCategoryIds
@@ -534,6 +595,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
             notes: st.description || st.stepName || '',
             requiredSpecialtyId: st.requiredSpecialtyId ?? null,
             requiredSpecialtyName: st.requiredSpecialtyName ?? null,
+            subSteps: Array.isArray(st.subSteps) ? st.subSteps : [],
           };
         });
         setReviewSteps(formatted);
@@ -2008,51 +2070,48 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                         </div>
                       </div>
 
-                      {/* SƠ ĐỒ TRỰC QUAN TÓM TẮT TRÌNH TỰ CÁC BƯỚC */}
+                      {/* V47: Banner thông báo Quy trình mẫu khớp tự động (/workflows/match) */}
+                      {matchedWorkflow ? (
+                        <div className="flex items-start justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900">
+                          <div className="text-[11.5px] leading-snug">
+                            <span className="font-extrabold">✓ Đã áp dụng Quy trình mẫu: </span>
+                            <span className="font-bold">{matchedWorkflow.name}</span>
+                            <span className="text-emerald-700">
+                              {' '}
+                              ({matchedWorkflow.steps.length} bước · đồ thị DAG phân nhánh tự động)
+                            </span>
+                          </div>
+                        </div>
+                      ) : selectedSubCategoryIds.length > 0 && !loadingSteps ? (
+                        <div className="px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-500">
+                          Chưa có quy trình mẫu đang kích hoạt cho tổ hợp này — đang nạp danh sách bước mặc định theo danh mục con.
+                        </div>
+                      ) : null}
+
+                      {/* SƠ ĐỒ TRỰC QUAN TÓM TẮT TRÌNH TỰ CÁC BƯỚC (DAG) */}
                       {reviewSteps.length > 1 && (
                         <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
                           <div className="flex items-center justify-between text-[11px]">
-                            <span className="font-extrabold text-slate-700  flex items-center gap-1">
-                              Sơ đồ trình tự thực hiện:
+                            <span className="font-extrabold text-slate-700 flex items-center gap-1">
+                              Sơ đồ trình tự phụ thuộc (DAG):
                             </span>
                             <span className="text-[10px] text-slate-500 font-medium">
                               {reviewSteps.filter((s) => !s.dependsOnStepIds || s.dependsOnStepIds.length === 0).length} bước khởi đầu ngay
                             </span>
                           </div>
-
-                          <div className="flex items-center gap-1.5 overflow-x-auto py-1">
-                            {reviewSteps.map((st, i) => {
-                              const isParallel = !st.dependsOnStepIds || st.dependsOnStepIds.length === 0;
-                              return (
-                                <div key={st.stepId || i} className="flex items-center gap-1.5 flex-shrink-0">
-                                  {i > 0 && (
-                                    <span className="text-slate-400 font-bold text-[11px]">
-                                      {isParallel ? '||' : '➔'}
-                                    </span>
-                                  )}
-                                  <div
-                                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold flex items-center gap-1.5 shadow-2xs ${
-                                      isParallel
-                                        ? 'bg-orange-50 border-orange-300 text-orange-950'
-                                        : 'bg-slate-100 border-slate-300 text-slate-800'
-                                    }`}
-                                  >
-                                    <span
-                                      className={`w-4 h-4 rounded-full text-white text-[10px] font-bold flex items-center justify-center ${
-                                        isParallel ? 'bg-orange-600' : 'bg-slate-600'
-                                      }`}
-                                    >
-                                      {i + 1}
-                                    </span>
-                                    <span className="max-w-[110px] truncate">{st.stepName || `Bước ${i + 1}`}</span>
-                                    <span className="text-[9px] px-1 py-0.5 rounded bg-white/80 font-normal">
-                                      {isParallel ? 'Chạy ngay' : 'Chờ bước trước'}
-                                    </span>
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
+                          <WorkflowDagGraph
+                            steps={reviewSteps.map((st, i) => ({
+                              id: st.stepId || `draft-${i}`,
+                              stepId: st.stepId || `draft-${i}`,
+                              stepName: st.stepName || `Bước ${i + 1}`,
+                              orderIndex: i + 1,
+                              dependsOnStepIds: st.dependsOnStepIds || [],
+                              status:
+                                !st.dependsOnStepIds || st.dependsOnStepIds.length === 0
+                                  ? 'ASSIGNED'
+                                  : 'PENDING',
+                            }))}
+                          />
                         </div>
                       )}
 
@@ -2135,6 +2194,9 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-orange-50 text-orange-700 border border-orange-200">
                                         {stepSubCatObj.name}
                                       </span>
+                                    )}
+                                    {st.managementLevel && (
+                                      <DeptLevelBadge level={st.managementLevel} />
                                     )}
                                     {stepReqSpecName && (
                                       <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-purple-50 text-purple-700 border border-purple-200">
@@ -2314,6 +2376,27 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                         ))}
                                       </div>
                                     )}
+                                      {Array.isArray(st.subSteps) && st.subSteps.length > 0 && (
+                                        <div className="mt-2 p-2.5 rounded-lg bg-sky-50/70 border border-sky-200/80 space-y-1">
+                                          <p className="text-[10.5px] font-bold text-sky-900">
+                                            Checklist hướng dẫn ({st.subSteps.length} mục):
+                                          </p>
+                                          {st.subSteps.map((sub, subIdx) => (
+                                            <p
+                                              key={sub.subStepId || subIdx}
+                                              className="text-[11px] text-slate-700 leading-snug"
+                                            >
+                                              <span className="font-mono-cf font-bold text-sky-700 mr-1">
+                                                {subIdx + 1}.
+                                              </span>
+                                              <span className="font-semibold">{sub.title}</span>
+                                              {sub.description ? (
+                                                <span className="text-slate-500"> — {sub.description}</span>
+                                              ) : null}
+                                            </p>
+                                          ))}
+                                        </div>
+                                      )}
                                   </div>
 
                                   {/* Ghi chú nội dung công việc */}

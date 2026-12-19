@@ -24,6 +24,8 @@ import {
   StaffTicketStep,
   StaffTicketStepEvidence,
   getStaffTicketSteps,
+  getSubStepsByStep,
+  SubStepItem,
   updateStaffTicketStatus,
   createStaffRequest,
   checkStepReadiness,
@@ -533,6 +535,49 @@ export default function StaffTicketDetailScreen({
       };
     }
   }, [ticketId, initialTicketData]);
+
+  const [subStepsByStepId, setSubStepsByStepId] = useState<Record<string, SubStepItem[]>>({});
+  const fetchedSubStepIdsRef = React.useRef<Set<string>>(new Set());
+
+  // V47: Tải checklist mẫu (SubStep) cho các bước có template stepId
+  useEffect(() => {
+    const mergedSteps: any[] = [
+      ...(Array.isArray(staffSteps) ? staffSteps : []),
+      ...(Array.isArray(ticketData?.steps) ? ticketData.steps : []),
+    ];
+    const templateIds = Array.from(
+      new Set(
+        mergedSteps
+          .map((s: any) =>
+            String(s?.stepId || s?.templateStepId || s?.step?.stepId || '').trim()
+          )
+          .filter((id) => id && !fetchedSubStepIdsRef.current.has(id))
+      )
+    );
+    if (templateIds.length === 0) return;
+
+    let cancelled = false;
+    templateIds.forEach((id) => fetchedSubStepIdsRef.current.add(id));
+
+    Promise.allSettled(
+      templateIds.map(async (id) => ({ id, items: await getSubStepsByStep(id) }))
+    ).then((results) => {
+      if (cancelled) return;
+      const patch: Record<string, SubStepItem[]> = {};
+      results.forEach((r) => {
+        if (r.status === 'fulfilled') {
+          patch[r.value.id] = r.value.items;
+        }
+      });
+      if (Object.keys(patch).length > 0) {
+        setSubStepsByStepId((prev) => ({ ...prev, ...patch }));
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [staffSteps, ticketData?.steps]);
 
   // Tải danh sách steps mới nhất cho vé
   const refreshAllTicketSteps = async (targetOverride?: string) => {
@@ -1458,6 +1503,56 @@ export default function StaffTicketDetailScreen({
                                   {cleanNotes}
                                 </Text>
                               ) : null}
+
+                              {/* V47: Checklist hướng dẫn thực hiện (SubStep) */}
+                              {(() => {
+                                const tplId = String(
+                                  (stItem as any).stepId ||
+                                    (stItem as any).templateStepId ||
+                                    (stItem as any).step?.stepId ||
+                                    ''
+                                ).trim();
+                                const items: SubStepItem[] =
+                                  Array.isArray((stItem as any).subSteps) &&
+                                  (stItem as any).subSteps.length > 0
+                                    ? (stItem as any).subSteps
+                                    : tplId && Array.isArray(subStepsByStepId[tplId])
+                                    ? subStepsByStepId[tplId]
+                                    : [];
+                                if (items.length === 0) return null;
+                                return (
+                                  <View style={styles.checklistBox}>
+                                    <View style={styles.checklistHeader}>
+                                      <Ionicons
+                                        name="list-outline"
+                                        size={13}
+                                        color="#0369a1"
+                                      />
+                                      <Text style={styles.checklistHeaderText}>
+                                        Checklist hướng dẫn ({items.length} mục)
+                                      </Text>
+                                    </View>
+                                    {items.map((sub, subIdx) => (
+                                      <View
+                                        key={sub.subStepId || subIdx}
+                                        style={styles.checklistRow}
+                                      >
+                                        <Text style={styles.checklistNum}>
+                                          {subIdx + 1}.
+                                        </Text>
+                                        <Text style={styles.checklistText}>
+                                          <Text style={styles.checklistTitle}>
+                                            {sub.title}
+                                          </Text>
+                                          {sub.description
+                                            ? ` — ${sub.description}`
+                                            : ''}
+                                        </Text>
+                                      </View>
+                                    ))}
+                                  </View>
+                                );
+                              })()}
 
                               {/* Hàng 3: Cán bộ phụ trách + Chip ràng buộc dependsOn */}
                               <View style={styles.mobileStepMetaBlock}>
@@ -3052,6 +3147,48 @@ const styles = StyleSheet.create({
   staffEvidenceThumb: {
     width: '100%',
     height: '100%',
+  },
+  checklistBox: {
+    backgroundColor: '#f0f9ff',
+    borderWidth: 1,
+    borderColor: '#bae6fd',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    marginTop: 6,
+    gap: 4,
+  },
+  checklistHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginBottom: 2,
+  },
+  checklistHeaderText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0369a1',
+  },
+  checklistRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 5,
+  },
+  checklistNum: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: '#0284c7',
+    minWidth: 16,
+  },
+  checklistText: {
+    flex: 1,
+    fontSize: 11.5,
+    color: '#475569',
+    lineHeight: 16,
+  },
+  checklistTitle: {
+    fontWeight: '700',
+    color: '#1e293b',
   },
 });
 

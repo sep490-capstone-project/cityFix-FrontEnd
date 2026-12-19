@@ -256,7 +256,11 @@ function CategoryMgmt({ onGoToSubCategories }: { onGoToSubCategories?: (category
     const targetId = c.id || c.categoryId || '';
     if (!targetId) return;
 
-    if (!window.confirm(`Bạn có chắc muốn xóa danh mục "${c.name}" không?`)) {
+    if (
+      !window.confirm(
+        `Bạn có chắc muốn xóa danh mục "${c.name}" không?\n\nLưu ý: Các Quy trình xử lý mẫu đang kích hoạt có chứa danh mục con thuộc "${c.name}" sẽ tự động chuyển về trạng thái tạm tắt.`
+      )
+    ) {
       return;
     }
 
@@ -561,7 +565,11 @@ function SubCategoryMgmt({
 
   async function del(s: AdminSubCategory) {
     if (!s.subCategoryId) return;
-    if (!window.confirm(`Bạn có chắc muốn xóa danh mục con "${s.name}" không?`)) {
+    if (
+      !window.confirm(
+        `Bạn có chắc muốn xóa danh mục con "${s.name}" không?\n\nLưu ý: Các Quy trình xử lý mẫu đang kích hoạt có chứa "${s.name}" sẽ tự động chuyển về trạng thái tạm tắt.`
+      )
+    ) {
       return;
     }
 
@@ -871,20 +879,27 @@ function SubCategoryMgmt({
             />
           </div>
 
-          <div className="col-span-2 flex items-center gap-2 pt-1">
-            <input
-              type="checkbox"
-              id="subCatActive"
-              checked={form.isActive}
-              onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
-              className="w-4 h-4 text-orange-600 rounded border-gray-300 focus:ring-orange-500 cursor-pointer"
-            />
-            <label
-              htmlFor="subCatActive"
-              className="text-[12px] text-gray-700 font-medium cursor-pointer"
-            >
-              Đang hoạt động (Kích hoạt danh mục con này)
-            </label>
+          <div className="col-span-2 space-y-2 pt-1">
+            <div className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                id="subCatActive"
+                checked={form.isActive}
+                onChange={(e) => setForm((f) => ({ ...f, isActive: e.target.checked }))}
+                className="w-4 h-4 text-orange-600 rounded border-gray-300 focus:ring-orange-500 cursor-pointer"
+              />
+              <label
+                htmlFor="subCatActive"
+                className="text-[12px] text-gray-700 font-medium cursor-pointer"
+              >
+                Đang hoạt động (Kích hoạt danh mục con này)
+              </label>
+            </div>
+            {!form.isActive && (
+              <p className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5">
+                Lưu ý: Tắt danh mục con này sẽ tự động tạm tắt mọi Quy trình xử lý mẫu đang kích hoạt có chứa nó.
+              </p>
+            )}
           </div>
         </StandardModal>
       )}

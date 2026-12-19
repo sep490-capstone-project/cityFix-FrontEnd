@@ -12,3 +12,4 @@ export * from './notifications';
 export * from './websocket';
 export * from './deadlineViolations';
 export * from './specialties';
+export * from './workflows';
