@@ -8,17 +8,24 @@ import {
   StyleSheet,
   StatusBar,
   RefreshControl,
+  Alert,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { AuthUser } from '../LoginScreen';
 import {
   getStaffAssignedTickets,
+  getStaffTicketQueue,
+  startQueuedStaffTicket,
+  StaffQueuedTicketItem,
   getLifeThreateningTickets,
   ReportedTicket,
   mapBackendStatus,
   getUnreadNotificationCount,
   getMediaThumbnailUrl,
   formatVietnamDate,
+  formatVietnamDateTime,
+  formatShortTicketCode,
   getVietnamDateParts,
 } from '../../api';
 import { subscribeMobileNotifications } from '../../services/websocket';
@@ -79,6 +86,8 @@ export default function StaffHomeScreen({
   isActive = true,
 }: Props) {
   const [assignedTickets, setAssignedTickets] = useState<ReportedTicket[]>([]);
+  const [queueItems, setQueueItems] = useState<StaffQueuedTicketItem[]>([]);
+  const [startingQueueId, setStartingQueueId] = useState<string | null>(null);
   const [lifeThreateningTickets, setLifeThreateningTickets] = useState<ReportedTicket[]>([]);
   const [alertDismissed, setAlertDismissed] = useState<boolean>(false);
   const [totalElements, setTotalElements] = useState<number>(0);
@@ -89,11 +98,16 @@ export default function StaffHomeScreen({
   const loadData = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
     try {
-      const [assignedRes, sosRes, unreadRes] = await Promise.allSettled([
+      const [assignedRes, queueRes, sosRes, unreadRes] = await Promise.allSettled([
         getStaffAssignedTickets(null, 'all', 0, 50),
+        getStaffTicketQueue(),
         getLifeThreateningTickets(null, 0, 20),
         getUnreadNotificationCount(),
       ]);
+
+      if (queueRes.status === 'fulfilled' && Array.isArray(queueRes.value)) {
+        setQueueItems(queueRes.value);
+      }
 
       if (
         assignedRes.status === 'fulfilled' &&
@@ -155,6 +169,27 @@ export default function StaffHomeScreen({
     }
     prevActiveRef.current = isActive;
   }, [isActive, loadData]);
+
+  const handleStartQueuedTicket = async (item: StaffQueuedTicketItem) => {
+    const tid = item?.ticket?.id;
+    if (!tid || startingQueueId) return;
+    setStartingQueueId(tid);
+    try {
+      await startQueuedStaffTicket(tid);
+      Alert.alert(
+        'Đã bắt đầu xử lý',
+        `Hồ sơ ${formatShortTicketCode(tid)} (vị trí #1) đã chuyển sang Đang xử lý. Thời hạn SLA được tính từ lúc này.`
+      );
+      await loadData(false);
+    } catch (err: any) {
+      Alert.alert(
+        'Không thể bắt đầu',
+        err?.message || 'Chỉ có thể bắt đầu xử lý hồ sơ ở vị trí đầu hàng chờ (#1).'
+      );
+    } finally {
+      setStartingQueueId(null);
+    }
+  };
 
   const initials = (authUser?.fullName?.trim() || 'CB')
     .split(/\s+/)
@@ -335,6 +370,187 @@ export default function StaffHomeScreen({
             </TouchableOpacity>
           </View>
         </View>
+
+        {/* V52: Priority FIFO Queue Section */}
+        {queueItems.length > 0 ? (
+          <View style={[styles.paddingHorizontal, { marginTop: 14 }]}>
+            <SectionLabel
+              title={`HÀNG CHỜ PRIORITY FIFO (${queueItems.length})`}
+              action="Xem hàng chờ"
+              onAction={() => navigate('staff-tickets', { filter: 'queue' })}
+            />
+            <View
+              style={{
+                backgroundColor: '#ffffff',
+                borderRadius: 16,
+                borderWidth: 1,
+                borderColor: '#fed7aa',
+                overflow: 'hidden',
+              }}
+            >
+              <View
+                style={{
+                  backgroundColor: '#fff7ed',
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderBottomWidth: 1,
+                  borderBottomColor: '#ffedd5',
+                }}
+              >
+                <Text style={{ fontSize: 11, color: '#9a3412', fontWeight: '600', lineHeight: 16 }}>
+                  Vé SOS ưu tiên lên đầu. Chỉ được bắt đầu hồ sơ #1 — SLA chỉ tính từ lúc bắt đầu.
+                </Text>
+              </View>
+
+              {queueItems.slice(0, 4).map((item, idx) => {
+                const t = item.ticket;
+                const tid = t?.id || '';
+                const isSos = Boolean(item.isLifeThreatening || t?.isLifeThreatening);
+                const isHead = Boolean(item.canStart && item.queuePosition === 1);
+                const isStartingThis = startingQueueId === tid;
+                const catName =
+                  t?.categories?.[0]?.categoryName ||
+                  t?.subCategories?.[0]?.name ||
+                  t?.categoryName ||
+                  'Sự cố hạ tầng';
+
+                return (
+                  <View
+                    key={`q-${tid}-${item.queuePosition}`}
+                    style={{
+                      paddingHorizontal: 12,
+                      paddingVertical: 11,
+                      borderTopWidth: idx === 0 ? 0 : 1,
+                      borderTopColor: '#f1f5f9',
+                      backgroundColor: isSos ? '#fef2f2' : '#ffffff',
+                      gap: 8,
+                    }}
+                  >
+                    <TouchableOpacity
+                      activeOpacity={0.75}
+                      onPress={() => openTicket?.(tid, t)}
+                      style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}
+                    >
+                      <View
+                        style={{
+                          width: 32,
+                          height: 32,
+                          borderRadius: 10,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          backgroundColor: isHead
+                            ? isSos
+                              ? '#dc2626'
+                              : '#ea580c'
+                            : '#f1f5f9',
+                          borderWidth: 1,
+                          borderColor: isHead
+                            ? isSos
+                              ? '#dc2626'
+                              : '#ea580c'
+                            : '#cbd5e1',
+                        }}
+                      >
+                        <Text
+                          style={{
+                            fontSize: 12,
+                            fontWeight: '800',
+                            color: isHead ? '#ffffff' : '#475569',
+                          }}
+                        >
+                          #{item.queuePosition}
+                        </Text>
+                      </View>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569' }}>
+                            {formatShortTicketCode(tid)}
+                          </Text>
+                          {isSos ? (
+                            <View
+                              style={{
+                                backgroundColor: '#dc2626',
+                                paddingHorizontal: 6,
+                                paddingVertical: 1.5,
+                                borderRadius: 5,
+                              }}
+                            >
+                              <Text style={{ fontSize: 9, fontWeight: '800', color: '#ffffff' }}>
+                                SOS KHẨN CẤP
+                              </Text>
+                            </View>
+                          ) : null}
+                          <Text style={{ fontSize: 11, fontWeight: '600', color: '#64748b' }} numberOfLines={1}>
+                            · {catName}
+                          </Text>
+                        </View>
+                        <Text
+                          style={{ fontSize: 12.5, fontWeight: '700', color: '#0f172a' }}
+                          numberOfLines={1}
+                        >
+                          {t?.description || t?.address || 'Sự cố cần xử lý'}
+                        </Text>
+                        {item.queuedAt ? (
+                          <Text style={{ fontSize: 10, color: '#94a3b8' }}>
+                            Vào hàng chờ: {formatVietnamDateTime(item.queuedAt)}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </TouchableOpacity>
+
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+                      {isHead ? (
+                        <TouchableOpacity
+                          disabled={Boolean(startingQueueId)}
+                          onPress={() => handleStartQueuedTicket(item)}
+                          activeOpacity={0.85}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 5,
+                            paddingHorizontal: 12,
+                            paddingVertical: 7,
+                            borderRadius: 10,
+                            backgroundColor: isSos ? '#dc2626' : '#0f172a',
+                            opacity: startingQueueId ? 0.6 : 1,
+                          }}
+                        >
+                          {isStartingThis ? (
+                            <ActivityIndicator size="small" color="#ffffff" />
+                          ) : (
+                            <Ionicons name="play" size={12} color="#ffffff" />
+                          )}
+                          <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#ffffff' }}>
+                            {isStartingThis ? 'Đang bắt đầu...' : 'Bắt đầu ngay (#1)'}
+                          </Text>
+                        </TouchableOpacity>
+                      ) : (
+                        <View
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 4,
+                            paddingHorizontal: 10,
+                            paddingVertical: 5,
+                            borderRadius: 8,
+                            backgroundColor: '#fffbeb',
+                            borderWidth: 1,
+                            borderColor: '#fde68a',
+                          }}
+                        >
+                          <Ionicons name="lock-closed" size={11} color="#b45309" />
+                          <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#92400e' }}>
+                            Chờ đến lượt (#{item.queuePosition})
+                          </Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                );
+              })}
+            </View>
+          </View>
+        ) : null}
 
         {/* Priority Alert - Cảnh báo sự cố nguy hiểm / Hồ sơ ưu tiên cao cần xử lý */}
         {!alertDismissed && urgentTickets.length > 0 ? (

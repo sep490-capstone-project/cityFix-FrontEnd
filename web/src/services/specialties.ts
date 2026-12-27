@@ -51,6 +51,108 @@ export interface StaffLocationResponse {
   longitude?: number | null;
 }
 
+// ==================== GIAI ĐOẠN 3: SMART DISPATCH ====================
+
+export type SmartDispatchStrategy =
+  | 'THIRD_PARTY_DIRECT'
+  | 'SMART_SCORING_3_TIER'
+  | 'QUEUE_WAIT_FALLBACK'
+  | 'SOS_QUEUE_WAIT_FALLBACK'
+  | string;
+
+export interface SmartDispatchCandidate {
+  rank: number;
+  userId: string;
+  staffId?: string;
+  fullName: string;
+  email?: string;
+  phoneNumber?: string;
+  departmentId?: string;
+  departmentName?: string;
+  isAvailable: boolean;
+  activeStepsCount: number;
+  monthlyCompletedStepsCount: number;
+  completedTasksCount?: number;
+  distanceMeters?: number | null;
+  specialties?: SpecialtyItem[];
+  // V52 Phase 2 Fallback fields
+  inProgressTicketsCount?: number;
+  queuedTicketsCount?: number;
+  activeSosTicketsCount?: number;
+  estimatedInProgressRemainingMinutes?: number | null;
+  estimatedQueuedMinutes?: number | null;
+  estimatedTotalWaitMinutes?: number | null;
+  referenceTicketDistanceMeters?: number | null;
+  referenceTicketId?: string | null;
+  willQueueOnAssign?: boolean;
+}
+
+export interface SmartDispatchRecommendation {
+  dispatchStrategy: SmartDispatchStrategy;
+  matched: boolean;
+  isLifeThreatening?: boolean;
+  workloadMonth?: string | null;
+  departmentId?: string;
+  departmentName?: string;
+  stepId?: string | null;
+  selectedCandidate: SmartDispatchCandidate | null;
+  candidates: SmartDispatchCandidate[];
+}
+
+export interface SmartDispatchRecommendParams {
+  departmentId: string;
+  stepId?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  excludedStaffIds?: string[];
+  isLifeThreatening?: boolean;
+  limit?: number;
+}
+
+function toFiniteNumberOrNull(v: any): number | null {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function normalizeSmartDispatchCandidate(raw: any, idx: number): SmartDispatchCandidate {
+  const uid = String(raw?.userId || raw?.staffId || raw?.id || '');
+  return {
+    rank: Number(raw?.rank ?? idx + 1),
+    userId: uid,
+    staffId: String(raw?.staffId || uid),
+    fullName: String(raw?.fullName || raw?.staffName || raw?.name || 'Đội hiện trường').trim(),
+    email: raw?.email ?? '',
+    phoneNumber: raw?.phoneNumber ?? raw?.phone ?? '',
+    departmentId: raw?.departmentId ?? undefined,
+    departmentName: raw?.departmentName ?? undefined,
+    isAvailable: raw?.isAvailable !== false,
+    activeStepsCount: Number(raw?.activeStepsCount ?? 0),
+    monthlyCompletedStepsCount: Number(raw?.monthlyCompletedStepsCount ?? 0),
+    completedTasksCount:
+      raw?.completedTasksCount != null ? Number(raw.completedTasksCount) : undefined,
+    distanceMeters: toFiniteNumberOrNull(raw?.distanceMeters),
+    specialties: Array.isArray(raw?.specialties)
+      ? raw.specialties.map(normalizeSpecialty)
+      : undefined,
+    inProgressTicketsCount:
+      raw?.inProgressTicketsCount != null ? Number(raw.inProgressTicketsCount) : undefined,
+    queuedTicketsCount:
+      raw?.queuedTicketsCount != null ? Number(raw.queuedTicketsCount) : undefined,
+    activeSosTicketsCount:
+      raw?.activeSosTicketsCount != null ? Number(raw.activeSosTicketsCount) : undefined,
+    estimatedInProgressRemainingMinutes: toFiniteNumberOrNull(
+      raw?.estimatedInProgressRemainingMinutes
+    ),
+    estimatedQueuedMinutes: toFiniteNumberOrNull(raw?.estimatedQueuedMinutes),
+    estimatedTotalWaitMinutes: toFiniteNumberOrNull(raw?.estimatedTotalWaitMinutes),
+    referenceTicketDistanceMeters: toFiniteNumberOrNull(raw?.referenceTicketDistanceMeters),
+    referenceTicketId: raw?.referenceTicketId ? String(raw.referenceTicketId) : null,
+    willQueueOnAssign:
+      typeof raw?.willQueueOnAssign === 'boolean' ? raw.willQueueOnAssign : undefined,
+  };
+}
+
 function normalizeSpecialty(raw: any): SpecialtyItem {
   const id = String(raw?.specialtyId || raw?.id || '');
   const isAct =
@@ -277,4 +379,80 @@ export async function updateMyStaffLocation(
     body: JSON.stringify({ latitude, longitude }),
   });
   return res.data || { lastLoginLatitude: latitude, lastLoginLongitude: longitude };
+}
+
+/**
+ * 10. Giai đoạn 3 — Gợi ý điều phối Đội thi công thông minh (ADMIN, MANAGER)
+ * GET /api/v1/staffs/dispatch/recommend
+ */
+export async function recommendStaffForDispatch(
+  params: SmartDispatchRecommendParams
+): Promise<SmartDispatchRecommendation> {
+  const deptId = (params?.departmentId || '').trim();
+  if (!deptId) {
+    throw new ApiError('Thiếu mã phòng ban (departmentId) để gợi ý điều phối.');
+  }
+
+  const qs = new URLSearchParams();
+  qs.append('departmentId', deptId);
+
+  if (params.stepId && params.stepId.trim()) {
+    qs.append('stepId', params.stepId.trim());
+  }
+
+  // BE yêu cầu latitude và longitude phải truyền theo cặp hợp lệ
+  const latNum =
+    params.latitude !== null && params.latitude !== undefined ? Number(params.latitude) : NaN;
+  const lngNum =
+    params.longitude !== null && params.longitude !== undefined ? Number(params.longitude) : NaN;
+  if (
+    Number.isFinite(latNum) &&
+    Number.isFinite(lngNum) &&
+    latNum >= -90 &&
+    latNum <= 90 &&
+    lngNum >= -180 &&
+    lngNum <= 180
+  ) {
+    qs.append('latitude', String(latNum));
+    qs.append('longitude', String(lngNum));
+  }
+
+  if (Array.isArray(params.excludedStaffIds) && params.excludedStaffIds.length > 0) {
+    const cleanExcluded = Array.from(
+      new Set(params.excludedStaffIds.map((x) => (x || '').trim()).filter(Boolean))
+    );
+    cleanExcluded.forEach((id) => qs.append('excludedStaffIds', id));
+  }
+
+  if (typeof params.isLifeThreatening === 'boolean') {
+    qs.append('isLifeThreatening', params.isLifeThreatening ? 'true' : 'false');
+  }
+
+  const limitNum = params.limit != null ? Math.min(50, Math.max(1, Math.round(params.limit))) : 5;
+  qs.append('limit', String(limitNum));
+
+  const res = await specialtyRequest<any>(`/api/v1/staffs/dispatch/recommend?${qs.toString()}`, {
+    method: 'GET',
+  });
+  const d = res.data || {};
+  const rawCandidates = Array.isArray(d.candidates) ? d.candidates : [];
+  const candidates = rawCandidates.map(normalizeSmartDispatchCandidate);
+  const selectedCandidate = d.selectedCandidate
+    ? normalizeSmartDispatchCandidate(d.selectedCandidate, 0)
+    : candidates[0] || null;
+
+  return {
+    dispatchStrategy: String(d.dispatchStrategy || 'SMART_SCORING_3_TIER'),
+    matched: typeof d.matched === 'boolean' ? d.matched : candidates.length > 0,
+    isLifeThreatening:
+      typeof d.isLifeThreatening === 'boolean'
+        ? d.isLifeThreatening
+        : Boolean(params.isLifeThreatening),
+    workloadMonth: d.workloadMonth ?? null,
+    departmentId: d.departmentId || deptId,
+    departmentName: d.departmentName ?? undefined,
+    stepId: d.stepId ?? params.stepId ?? null,
+    selectedCandidate,
+    candidates,
+  };
 }

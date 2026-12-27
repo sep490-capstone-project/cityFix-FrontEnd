@@ -4,6 +4,7 @@ import { parseBackendDate } from '../utils/datetime';
 import type { SpecialtyItem } from './specialties';
 import type { SubStepItem } from './workflows';
 import type { ManagementLevel } from './departments';
+import { normalizeTicketStepSubStep, type TicketStepSubStepItem } from './staff';
 
 const BASE_URL = APP_CONFIG.API_BASE_URL.replace(/\/+$/, '');
 
@@ -30,8 +31,15 @@ export interface TicketStep {
   startedAt?: string;
   completedAt?: string;
   deadline?: string | null;
+  queuedAt?: string | null;
+  queuePosition?: number | null;
+  createdByManager?: string | null;
+  createdByManagerId?: string | null;
   notes?: string;
   evidences?: TicketStepEvidence[];
+  subSteps?: TicketStepSubStepItem[];
+  totalSubSteps?: number;
+  completedSubSteps?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -371,6 +379,8 @@ export interface ManagerTicketItem {
   departmentName?: string;
   assigneeId?: string;
   assigneeName?: string;
+  managementLevel?: ManagementLevel | string;
+  jurisdictionZoneId?: string | null;
 }
 
 /**
@@ -481,9 +491,17 @@ export function normalizeManagerTicket(ticket: any): ManagerTicketItem {
       ticket.sos === true
   );
 
+  const rawLevel = String(ticket.managementLevel || '').trim().toUpperCase();
+  const normalizedLevel =
+    rawLevel === 'CITY' || rawLevel === 'WARD' || rawLevel === 'THIRD_PARTY'
+      ? rawLevel
+      : undefined;
+
   return {
     ...ticket,
     isLifeThreatening: isSos,
+    managementLevel: normalizedLevel,
+    jurisdictionZoneId: ticket.jurisdictionZoneId ?? null,
     imageUrl: imgs[0] || ticket.imageUrl || undefined,
     imageUrls: imgs.length > 0 ? imgs : ticket.imageUrls,
   };
@@ -531,7 +549,21 @@ async function managerRequest<T>(
   }
 
   const payload = (await response.json().catch(() => null)) as any;
+  const errorCode = String(payload?.errorCode || '').trim().toUpperCase();
   let message = payload?.message || payload?.error || `Yêu cầu thất bại (${response.status})`;
+
+  if (errorCode === 'SUB_STEPS_INCOMPLETE') {
+    message =
+      payload?.message ||
+      'Không thể duyệt/hoàn tất bước này vì vẫn còn mục checklist chưa được cán bộ tick hoàn thành.';
+  } else if (errorCode === 'TICKET_STEP_PREREQUISITE_NOT_COMPLETED') {
+    message =
+      payload?.message ||
+      'Bước tiên quyết chưa hoàn thành nên chưa thể thực hiện chuyển trạng thái này.';
+  } else if (response.status === 403 && !payload?.message) {
+    message =
+      'Bạn không có quyền xem hoặc thao tác hồ sơ thuộc cấp quản lý khác phạm vi được phân quyền.';
+  }
 
   if (Array.isArray(payload?.errors) && payload.errors.length > 0) {
     const errorDetails = payload.errors
@@ -1116,15 +1148,45 @@ export async function deleteTicketStep(
  * GET /api/v1/ticket-steps/ticket/{ticketId} (hoặc fallback GET /api/v1/tickets/{ticketId}/steps)
  */
 export async function getTicketSteps(ticketId: string): Promise<TicketStep[]> {
+  const normalizeList = (raw: any): TicketStep[] => {
+    const arr = Array.isArray(raw)
+      ? raw
+      : Array.isArray(raw?.content)
+      ? raw.content
+      : Array.isArray(raw?.data)
+      ? raw.data
+      : [];
+    return arr.map((st: any) => {
+      const subSteps = Array.isArray(st?.subSteps)
+        ? st.subSteps
+            .map((sub: any, idx: number) => normalizeTicketStepSubStep(sub, idx))
+            .sort((a: TicketStepSubStepItem, b: TicketStepSubStepItem) => a.orderIndex - b.orderIndex)
+        : undefined;
+      return {
+        ...st,
+        subSteps,
+        totalSubSteps:
+          st?.totalSubSteps != null
+            ? Number(st.totalSubSteps)
+            : subSteps
+            ? subSteps.length
+            : undefined,
+        completedSubSteps:
+          st?.completedSubSteps != null
+            ? Number(st.completedSubSteps)
+            : subSteps
+            ? subSteps.filter((x: TicketStepSubStepItem) => x.completed).length
+            : undefined,
+      };
+    });
+  };
+
   try {
     const res = await managerRequest<any>(
       `/api/v1/ticket-steps/ticket/${encodeURIComponent(ticketId)}`,
       { method: 'GET' }
     );
-    if (Array.isArray(res)) return res;
-    if (Array.isArray(res?.content)) return res.content;
-    if (Array.isArray(res?.data)) return res.data;
-    return [];
+    return normalizeList(res);
   } catch (err: any) {
     if (err?.status === 404) {
       try {
@@ -1132,9 +1194,7 @@ export async function getTicketSteps(ticketId: string): Promise<TicketStep[]> {
           `/api/v1/tickets/${encodeURIComponent(ticketId)}/steps`,
           { method: 'GET' }
         );
-        if (Array.isArray(fallback)) return fallback;
-        if (Array.isArray(fallback?.content)) return fallback.content;
-        if (Array.isArray(fallback?.data)) return fallback.data;
+        return normalizeList(fallback);
       } catch {
         // Fallback failed
       }

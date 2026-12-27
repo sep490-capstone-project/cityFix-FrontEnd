@@ -28,7 +28,7 @@ import {
 } from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
 import { formatVnTime } from '../utils/datetime';
-import { PriorityBadge } from '../components/StatusBadges';
+import { PriorityBadge, DeptLevelBadge } from '../components/StatusBadges';
 import PageHeader, {
   PAGE_CONTAINER,
   KPI_LABEL,
@@ -867,7 +867,10 @@ export default function AdminTickets({ onOpenTicket }: Props) {
                       {/* Cột 1 chứa thanh nhấn dọc 6px tuyệt đối (0px lệch) + TicketIdBadge w-[96px] cố định */}
                       <td className="relative px-4 py-3.5 whitespace-nowrap">
                         {isSos && <SosLeftAccentBar />}
-                        <TicketIdBadge id={t.ticketId} isSos={isSos} isClosedSos={isClosedSos} />
+                        <div className="flex flex-col items-start gap-1">
+                          <TicketIdBadge id={t.ticketId} isSos={isSos} isClosedSos={isClosedSos} />
+                          {t.managementLevel && <DeptLevelBadge level={t.managementLevel} />}
+                        </div>
                       </td>
 
                       <td className="px-4 py-3.5 max-w-[280px]">
@@ -1057,6 +1060,12 @@ export default function AdminTickets({ onOpenTicket }: Props) {
                       'Chưa phân tuyến'}
                   </span>
                 </div>
+                {quickTicket.managementLevel && (
+                  <div className="flex justify-between items-center gap-2">
+                    <span className="text-gray-400">Cấp quản lý:</span>
+                    <DeptLevelBadge level={quickTicket.managementLevel} />
+                  </div>
+                )}
                 {quickTicket.assigneeName && (
                   <div className="flex justify-between gap-2">
                     <span className="text-gray-400">Cán bộ kỹ thuật:</span>

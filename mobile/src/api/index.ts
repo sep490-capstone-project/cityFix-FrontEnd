@@ -44,12 +44,21 @@ export interface UserProfile {
   province: string;
   ward: string;
   roleName?: string;
+  managementLevel?: 'WARD' | 'CITY' | 'THIRD_PARTY' | string | null;
   departmentId?: string;
   status?: string;
   isAvailable?: boolean;
   completedTasksCount?: number;
   lastLoginLatitude?: number | null;
   lastLoginLongitude?: number | null;
+}
+
+export function formatManagementLevel(level?: string | null): string {
+  const norm = String(level || '').trim().toUpperCase();
+  if (norm === 'CITY') return 'Cấp Thành phố';
+  if (norm === 'THIRD_PARTY') return 'Bên thứ 3';
+  if (norm === 'WARD') return 'Cấp Phường / Xã';
+  return '';
 }
 
 export interface StaffSpecialtyItem {
@@ -1458,6 +1467,15 @@ export async function uploadReportImage(
    POST /api/v1/tickets/analyze
    ========================================================= */
 
+export interface MatchedJurisdictionItem {
+  zoneId?: string;
+  zoneName?: string;
+  categoryId?: string;
+  categoryName?: string;
+  managementLevel?: 'WARD' | 'CITY' | 'THIRD_PARTY' | string;
+  [key: string]: any;
+}
+
 export interface AIAnalysisResponse {
   analysisId?: string;
   subCategoryIds?: string[];
@@ -1473,6 +1491,10 @@ export interface AIAnalysisResponse {
   baseScore?: number;
   finalPriorityScore?: number;
   priorityReasoning?: string;
+  // V52: Ngữ cảnh địa giới & phân vùng PostGIS
+  resolvedProvince?: string | null;
+  resolvedWard?: string | null;
+  matchedJurisdictions?: MatchedJurisdictionItem[];
   // Fallbacks / legacy
   categoryId?: string;
   categoryName?: string | null;
@@ -1484,7 +1506,8 @@ export interface AIAnalysisResponse {
 
 export async function analyzeReportImage(
   imageUrl: string,
-  accessToken?: string | null
+  accessToken?: string | null,
+  coords?: { latitude?: number | null; longitude?: number | null } | null
 ): Promise<AIAnalysisResponse> {
   const url = `${API_BASE_URL}/api/v1/tickets/analyze`;
 
@@ -1493,10 +1516,38 @@ export async function analyzeReportImage(
     token = await AsyncStorage.getItem('accessToken');
   }
 
+  const latNum =
+    coords?.latitude !== null && coords?.latitude !== undefined
+      ? Number(coords.latitude)
+      : NaN;
+  const lngNum =
+    coords?.longitude !== null && coords?.longitude !== undefined
+      ? Number(coords.longitude)
+      : NaN;
+  const hasValidPair =
+    Number.isFinite(latNum) &&
+    Number.isFinite(lngNum) &&
+    latNum >= -90 &&
+    latNum <= 90 &&
+    lngNum >= -180 &&
+    lngNum <= 180;
+
+  const requestBody: Record<string, any> = {
+    mediaUrl: imageUrl,
+    mediaUrls: [imageUrl],
+  };
+  if (hasValidPair) {
+    requestBody.latitude = latNum;
+    requestBody.longitude = lngNum;
+  }
+
   console.log('==============================');
   console.log('🤖 START ANALYZE API');
   console.log('🌐 URL:', url);
   console.log('🖼️ IMAGE:', imageUrl);
+  if (hasValidPair) {
+    console.log('📍 GPS COORDS:', latNum, lngNum);
+  }
   console.log('🔑 TOKEN:', accessToken ? 'EXISTS' : 'NULL');
   console.log('==============================');
 
@@ -1510,10 +1561,7 @@ export async function analyzeReportImage(
         Accept: 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({
-        mediaUrl: imageUrl,
-        mediaUrls: [imageUrl],
-      }),
+      body: JSON.stringify(requestBody),
     });
   } catch (error) {
     console.error('❌ FETCH ERROR:', error);
@@ -1976,6 +2024,8 @@ export interface ReportedTicket {
   assigneeId?: string;
   assigneeName?: string;
   isLifeThreatening?: boolean;
+  managementLevel?: 'WARD' | 'CITY' | 'THIRD_PARTY' | string;
+  jurisdictionZoneId?: string | null;
   upvoteCount?: number;
   steps?: Array<{
     id?: string;
@@ -2962,6 +3012,43 @@ export interface StaffTicketStepEvidence {
   createdAt?: string;
 }
 
+export interface TicketStepSubStepItem {
+  id: string;
+  subStepId?: string;
+  ticketStepId?: string;
+  templateSubStepId?: string | null;
+  title: string;
+  description?: string;
+  orderIndex: number;
+  completed: boolean;
+  completedAt?: string | null;
+  completedById?: string | null;
+  completedByName?: string | null;
+}
+
+export function normalizeTicketStepSubStep(raw: any, idx = 0): TicketStepSubStepItem {
+  const id = String(raw?.id || raw?.ticketStepSubStepId || raw?.subStepId || '');
+  const completed =
+    typeof raw?.completed === 'boolean'
+      ? raw.completed
+      : typeof raw?.isCompleted === 'boolean'
+      ? raw.isCompleted
+      : false;
+  return {
+    id,
+    subStepId: id,
+    ticketStepId: raw?.ticketStepId ? String(raw.ticketStepId) : undefined,
+    templateSubStepId: raw?.templateSubStepId ?? raw?.subStepTemplateId ?? null,
+    title: String(raw?.title || '').trim(),
+    description: raw?.description ?? '',
+    orderIndex: Number(raw?.orderIndex ?? idx + 1),
+    completed,
+    completedAt: raw?.completedAt ?? null,
+    completedById: raw?.completedById ?? null,
+    completedByName: raw?.completedByName ?? null,
+  };
+}
+
 export interface StaffTicketStep {
   id?: string;
   stepId?: string;
@@ -2978,8 +3065,13 @@ export interface StaffTicketStep {
   startedAt?: string;
   completedAt?: string;
   deadline?: string | null;
+  queuedAt?: string | null;
+  queuePosition?: number | null;
   notes?: string;
   evidences?: StaffTicketStepEvidence[];
+  subSteps?: TicketStepSubStepItem[];
+  totalSubSteps?: number;
+  completedSubSteps?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -3254,6 +3346,31 @@ export async function getStaffTicketSteps(
   }
   if (!token) return [];
 
+  const normalizeStepList = (arr: any[]): StaffTicketStep[] =>
+    arr.map((st: any) => {
+      const subSteps = Array.isArray(st?.subSteps)
+        ? st.subSteps
+            .map((sub: any, idx: number) => normalizeTicketStepSubStep(sub, idx))
+            .sort((a: TicketStepSubStepItem, b: TicketStepSubStepItem) => a.orderIndex - b.orderIndex)
+        : undefined;
+      return {
+        ...st,
+        subSteps,
+        totalSubSteps:
+          st?.totalSubSteps != null
+            ? Number(st.totalSubSteps)
+            : subSteps
+            ? subSteps.length
+            : undefined,
+        completedSubSteps:
+          st?.completedSubSteps != null
+            ? Number(st.completedSubSteps)
+            : subSteps
+            ? subSteps.filter((x: TicketStepSubStepItem) => x.completed).length
+            : undefined,
+      };
+    });
+
   const tryFetch = async (path: string): Promise<StaffTicketStep[] | null> => {
     try {
       const response = await fetch(`${API_BASE_URL}${path}`, {
@@ -3266,8 +3383,8 @@ export async function getStaffTicketSteps(
       if (!response.ok) return null;
       const payload = await response.json().catch(() => null);
       const data = payload?.data !== undefined ? payload.data : payload;
-      if (Array.isArray(data)) return data;
-      if (Array.isArray(data?.content)) return data.content;
+      if (Array.isArray(data)) return normalizeStepList(data);
+      if (Array.isArray(data?.content)) return normalizeStepList(data.content);
       return null;
     } catch {
       return null;
@@ -3331,13 +3448,247 @@ export async function updateStaffTicketStatus(
   } catch {}
 
   if (!response.ok || (payload && payload.success === false)) {
+    const errorCode = String(payload?.errorCode || '').trim().toUpperCase();
+    let msg = payload?.message || `Cập nhật trạng thái thất bại (${response.status})`;
+    if (errorCode === 'SUB_STEPS_INCOMPLETE') {
+      msg =
+        payload?.message ||
+        'Vui lòng tick hoàn thành toàn bộ các mục checklist trước khi đánh dấu Đã giải quyết.';
+    } else if (errorCode === 'TICKET_STEP_PREREQUISITE_NOT_COMPLETED') {
+      msg =
+        payload?.message ||
+        'Cần hoàn tất các bước tiên quyết trước khi cập nhật bước này.';
+    } else if (errorCode === 'INVALID_TICKET_STEP_TRANSITION') {
+      msg = payload?.message || 'Trạng thái bước hiện tại không cho phép thực hiện thao tác này.';
+    } else if (errorCode === 'TICKET_NOT_AT_QUEUE_HEAD') {
+      msg =
+        payload?.message ||
+        'Chỉ có thể chuyển sang Đang xử lý (IN_PROGRESS) đối với hồ sơ đang ở vị trí đầu hàng chờ (#1) của bạn.';
+    } else if (errorCode === 'STEP_ACCEPTANCE_PDF_REQUIRED') {
+      msg =
+        payload?.message ||
+        'Vui lòng nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1 trên cổng Web Staff trước khi đánh dấu bước Đã giải quyết.';
+    }
+    throw new ApiError(msg, response.status);
+  }
+
+  return payload?.data || payload;
+}
+
+/* =========================================================
+   V52: STAFF PRIORITY FIFO QUEUE
+   GET /api/v1/staff/tickets/queue
+   PATCH /api/v1/staff/tickets/{id}/start
+   ========================================================= */
+
+export interface StaffQueuedTicketItem {
+  queuePosition: number;
+  canStart: boolean;
+  isLifeThreatening: boolean;
+  queuedAt?: string | null;
+  readyStepIds: string[];
+  ticket: ReportedTicket;
+}
+
+export async function getStaffTicketQueue(
+  accessToken?: string | null
+): Promise<StaffQueuedTicketItem[]> {
+  const token = await getValidAccessToken(accessToken);
+  if (!token) return [];
+
+  const url = `${API_BASE_URL}/api/v1/staff/tickets/queue`;
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  const text = await response.text();
+  let payload: any = null;
+  try {
+    payload = JSON.parse(text);
+  } catch {}
+
+  if (!response.ok || (payload && payload.success === false)) {
     throw new ApiError(
-      payload?.message || `Cập nhật trạng thái thất bại (${response.status})`,
+      payload?.message || `Không thể tải hàng chờ xử lý (${response.status})`,
       response.status
     );
   }
 
+  const raw = payload?.data ?? payload;
+  const arr = Array.isArray(raw)
+    ? raw
+    : Array.isArray(raw?.content)
+    ? raw.content
+    : [];
+
+  return arr
+    .map((item: any, idx: number): StaffQueuedTicketItem => {
+      const queuePosition = Number(item?.queuePosition ?? idx + 1);
+      const rawTicket = item?.ticket || {};
+      const isSos = Boolean(item?.isLifeThreatening ?? rawTicket?.isLifeThreatening);
+      return {
+        queuePosition,
+        canStart:
+          typeof item?.canStart === 'boolean' ? item.canStart : queuePosition === 1,
+        isLifeThreatening: isSos,
+        queuedAt: item?.queuedAt ?? null,
+        readyStepIds: Array.isArray(item?.readyStepIds)
+          ? item.readyStepIds.map((x: any) => String(x)).filter(Boolean)
+          : [],
+        ticket: {
+          ...rawTicket,
+          isLifeThreatening: isSos,
+        },
+      };
+    })
+    .sort((a: StaffQueuedTicketItem, b: StaffQueuedTicketItem) => a.queuePosition - b.queuePosition);
+}
+
+export async function startQueuedStaffTicket(
+  ticketId: string,
+  notes?: string,
+  accessToken?: string | null
+): Promise<ReportedTicket> {
+  const cleanId = (ticketId || '').trim();
+  if (!cleanId) {
+    throw new ApiError('Thiếu mã hồ sơ để bắt đầu xử lý.');
+  }
+  const token = await getValidAccessToken(accessToken);
+  if (!token) {
+    throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+  }
+
+  const bodyObj = notes && notes.trim() ? { notes: notes.trim() } : {};
+  const url = `${API_BASE_URL}/api/v1/staff/tickets/${encodeURIComponent(cleanId)}/start`;
+  const response = await fetch(url, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(bodyObj),
+  });
+
+  const text = await response.text();
+  let payload: any = null;
+  try {
+    payload = JSON.parse(text);
+  } catch {}
+
+  if (!response.ok || (payload && payload.success === false)) {
+    const errorCode = String(payload?.errorCode || '').trim().toUpperCase();
+    let msg = payload?.message || `Không thể bắt đầu xử lý hồ sơ (${response.status})`;
+    if (errorCode === 'TICKET_NOT_AT_QUEUE_HEAD') {
+      msg =
+        payload?.message ||
+        'Chỉ có thể bắt đầu xử lý (IN_PROGRESS) đối với hồ sơ đang ở vị trí đầu hàng chờ (#1) của bạn.';
+    }
+    throw new ApiError(msg, response.status);
+  }
+
   return payload?.data || payload;
+}
+
+/**
+ * Giai đoạn 4 (V49): Lấy danh sách checklist thực thi của một TicketStep
+ * GET /api/v1/ticket-steps/{stepId}/sub-steps (ADMIN, MANAGER, STAFF)
+ */
+export async function getTicketStepSubSteps(
+  ticketStepId: string,
+  accessToken?: string | null
+): Promise<TicketStepSubStepItem[]> {
+  const cleanId = (ticketStepId || '').trim();
+  if (!cleanId) return [];
+
+  const token = await getValidAccessToken(accessToken);
+  if (!token) return [];
+
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/ticket-steps/${encodeURIComponent(cleanId)}/sub-steps`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+    const parsed = (await res.json().catch(() => null)) as ApiResponse<any> | null;
+    if (!res.ok || !parsed?.success) return [];
+    const list = Array.isArray(parsed.data) ? parsed.data : [];
+    return list
+      .map((s: any, idx: number) => normalizeTicketStepSubStep(s, idx))
+      .sort((a: TicketStepSubStepItem, b: TicketStepSubStepItem) => a.orderIndex - b.orderIndex);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Giai đoạn 4 (V49): Tick hoặc bỏ tick hoàn thành một mục checklist trên TicketStep (STAFF assignee)
+ * PATCH /api/v1/ticket-steps/{stepId}/sub-steps/{subStepId}
+ * Body: { isCompleted: boolean } -> Response trả về key "completed"
+ */
+export async function toggleTicketStepSubStep(
+  ticketStepId: string,
+  subStepId: string,
+  isCompleted: boolean,
+  accessToken?: string | null
+): Promise<TicketStepSubStepItem> {
+  const cleanStepId = (ticketStepId || '').trim();
+  const cleanSubId = (subStepId || '').trim();
+  if (!cleanStepId || !cleanSubId) {
+    throw new ApiError('Thiếu mã bước xử lý hoặc mã mục checklist.');
+  }
+
+  const token = await getValidAccessToken(accessToken);
+  if (!token) {
+    throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+  }
+
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/ticket-steps/${encodeURIComponent(cleanStepId)}/sub-steps/${encodeURIComponent(cleanSubId)}`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ isCompleted }),
+    }
+  );
+
+  const text = await res.text();
+  let payload: any = null;
+  try {
+    payload = JSON.parse(text);
+  } catch {}
+
+  if (!res.ok || (payload && payload.success === false)) {
+    const errorCode = String(payload?.errorCode || '').trim().toUpperCase();
+    let msg = payload?.message || `Cập nhật checklist thất bại (${res.status})`;
+    if (errorCode === 'INVALID_TICKET_STEP_TRANSITION') {
+      msg =
+        payload?.message ||
+        'Chỉ được tick checklist khi bước đang ở trạng thái Đang xử lý (IN_PROGRESS).';
+    } else if (errorCode === 'TICKET_STEP_PREREQUISITE_NOT_COMPLETED') {
+      msg =
+        payload?.message ||
+        'Cần hoàn tất các bước tiên quyết trước khi tick checklist bước này.';
+    } else if (errorCode === 'TICKET_STEP_SUB_STEP_NOT_FOUND') {
+      msg = payload?.message || 'Không tìm thấy mục checklist trong bước xử lý này.';
+    }
+    throw new ApiError(msg, res.status);
+  }
+
+  return normalizeTicketStepSubStep(payload?.data || payload);
 }
 
 // 4. Upload ảnh bằng chứng (Evidence) cho một bước xử lý (Step)
@@ -3493,4 +3844,217 @@ export async function deleteRating(
   }
 
   return payload.data;
+}
+
+
+/* =========================================================
+   V50: 2-TIER ACCEPTANCE WORKFLOW (MOBILE STAFF)
+   ========================================================= */
+
+export interface StepAcceptanceSubmissionItem {
+  id: string;
+  ticketStepId: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED' | string;
+  fileName: string;
+  note?: string | null;
+  reviewNote?: string | null;
+  downloadUrl: string;
+  submittedById?: string | null;
+  submittedByName?: string | null;
+  createdAt?: string | null;
+}
+
+export interface TicketAcceptanceConfirmationItem {
+  id: string;
+  staffId: string;
+  staffName: string;
+  status: 'PENDING' | 'CONFIRMED' | 'DISPUTED' | string;
+  disputeReason?: string | null;
+  respondedAt?: string | null;
+}
+
+export interface TicketAcceptanceReportItem {
+  id: string;
+  ticketId: string;
+  version: number;
+  status: 'PENDING' | 'PENDING_CONFIRMATION' | 'COMPLETED' | 'DISPUTED' | 'SUPERSEDED' | string;
+  fileName: string;
+  note?: string | null;
+  downloadUrl: string;
+  createdByName?: string | null;
+  createdAt?: string | null;
+  isLocked: boolean;
+  totalConfirmations: number;
+  confirmedCount: number;
+  disputedCount: number;
+  confirmations: TicketAcceptanceConfirmationItem[];
+}
+
+export async function getStepAcceptanceSubmissions(
+  stepId: string,
+  accessToken?: string | null
+): Promise<StepAcceptanceSubmissionItem[]> {
+  const cleanId = (stepId || '').trim();
+  if (!cleanId) return [];
+  const token = await getValidAccessToken(accessToken);
+  if (!token) return [];
+
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/ticket-steps/${encodeURIComponent(cleanId)}/acceptance-submissions`,
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      }
+    );
+    const payload = await res.json().catch(() => null);
+    if (!res.ok || (payload && payload.success === false)) return [];
+    const raw = payload?.data ?? payload;
+    const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.content) ? raw.content : [];
+    return arr.map((item: any): StepAcceptanceSubmissionItem => {
+      const id = String(item?.id || item?.submissionId || '');
+      return {
+        id,
+        ticketStepId: String(item?.ticketStepId || cleanId),
+        status: String(item?.status || 'PENDING').trim().toUpperCase(),
+        fileName: String(item?.fileName || item?.originalFileName || `pdf-${id.slice(0, 8)}.pdf`),
+        note: item?.note ?? null,
+        reviewNote: item?.reviewNote ?? null,
+        downloadUrl: String(
+          item?.downloadUrl || `/api/v1/ticket-steps/acceptance-submissions/${encodeURIComponent(id)}/download`
+        ),
+        submittedById: item?.submittedById || item?.submittedBy || null,
+        submittedByName: item?.submittedByName || item?.staffName || null,
+        createdAt: item?.createdAt ?? null,
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function deleteStepAcceptanceSubmission(
+  submissionId: string,
+  accessToken?: string | null
+): Promise<void> {
+  const token = await getValidAccessToken(accessToken);
+  if (!token) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/ticket-steps/acceptance-submissions/${encodeURIComponent(submissionId)}`,
+    {
+      method: 'DELETE',
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+    }
+  );
+  const payload = await res.json().catch(() => null);
+  if (!res.ok || (payload && payload.success === false)) {
+    throw new ApiError(payload?.message || `Không thể xóa bản nộp PDF (${res.status})`, res.status);
+  }
+}
+
+export async function getTicketAcceptanceReports(
+  ticketId: string,
+  accessToken?: string | null
+): Promise<TicketAcceptanceReportItem[]> {
+  const cleanId = (ticketId || '').trim();
+  if (!cleanId) return [];
+  const token = await getValidAccessToken(accessToken);
+  if (!token) return [];
+
+  try {
+    const res = await fetch(
+      `${API_BASE_URL}/api/v1/tickets/${encodeURIComponent(cleanId)}/acceptance-reports`,
+      {
+        method: 'GET',
+        headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      }
+    );
+    const payload = await res.json().catch(() => null);
+    if (!res.ok || (payload && payload.success === false)) return [];
+    const raw = payload?.data ?? payload;
+    const arr = Array.isArray(raw) ? raw : Array.isArray(raw?.content) ? raw.content : [];
+    return arr
+      .map((r: any): TicketAcceptanceReportItem => {
+        const id = String(r?.id || r?.reportId || '');
+        const status = String(r?.status || 'PENDING_CONFIRMATION').trim().toUpperCase();
+        const confirmations: TicketAcceptanceConfirmationItem[] = Array.isArray(r?.confirmations)
+          ? r.confirmations.map((c: any) => ({
+              id: String(c?.id || c?.confirmationId || c?.staffId || ''),
+              staffId: String(c?.staffId || c?.userId || ''),
+              staffName: String(c?.staffName || c?.fullName || 'Cán bộ kỹ thuật'),
+              status: String(c?.status || 'PENDING').trim().toUpperCase(),
+              disputeReason: c?.disputeReason ?? null,
+              respondedAt: c?.respondedAt ?? c?.confirmedAt ?? null,
+            }))
+          : [];
+        return {
+          id,
+          ticketId: String(r?.ticketId || cleanId),
+          version: Number(r?.version ?? 1),
+          status,
+          fileName: String(r?.fileName || r?.originalFileName || `bien-ban-v${r?.version ?? 1}.pdf`),
+          note: r?.note ?? null,
+          downloadUrl: String(
+            r?.downloadUrl || `/api/v1/tickets/acceptance-reports/${encodeURIComponent(id)}/download`
+          ),
+          createdByName: r?.createdByName || r?.managerName || null,
+          createdAt: r?.createdAt ?? null,
+          isLocked: Boolean(
+            r?.isLocked ??
+              r?.locked ??
+              (status === 'COMPLETED' || status === 'SUPERSEDED' || status === 'DISPUTED')
+          ),
+          totalConfirmations:
+            r?.totalConfirmations != null ? Number(r.totalConfirmations) : confirmations.length,
+          confirmedCount:
+            r?.confirmedCount != null
+              ? Number(r.confirmedCount)
+              : confirmations.filter((c) => c.status === 'CONFIRMED').length,
+          disputedCount:
+            r?.disputedCount != null
+              ? Number(r.disputedCount)
+              : confirmations.filter((c) => c.status === 'DISPUTED').length,
+          confirmations,
+        };
+      })
+      .sort((a: TicketAcceptanceReportItem, b: TicketAcceptanceReportItem) => b.version - a.version);
+  } catch {
+    return [];
+  }
+}
+
+export async function confirmTicketAcceptanceReport(
+  reportId: string,
+  payload: { status: 'CONFIRMED' | 'DISPUTED'; disputeReason?: string },
+  accessToken?: string | null
+): Promise<TicketAcceptanceReportItem> {
+  if (payload.status === 'DISPUTED' && (!payload.disputeReason || !payload.disputeReason.trim())) {
+    throw new ApiError('Vui lòng nhập lý do khiếu nại.', 400);
+  }
+  const token = await getValidAccessToken(accessToken);
+  if (!token) throw new ApiError('Phiên đăng nhập đã hết. Vui lòng đăng nhập lại.', 401);
+
+  const res = await fetch(
+    `${API_BASE_URL}/api/v1/tickets/acceptance-reports/${encodeURIComponent(reportId)}/confirmations`,
+    {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        status: payload.status,
+        disputeReason: payload.disputeReason?.trim() || '',
+      }),
+    }
+  );
+  const data = await res.json().catch(() => null);
+  if (!res.ok || (data && data.success === false)) {
+    throw new ApiError(
+      data?.message || `Không thể gửi phản hồi biên bản tổng (${res.status})`,
+      res.status
+    );
+  }
+  return data?.data || data;
 }

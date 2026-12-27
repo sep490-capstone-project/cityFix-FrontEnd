@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Ticket, TicketHistory, STATUS_META, SEVERITY_META, DANGER_META,
+  Ticket, TicketHistory, STATUS_META, SEVERITY_META, DANGER_META, type DeptLevel,
 } from '../data';
 import {
   getAccessToken,
@@ -9,12 +9,20 @@ import {
   getAdminTicketDetail,
   mapAdminTicketToUiTicket,
   mapAdminHistoryToUiHistory,
+  normalizeTicketStepSubStep,
+  formatDepartmentLevel,
   AdminTicketStepItem,
   AdminTicketRatingItem,
+  type TicketStepSubStepItem,
 } from '../services';
 import { MapPinIcon, CameraIcon } from '../components/Icons';
 import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
-import { WorkflowDagGraph } from '../components';
+import { DeptLevelBadge } from '../components/StatusBadges';
+import {
+  WorkflowDagGraph,
+  StepAcceptancePanel,
+  TicketAcceptanceReportPanel,
+} from '../components';
 import { formatVnDateTime } from '../utils/datetime';
 
 interface Props {
@@ -54,7 +62,7 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
   const [allImages, setAllImages] = useState<string[]>([]);
   const [deptMeta, setDeptMeta] = useState<{
     name: string;
-    level: 'CITY' | 'WARD';
+    level: DeptLevel;
     contactEmail?: string;
     phoneNumber?: string;
   } | null>(null);
@@ -94,14 +102,16 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
           mappedTicket.departmentName = matchedDept.name || mappedTicket.departmentName;
           setDeptMeta({
             name: matchedDept.name,
-            level: matchedDept.level === 'WARD' ? 'WARD' : 'CITY',
+            level: mappedTicket.managementLevel || matchedDept.level || 'WARD',
             contactEmail: matchedDept.contactEmail,
             phoneNumber: matchedDept.phoneNumber,
           });
         } else if (mappedTicket.departmentName) {
           setDeptMeta({
             name: mappedTicket.departmentName,
-            level: /ubnd|phường|xã/i.test(mappedTicket.departmentName) ? 'WARD' : 'CITY',
+            level:
+              mappedTicket.managementLevel ||
+              (/ubnd|phường|xã/i.test(mappedTicket.departmentName) ? 'WARD' : 'CITY'),
           });
         }
 
@@ -262,6 +272,9 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
             <span title={ticket.ticketId} className="font-mono-cf px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
               #{String(ticket.ticketId || '').slice(0, 8)}
             </span>
+            {(ticket.managementLevel || deptMeta?.level) && (
+              <DeptLevelBadge level={ticket.managementLevel || deptMeta?.level} />
+            )}
             <span className={`inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${st.cls}`}>
               <span className={`w-1.5 h-1.5 rounded-full flex-shrink-0 ${st.dot}`} />
               {st.label}
@@ -573,9 +586,19 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                             {s.stepName || `Bước xử lý #${idx + 1}`}
                           </span>
                         </div>
-                        <span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badge.cls}`}>
-                          {badge.label}
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {stKey === 'ASSIGNED' && (s.queuedAt || s.queuePosition != null) && (
+                            <span
+                              className="px-2 py-0.5 rounded-full border text-[10.5px] font-semibold bg-amber-50 text-amber-800 border-amber-200"
+                              title={`Vào hàng chờ lúc ${formatVnDateTime(s.queuedAt)}. SLA chỉ tính khi cán bộ bắt đầu xử lý.`}
+                            >
+                              ⏳ Hàng chờ{s.queuePosition != null ? ` #${s.queuePosition}` : ''}
+                            </span>
+                          )}
+                          <span className={`px-2 py-0.5 rounded-full border text-[11px] font-semibold ${badge.cls}`}>
+                            {badge.label}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] text-gray-500 pt-1">
@@ -606,11 +629,112 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                           Ghi chú: {s.notes}
                         </p>
                       )}
+
+                      {Array.isArray(s.subSteps) && s.subSteps.length > 0 && (() => {
+                        const runtimeSubs: TicketStepSubStepItem[] = s.subSteps
+                          .map((sub: any, subIdx: number) => normalizeTicketStepSubStep(sub, subIdx))
+                          .sort((a, b) => a.orderIndex - b.orderIndex);
+                        const totalSubs =
+                          s.totalSubSteps != null ? Number(s.totalSubSteps) : runtimeSubs.length;
+                        const doneSubs =
+                          s.completedSubSteps != null
+                            ? Number(s.completedSubSteps)
+                            : runtimeSubs.filter((x) => x.completed).length;
+                        const allDone = totalSubs > 0 && doneSubs >= totalSubs;
+                        return (
+                          <div
+                            className={`rounded-xl border px-3 py-2.5 space-y-1.5 ${
+                              allDone
+                                ? 'bg-emerald-50/50 border-emerald-200/80'
+                                : 'bg-sky-50/60 border-sky-200/80'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 flex-wrap">
+                              <span
+                                className={`text-[11px] font-bold ${
+                                  allDone ? 'text-emerald-900' : 'text-sky-900'
+                                }`}
+                              >
+                                Checklist thực thi
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                  allDone
+                                    ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                    : 'bg-white text-sky-800 border-sky-200'
+                                }`}
+                              >
+                                {doneSubs}/{totalSubs} hoàn thành
+                              </span>
+                            </div>
+                            <div className="space-y-1">
+                              {runtimeSubs.map((sub, subIdx) => (
+                                <div
+                                  key={sub.id || subIdx}
+                                  className="flex items-start gap-2 text-[11.5px] bg-white rounded-lg px-2.5 py-1.5 border border-gray-100"
+                                >
+                                  <span
+                                    className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center flex-shrink-0 text-[10px] font-bold ${
+                                      sub.completed
+                                        ? 'bg-emerald-600 text-white'
+                                        : 'bg-slate-100 text-slate-400 border border-slate-200'
+                                    }`}
+                                  >
+                                    {sub.completed ? '✓' : sub.orderIndex || subIdx + 1}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <span className="font-semibold text-gray-800">{sub.title}</span>
+                                    {sub.description ? (
+                                      <span className="text-gray-500"> — {sub.description}</span>
+                                    ) : null}
+                                    {sub.completed && (sub.completedAt || sub.completedByName) && (
+                                      <p className="text-[10px] text-emerald-700 mt-0.5">
+                                        Hoàn thành
+                                        {sub.completedAt ? ` lúc ${formatVnDateTime(sub.completedAt)}` : ''}
+                                        {sub.completedByName ? ` · ${sub.completedByName}` : ''}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                      {/* V50: Nghiệm thu Tầng 1 (Admin chỉ xem / tải PDF / xóa bản chưa duyệt) */}
+                      {(s.id || s.stepId) && (
+                        <StepAcceptancePanel
+                          stepId={s.id || s.stepId}
+                          stepName={s.stepName || `Bước xử lý #${idx + 1}`}
+                          stepStatus={s.status}
+                          role="ADMIN"
+                          onChanged={loadFullTicketDetail}
+                        />
+                      )}
                     </div>
                   );
                 })}
               </div>
             </div>
+          )}
+
+          {/* V50: Nghiệm thu Tầng 2 — Biên bản tổng hồ sơ (Admin kiểm tra & tải PDF) */}
+          {resolvedId && (
+            <TicketAcceptanceReportPanel
+              ticketId={resolvedId}
+              ticketStatus={ticket.status}
+              allStepsCompleted={
+                steps.length > 0 &&
+                steps.every((s) => String(s.status || '').toUpperCase() === 'COMPLETED')
+              }
+              completedStepsCount={
+                steps.filter((s) => String(s.status || '').toUpperCase() === 'COMPLETED').length
+              }
+              totalStepsCount={steps.length}
+              role="ADMIN"
+              onChanged={loadFullTicketDetail}
+            />
           )}
 
           {/* Nhật ký / Lịch sử xử lý hồ sơ */}
@@ -698,8 +822,19 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
               <InfoRow label="Cơ quan phụ trách" value={deptName} highlight />
               <InfoRow
                 label="Cấp quản lý"
-                value={deptMeta?.level === 'WARD' ? 'Cấp Phường / Xã' : 'Cấp Thành phố'}
+                value={formatDepartmentLevel(ticket.managementLevel || deptMeta?.level || 'WARD')}
               />
+              {ticket.managementLevel && (
+                <InfoRow
+                  label="Phân vùng GIS"
+                  value={
+                    ticket.jurisdictionZoneId
+                      ? `PostGIS (#${String(ticket.jurisdictionZoneId).slice(0, 8)})`
+                      : 'Ngoài vùng GIS (mặc định Phường/Xã)'
+                  }
+                  mono={Boolean(ticket.jurisdictionZoneId)}
+                />
+              )}
               {deptMeta?.phoneNumber && (
                 <InfoRow label="Số điện thoại cơ quan" value={deptMeta.phoneNumber} mono />
               )}

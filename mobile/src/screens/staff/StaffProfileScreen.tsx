@@ -417,7 +417,7 @@ export default function StaffProfileScreen({
                 <Ionicons name="shield-checkmark" size={11} color="#ea580c" />
                 <Text style={styles.roleBadgeText}>CÁN BỘ KỸ THUẬT</Text>
               </View>
-              <Text style={styles.userName} numberOfLines={1}>
+              <Text style={styles.userName} numberOfLines={2}>
                 {authUser?.fullName ?? 'Cán bộ kỹ thuật'}
               </Text>
               <Text style={styles.userPhone}>{authUser?.email || authUser?.phone || '—'}</Text>
@@ -482,7 +482,7 @@ export default function StaffProfileScreen({
               </View>
 
               <View style={styles.dispatchSpecBlock}>
-                <Text style={styles.infoLabel}>Chuyên môn được gán</Text>
+                <Text style={styles.dispatchSpecLabel}>Chuyên môn được gán</Text>
                 <View style={styles.specChipWrap}>
                   {effectiveSpecialties.length === 0 ? (
                     <Text style={styles.dispatchEmptyText}>Chưa được gán chuyên môn</Text>
@@ -690,7 +690,7 @@ export default function StaffProfileScreen({
               </View>
 
               {/* Địa chỉ chi tiết */}
-              <View style={styles.infoRow}>
+              <View style={[styles.infoRow, { borderBottomWidth: 0 }]}>
                 <Text style={styles.infoLabel}>Địa chỉ</Text>
                 {editMode ? (
                   <TextInput
@@ -1023,6 +1023,7 @@ const styles = StyleSheet.create({
   contentPadding: {
     paddingHorizontal: 20,
     paddingBottom: 24,
+    gap: 16,
   },
   heroCard: {
     backgroundColor: '#ffffff',
@@ -1078,7 +1079,8 @@ const styles = StyleSheet.create({
     color: '#ea580c',
   },
   userName: {
-    fontSize: 20,
+    fontSize: 18,
+    lineHeight: 23,
     fontWeight: '800',
     color: '#0f172a',
   },
@@ -1314,7 +1316,7 @@ const styles = StyleSheet.create({
     borderColor: '#fecaca',
     borderRadius: 16,
     paddingVertical: 14,
-    marginTop: 18,
+    marginTop: 2,
   },
   logoutBtnText: {
     fontSize: 13,
@@ -1628,10 +1630,15 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   dispatchSpecBlock: {
-    paddingVertical: 10,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#f1f5f9',
     gap: 8,
+  },
+  dispatchSpecLabel: {
+    fontSize: 12,
+    color: '#64748b',
   },
   specChipWrap: {
     flexDirection: 'row',
@@ -1662,12 +1669,14 @@ const styles = StyleSheet.create({
     color: '#ea580c',
   },
   updateLocBtn: {
-    marginTop: 10,
+    marginHorizontal: 16,
+    marginTop: 12,
+    marginBottom: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    paddingVertical: 10,
+    paddingVertical: 11,
     paddingHorizontal: 14,
     borderRadius: 12,
     backgroundColor: '#fff7ed',

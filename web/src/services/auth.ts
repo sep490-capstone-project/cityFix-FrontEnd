@@ -159,6 +159,7 @@ export interface UserProfile {
   userId?: string;
   email?: string;
   roleName?: string;
+  managementLevel?: 'WARD' | 'CITY' | 'THIRD_PARTY' | string | null;
   departmentId?: string;
   status?: string;
   fullName: string;

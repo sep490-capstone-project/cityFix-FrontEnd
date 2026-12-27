@@ -4,8 +4,12 @@ import { User, statusInfo, priorityInfo, DEPARTMENTS } from '../data';
 import {
   fetchAllStaffTicketsComplete,
   getStaffTicketSteps,
+  getStaffTicketQueue,
+  startQueuedStaffTicket,
   StaffTicketItem,
   StaffTicketStep,
+  StaffQueuedTicketItem,
+  ApiError,
   matchesSearch,
   subscribeWebSocketNotification,
   getMyDeadlineViolations,
@@ -67,6 +71,8 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
   const [search, setSearch] = useState('');
   const [filterTab, setFilterTab] = useState<FilterTab>('all');
   const [activeSteps, setActiveSteps] = useState<Array<{ ticket: StaffTicketItem; step: StaffTicketStep }>>([]);
+  const [queueItems, setQueueItems] = useState<StaffQueuedTicketItem[]>([]);
+  const [startingQueueId, setStartingQueueId] = useState<string | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<string>('Vừa xong');
   const [myViolations, setMyViolations] = useState<StaffDeadlineViolationSummary | null>(null);
   const [loadingViolations, setLoadingViolations] = useState<boolean>(false);
@@ -88,8 +94,12 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
     setLoading(true);
     loadMyViolations();
     try {
-      const list = await fetchAllStaffTicketsComplete();
+      const [list, queueRes] = await Promise.all([
+        fetchAllStaffTicketsComplete(),
+        getStaffTicketQueue().catch(() => [] as StaffQueuedTicketItem[]),
+      ]);
       setTickets(list);
+      setQueueItems(Array.isArray(queueRes) ? queueRes : []);
 
       const activeTickets = list
         .filter((t) => {
@@ -243,6 +253,27 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
     cancelledTickets,
     criticalTickets,
   ]);
+
+  async function handleStartQueuedTicket(item: StaffQueuedTicketItem) {
+    const tid = item?.ticket?.id || item?.ticket?.ticketId || '';
+    if (!tid || startingQueueId) return;
+    setStartingQueueId(tid);
+    try {
+      await startQueuedStaffTicket(tid);
+      message.success(
+        `Đã bắt đầu xử lý hồ sơ #${tid.slice(0, 8)} (vị trí #1). Thời hạn SLA đã được tính từ lúc này.`
+      );
+      await loadDashboardTickets();
+    } catch (err: any) {
+      message.error(
+        err instanceof ApiError
+          ? err.message
+          : 'Không thể bắt đầu hồ sơ này. Vui lòng thử lại.'
+      );
+    } finally {
+      setStartingQueueId(null);
+    }
+  }
 
   const deptName =
     DEPARTMENTS.find((d) => d.departmentId === currentUser.departmentId)?.name ||
@@ -661,6 +692,135 @@ export default function StaffDashboard({ currentUser, onOpenTicket, onViewAll }:
           );
         })()}
       </div>
+
+      {/* =========================================================================
+          3B. HÀNG CHỜ XỬ LÝ PRIORITY FIFO (GET /api/v1/staff/tickets/queue)
+         ========================================================================= */}
+      {queueItems.length > 0 && (
+        <div className="bg-white border border-orange-200 rounded-2xl overflow-hidden shadow-xs">
+          <div className="px-4 sm:px-5 py-3.5 border-b border-orange-100 bg-gradient-to-r from-orange-50/80 via-amber-50/40 to-white flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h2 className={SECTION_TITLE}>Hàng chờ xử lý (Priority FIFO)</h2>
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-orange-600 text-white">
+                  {queueItems.length} hồ sơ đang chờ
+                </span>
+              </div>
+              <p className="text-[12px] text-slate-600 mt-0.5">
+                Vé <strong>SOS</strong> luôn được xếp lên đầu hàng chờ. Chỉ có thể bấm <strong>Bắt đầu xử lý</strong> cho hồ sơ ở vị trí <strong>#1</strong> (SLA chỉ tính từ lúc bắt đầu).
+              </p>
+            </div>
+          </div>
+
+          <div className="divide-y divide-slate-100">
+            {queueItems.map((item) => {
+              const t = item.ticket;
+              const tid = t?.id || t?.ticketId || '';
+              const isSos = Boolean(item.isLifeThreatening || t?.isLifeThreatening);
+              const isHead = Boolean(item.canStart && item.queuePosition === 1);
+              const isStartingThis = startingQueueId === tid;
+              const catLabel =
+                t?.categoryName ||
+                (Array.isArray(t?.subCategories) &&
+                  (t.subCategories[0]?.name || (t.subCategories[0] as any)?.subCategoryName)) ||
+                'Sự cố hạ tầng';
+
+              return (
+                <div
+                  key={`queue-${tid}-${item.queuePosition}`}
+                  className={`relative px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
+                    isSos
+                      ? 'bg-red-50/60 hover:bg-red-50/90'
+                      : isHead
+                      ? 'bg-orange-50/30 hover:bg-orange-50/60'
+                      : 'hover:bg-slate-50/80'
+                  }`}
+                >
+                  {isSos && <SosLeftAccentBar />}
+                  <div
+                    onClick={() => onOpenTicket(t)}
+                    className="flex items-start gap-3 min-w-0 flex-1 cursor-pointer pl-1"
+                  >
+                    <div
+                      className={`w-9 h-9 rounded-xl flex flex-col items-center justify-center flex-shrink-0 border font-mono-cf font-extrabold text-xs ${
+                        isHead
+                          ? isSos
+                            ? 'bg-red-600 text-white border-red-600 shadow-xs'
+                            : 'bg-orange-600 text-white border-orange-600 shadow-xs'
+                          : 'bg-slate-100 text-slate-600 border-slate-200'
+                      }`}
+                    >
+                      #{item.queuePosition}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <TicketIdBadge id={tid} isSos={isSos} />
+                        {isSos && <SosBadge size="sm" />}
+                        <span className="text-[11px] font-semibold text-slate-600">
+                          {catLabel}
+                        </span>
+                        {item.readyStepIds.length > 0 && (
+                          <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                            {item.readyStepIds.length} bước sẵn sàng
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[13px] font-bold text-slate-900 truncate">
+                        {t?.description || 'Chưa có mô tả chi tiết'}
+                      </p>
+                      <div className="flex items-center gap-3 flex-wrap text-[11px] text-slate-500">
+                        <span className="inline-flex items-center gap-1 truncate max-w-[320px]">
+                          <MapPinIcon className="w-3 h-3 text-slate-400 flex-shrink-0" />
+                          <span className="truncate">{t?.address || 'Chưa có địa chỉ'}</span>
+                        </span>
+                        {item.queuedAt && (
+                          <span className="font-mono-cf text-[10.5px] text-slate-400">
+                            Vào hàng chờ: {formatVnDateTime(item.queuedAt)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-shrink-0 pl-1 sm:pl-0">
+                    {isHead ? (
+                      <button
+                        type="button"
+                        disabled={Boolean(startingQueueId)}
+                        onClick={() => handleStartQueuedTicket(item)}
+                        className={`h-9 px-3.5 rounded-xl text-white text-[12px] font-bold shadow-xs transition-colors cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5 ${
+                          isSos
+                            ? 'bg-red-600 hover:bg-red-700'
+                            : 'bg-slate-900 hover:bg-slate-800'
+                        }`}
+                      >
+                        <span>▶</span>
+                        <span>
+                          {isStartingThis ? 'Đang bắt đầu...' : 'Bắt đầu xử lý (#1)'}
+                        </span>
+                      </button>
+                    ) : (
+                      <span
+                        className="h-9 px-3 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-[11.5px] font-semibold inline-flex items-center gap-1.5"
+                        title="Cần bắt đầu hồ sơ ở vị trí #1 trước khi mở hồ sơ này"
+                      >
+                        <span>⏳ Chờ đến lượt (#{item.queuePosition})</span>
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onOpenTicket(t)}
+                      className="h-9 px-3 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-[12px] font-semibold transition-colors cursor-pointer"
+                    >
+                      Chi tiết
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* =========================================================================
           4. WORKSPACE 2 CỘT CÂN ĐỐI (7/12 TRÁI — 5/12 PHẢI)

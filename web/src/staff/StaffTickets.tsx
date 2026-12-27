@@ -1,7 +1,16 @@
 import { useState, useEffect, useMemo } from 'react';
 import { message } from 'antd';
 import { User, statusInfo, sevInfo, priorityInfo } from '../data';
-import { fetchAllStaffTicketsComplete, StaffTicketItem, ApiError, matchesSearch, subscribeWebSocketNotification } from '../services';
+import {
+  fetchAllStaffTicketsComplete,
+  getStaffTicketQueue,
+  startQueuedStaffTicket,
+  StaffTicketItem,
+  StaffQueuedTicketItem,
+  ApiError,
+  matchesSearch,
+  subscribeWebSocketNotification,
+} from '../services';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
 import { formatVnDateTime } from '../utils/datetime';
 import { PriorityBadge } from '../components/StatusBadges';
@@ -27,6 +36,7 @@ interface Props {
 
 type StaffStatusCardKey =
   | 'all'
+  | 'QUEUE'
   | 'ASSIGNED'
   | 'IN_PROGRESS'
   | 'RESOLVED'
@@ -35,6 +45,8 @@ type StaffStatusCardKey =
 
 export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
   const [tickets, setTickets] = useState<StaffTicketItem[]>([]);
+  const [queueItems, setQueueItems] = useState<StaffQueuedTicketItem[]>([]);
+  const [startingQueueId, setStartingQueueId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -48,8 +60,12 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
     setLoading(true);
     setErrorMessage(null);
     try {
-      const list = await fetchAllStaffTicketsComplete();
+      const [list, qList] = await Promise.all([
+        fetchAllStaffTicketsComplete(),
+        getStaffTicketQueue().catch(() => [] as StaffQueuedTicketItem[]),
+      ]);
       setTickets(list);
+      setQueueItems(Array.isArray(qList) ? qList : []);
     } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Không thể tải danh sách hồ sơ được phân công.';
       setErrorMessage(msg);
@@ -58,6 +74,31 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
       setLoading(false);
     }
   }
+
+  async function handleStartQueueHead(ticketId: string) {
+    if (!ticketId || startingQueueId) return;
+    setStartingQueueId(ticketId);
+    try {
+      await startQueuedStaffTicket(ticketId);
+      message.success(`Đã bắt đầu xử lý hồ sơ #${ticketId.slice(0, 8)} (đầu hàng chờ #1).`);
+      await fetchAssignedTickets();
+    } catch (err: any) {
+      message.error(
+        err instanceof ApiError ? err.message : 'Không thể bắt đầu xử lý hồ sơ này.'
+      );
+    } finally {
+      setStartingQueueId(null);
+    }
+  }
+
+  const queueMapByTicketId = useMemo(() => {
+    const m = new Map<string, StaffQueuedTicketItem>();
+    queueItems.forEach((item) => {
+      const tid = item?.ticket?.id || item?.ticket?.ticketId || '';
+      if (tid) m.set(tid, item);
+    });
+    return m;
+  }, [queueItems]);
 
   useEffect(() => {
     fetchAssignedTickets();
@@ -114,11 +155,18 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
     [tickets]
   );
 
-  const filtered = tickets.filter((t) => {
+  const sourceList = useMemo(() => {
+    if (statusF === 'QUEUE') {
+      return queueItems.map((q) => q.ticket);
+    }
+    return tickets;
+  }, [statusF, queueItems, tickets]);
+
+  const filtered = sourceList.filter((t) => {
     const st = normSt(t.status);
     if (onlySos && !hasTicketSosFlag(t)) return false;
 
-    if (statusF !== 'all') {
+    if (statusF !== 'all' && statusF !== 'QUEUE') {
       if (statusF === 'ASSIGNED') {
         if (['IN_PROGRESS', 'COMPLETED', 'RESOLVED', 'CANCELLED', 'REJECTED'].includes(st)) {
           return false;
@@ -317,14 +365,20 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
         </div>
       )}
 
-      {/* 5 Thẻ Đủ Trạng Thái Được Giao Trên Cùng 1 Hàng Ngang (Đã gộp Đã phân công vào Đang xử lý) */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 xl:gap-2.5">
+      {/* 6 Thẻ Đủ Trạng Thái Được Giao (Bổ sung Hàng chờ Priority FIFO) */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 xl:gap-2.5">
         {[
           {
             key: 'all' as StaffStatusCardKey,
             label: 'Tổng được giao',
             val: tickets.length,
             sub: `Hoàn thành: ${completionRate}%`,
+          },
+          {
+            key: 'QUEUE' as StaffStatusCardKey,
+            label: 'Hàng chờ FIFO',
+            val: queueItems.length,
+            sub: 'Ưu tiên SOS trước',
           },
           {
             key: 'IN_PROGRESS' as StaffStatusCardKey,
@@ -628,6 +682,7 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
                 const pi = priorityInfo(t.priority || t.subCategories?.[0]?.priority);
                 const isSos = isTicketActiveSos(t);
                 const isClosedSos = !isSos && hasTicketSosFlag(t);
+                const qEntry = queueMapByTicketId.get(ticketId);
 
                 return (
                   <tr
@@ -639,7 +694,22 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
                   >
                     <td className="relative px-4 py-3.5 whitespace-nowrap">
                       {isSos && <SosLeftAccentBar />}
-                      <TicketIdBadge id={ticketId} isSos={isSos} isClosedSos={isClosedSos} />
+                      <div className="flex flex-col items-start gap-1">
+                        <TicketIdBadge id={ticketId} isSos={isSos} isClosedSos={isClosedSos} />
+                        {qEntry && (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                              qEntry.canStart
+                                ? 'bg-orange-600 text-white border-orange-600'
+                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                            }`}
+                          >
+                            {qEntry.canStart
+                              ? '▶ Đầu hàng chờ #1'
+                              : `⏳ Hàng chờ #${qEntry.queuePosition}`}
+                          </span>
+                        )}
+                      </div>
                     </td>
 
                     <td
@@ -689,13 +759,25 @@ export default function StaffTickets({ currentUser, onOpenTicket }: Props) {
                     </td>
 
                     <td className="px-4 py-3.5 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                      <button
-                        type="button"
-                        onClick={() => onOpenTicket(t)}
-                        className="px-3 py-1 rounded-lg border border-gray-200 bg-gray-50 group-hover:bg-orange-600 group-hover:border-orange-600 group-hover:text-white text-gray-700 text-[11px] font-bold transition-all cursor-pointer"
-                      >
-                        Chi tiết →
-                      </button>
+                      <div className="inline-flex items-center gap-1.5">
+                        {qEntry?.canStart && (
+                          <button
+                            type="button"
+                            disabled={Boolean(startingQueueId)}
+                            onClick={() => handleStartQueueHead(ticketId)}
+                            className="px-2.5 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                          >
+                            {startingQueueId === ticketId ? 'Đang mở...' : '▶ Bắt đầu (#1)'}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onOpenTicket(t)}
+                          className="px-3 py-1 rounded-lg border border-gray-200 bg-gray-50 group-hover:bg-orange-600 group-hover:border-orange-600 group-hover:text-white text-gray-700 text-[11px] font-bold transition-all cursor-pointer"
+                        >
+                          Chi tiết →
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );

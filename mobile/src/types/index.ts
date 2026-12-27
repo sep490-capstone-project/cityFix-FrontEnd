@@ -36,6 +36,15 @@ export interface LocationData {
   lng: number;
 }
 
+export interface MatchedJurisdictionItem {
+  zoneId?: string;
+  zoneName?: string;
+  categoryId?: string;
+  categoryName?: string;
+  managementLevel?: 'WARD' | 'CITY' | 'THIRD_PARTY' | string;
+  [key: string]: any;
+}
+
 export interface AIAnalysis {
   analysisId?: string;
   categoryId?: string;
@@ -58,6 +67,9 @@ export interface AIAnalysis {
   context?: number;
   baseScore?: number;
   finalPriorityScore?: number;
+  resolvedProvince?: string | null;
+  resolvedWard?: string | null;
+  matchedJurisdictions?: MatchedJurisdictionItem[];
 }
 
 export interface ReportDraft {

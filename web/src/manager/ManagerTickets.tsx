@@ -12,6 +12,7 @@ import {
 import { message } from 'antd';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
 import { formatVnDateTime } from '../utils/datetime';
+import { DeptLevelBadge } from '../components/StatusBadges';
 import PageHeader, {
   PAGE_CONTAINER,
   KPI_LABEL,
@@ -288,11 +289,22 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
       <PageHeader
         title="Quản lý hồ sơ"
         badges={
-          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
-            {filtered.length} hồ sơ
-          </span>
+          <>
+            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
+              {filtered.length} hồ sơ
+            </span>
+            {currentUser.managementLevel && (
+              <DeptLevelBadge level={currentUser.managementLevel} />
+            )}
+          </>
         }
-        subtitle="Tra cứu, theo dõi tiến độ các bước xử lý và điều chỉnh hạn chót cho hồ sơ sự cố thuộc đơn vị"
+        subtitle={
+          currentUser.managementLevel === 'CITY'
+            ? 'Phạm vi điều phối: Hồ sơ sự cố Cấp Thành phố (bao gồm các bước phối hợp liên ngành)'
+            : currentUser.managementLevel === 'WARD'
+            ? 'Phạm vi điều phối: Hồ sơ sự cố Cấp Phường / Xã & Đơn vị bên thứ 3'
+            : 'Tra cứu, theo dõi tiến độ các bước xử lý và điều chỉnh hạn chót cho hồ sơ sự cố thuộc đơn vị'
+        }
         actions={
           <>
             <button
@@ -585,7 +597,10 @@ export default function ManagerTickets({ currentUser, onOpenTicket }: Props) {
                   >
                     <td className="relative px-4 py-3.5 whitespace-nowrap">
                       {isSos && <SosLeftAccentBar />}
-                      <TicketIdBadge id={ticketId} isSos={isSos} isClosedSos={isClosedSos} />
+                      <div className="flex flex-col items-start gap-1">
+                        <TicketIdBadge id={ticketId} isSos={isSos} isClosedSos={isClosedSos} />
+                        {t.managementLevel && <DeptLevelBadge level={t.managementLevel} />}
+                      </div>
                     </td>
 
                     <td className="px-4 py-3.5 max-w-[200px]">

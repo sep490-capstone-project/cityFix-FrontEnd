@@ -16,15 +16,23 @@ import {
   UserIcon,
 } from './StaffIcons';
 import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
-import { WorkflowDagGraph } from '../components';
+import { DeptLevelBadge } from '../components/StatusBadges';
+import {
+  WorkflowDagGraph,
+  StepAcceptancePanel,
+  TicketAcceptanceReportPanel,
+} from '../components';
 import {
   StaffTicketItem,
   StaffTicketStepEvidence,
+  StepAcceptanceSubmissionItem,
   createStaffRequest,
   updateStaffTicketStatus,
   submitStaffEvidence,
   getStaffTicketSteps,
   getStaffAssignedTickets,
+  getStaffTicketQueue,
+  startQueuedStaffTicket,
   extractTicketImages,
   getDepartments,
   DepartmentItem,
@@ -32,7 +40,11 @@ import {
   AdminCategory,
   checkStepReadiness,
   getSubStepsByStep,
+  toggleTicketStepSubStep,
+  normalizeTicketStepSubStep,
+  type StaffQueuedTicketItem,
   type SubStepItem,
+  type TicketStepSubStepItem,
   ApiError,
   subscribeWebSocketNotification,
 } from '../services';
@@ -311,6 +323,14 @@ function mergeTicketStepsList(
             Array.isArray(existing.dependsOnStepIds) && existing.dependsOnStepIds.length > 0
               ? existing.dependsOnStepIds
               : st.dependsOnStepIds,
+          subSteps:
+            Array.isArray(existing.subSteps) && existing.subSteps.length > 0
+              ? existing.subSteps
+              : st.subSteps,
+          totalSubSteps:
+            existing.totalSubSteps != null ? existing.totalSubSteps : st.totalSubSteps,
+          completedSubSteps:
+            existing.completedSubSteps != null ? existing.completedSubSteps : st.completedSubSteps,
         });
       } else {
         map.set(key, st);
@@ -360,16 +380,25 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
 
   // Timeline / Evidences list
   const [evidencesList, setEvidencesList] = useState<StaffTicketStepEvidence[]>([]);
-  // V47: Checklist mẫu (SubStep) theo template stepId
+  // V52: Trạng thái hàng chờ Priority FIFO của vé hiện tại
+  const [queueEntry, setQueueEntry] = useState<StaffQueuedTicketItem | null>(null);
+  // V50: Danh sách PDF Nghiệm thu Tầng 1 theo từng bước (ticketStepId)
+  const [stepSubmissionsMap, setStepSubmissionsMap] = useState<
+    Record<string, StepAcceptanceSubmissionItem[]>
+  >({});
+  // V49: Trạng thái loading khi Staff tick/bỏ tick 1 mục checklist
+  const [togglingSubStepKey, setTogglingSubStepKey] = useState<string | null>(null);
+  // V47: Checklist mẫu (SubStep) theo template stepId (chỉ dùng fallback cho vé cũ trước V49)
   const [subStepsByStepId, setSubStepsByStepId] = useState<Record<string, SubStepItem[]>>({});
   const fetchedSubStepIdsRef = useRef<Set<string>>(new Set());
 
-  // V47: Tải checklist mẫu (SubStep) cho các bước có template stepId
+  // V47 fallback: Chỉ tải checklist mẫu cho bước chưa có runtime subSteps (V49 trả sẵn subSteps trong step)
   useEffect(() => {
     const stepList: any[] = Array.isArray(ticket?.steps) ? ticket.steps : [];
     const templateIds: string[] = Array.from(
       new Set<string>(
         stepList
+          .filter((s: any) => !Array.isArray(s?.subSteps) || s.subSteps.length === 0)
           .map((s: any) => String(s?.stepId || s?.templateStepId || s?.step?.stepId || '').trim())
           .filter((id: string) => Boolean(id) && !fetchedSubStepIdsRef.current.has(id)),
       ),
@@ -441,7 +470,14 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
   async function refreshAllTicketSteps() {
     if (!ticketId) return;
     try {
-      const fetched = await getStaffTicketSteps(ticketId);
+      const [fetched, queueList] = await Promise.all([
+        getStaffTicketSteps(ticketId),
+        getStaffTicketQueue().catch(() => [] as StaffQueuedTicketItem[]),
+      ]);
+      const matchedQueue = (Array.isArray(queueList) ? queueList : []).find(
+        (item) => (item?.ticket?.id || item?.ticket?.ticketId) === ticketId
+      );
+      setQueueEntry(matchedQueue || null);
       if (fetched && fetched.length > 0) {
         setTicket((prev) => {
           const mergedSteps = mergeTicketStepsList(fetched, prev.steps);
@@ -625,6 +661,20 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
     const isDone = isStepDoneStatus(statusUpper);
     const isCompleted = statusUpper === 'COMPLETED';
     const hasEvidence = Array.isArray(st?.evidences) && st.evidences.length > 0;
+    const runtimeSubSteps: TicketStepSubStepItem[] = Array.isArray(st?.subSteps)
+      ? st.subSteps
+          .map((sub: any, sIdx: number) => normalizeTicketStepSubStep(sub, sIdx))
+          .sort((a: TicketStepSubStepItem, b: TicketStepSubStepItem) => a.orderIndex - b.orderIndex)
+      : [];
+    const totalSubSteps =
+      runtimeSubSteps.length > 0
+        ? runtimeSubSteps.length
+        : Number(st?.totalSubSteps ?? 0);
+    const completedSubSteps =
+      runtimeSubSteps.length > 0
+        ? runtimeSubSteps.filter((sub) => sub.completed).length
+        : Number(st?.completedSubSteps ?? 0);
+    const hasIncompleteSubSteps = totalSubSteps > 0 && completedSubSteps < totalSubSteps;
 
     // 1. Khóa theo ràng buộc dependsOn (bước tiền đề chưa RESOLVED/COMPLETED)
     const isLockedByDependency = !isDone && readiness.hasDependencies && !readiness.canDoNow;
@@ -645,9 +695,43 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
       statusUpper !== 'IN_PROGRESS' &&
       Boolean(blockingActiveStep);
 
+    // 3. V52: Khóa theo thứ tự Hàng chờ Priority FIFO (chỉ được bắt đầu vé ở vị trí #1)
+    const rawStepQueuePos =
+      st?.queuePosition !== null && st?.queuePosition !== undefined
+        ? Number(st.queuePosition)
+        : null;
+    const effectiveQueuePosition =
+      rawStepQueuePos != null && Number.isFinite(rawStepQueuePos)
+        ? rawStepQueuePos
+        : isMyStep && statusUpper === 'ASSIGNED' && !isLockedByDependency && queueEntry
+        ? queueEntry.queuePosition
+        : null;
+    const isQueuedStep =
+      statusUpper === 'ASSIGNED' &&
+      Boolean(st?.queuedAt || effectiveQueuePosition != null);
+    const isLockedByQueuePosition =
+      !isDone &&
+      isMyStep &&
+      !isLockedByDependency &&
+      !isLockedByActiveStep &&
+      statusUpper !== 'IN_PROGRESS' &&
+      effectiveQueuePosition != null &&
+      effectiveQueuePosition > 1;
+
     const canOperate =
-      isMyStep && !isTicketCompleted && !isCompleted && !isLockedByDependency && !isLockedByActiveStep;
-    const canMarkResolved = canOperate && hasEvidence;
+      isMyStep &&
+      !isTicketCompleted &&
+      !isCompleted &&
+      !isLockedByDependency &&
+      !isLockedByActiveStep &&
+      !isLockedByQueuePosition;
+    const stepSubs = stepSubmissionsMap[stepInstanceId] || [];
+    const hasValidAcceptancePdf = stepSubs.some(
+      (s) => s.status === 'PENDING' || s.status === 'APPROVED'
+    );
+    const canToggleSubStep = canOperate && !isDone && statusUpper === 'IN_PROGRESS';
+    // V50: Bắt buộc đủ 100% checklist + có ít nhất 1 PDF Tầng 1 (PENDING/APPROVED); không còn bắt buộc ảnh bằng chứng
+    const canMarkResolved = canOperate && hasValidAcceptancePdf && !hasIncompleteSubSteps;
 
     let lockReason = '';
     if (!isMyStep) {
@@ -660,6 +744,8 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
     } else if (isLockedByActiveStep && blockingActiveStep) {
       const blockingNo = blockingActiveIndex + 1;
       lockReason = `Đang thực hiện Bước ${blockingNo} ("${getStepTitle(blockingActiveStep, blockingActiveIndex)}") — vui lòng hoàn thành & nộp minh chứng bước hiện tại trước`;
+    } else if (isLockedByQueuePosition) {
+      lockReason = `Hồ sơ đang ở vị trí #${effectiveQueuePosition} trong hàng chờ Priority FIFO — vui lòng bắt đầu hồ sơ đầu hàng chờ (#1) trước`;
     }
 
     return {
@@ -671,8 +757,17 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
       isDone,
       isCompleted,
       hasEvidence,
+      hasValidAcceptancePdf,
+      runtimeSubSteps,
+      totalSubSteps,
+      completedSubSteps,
+      hasIncompleteSubSteps,
+      canToggleSubStep,
       isLockedByDependency,
       isLockedByActiveStep,
+      isLockedByQueuePosition,
+      isQueuedStep,
+      effectiveQueuePosition,
       blockingActiveStep,
       blockingActiveIndex,
       canOperate,
@@ -801,10 +896,18 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
       return;
     }
 
-    if (targetStatus.toUpperCase() === 'RESOLVED' && !access.hasEvidence) {
+    if (targetStatus.toUpperCase() === 'RESOLVED' && access.hasIncompleteSubSteps) {
       setFeedback({
         type: 'error',
-        message: 'Vui lòng tải lên ít nhất 1 minh chứng cho bước này trước khi chuyển sang "Đã giải quyết".',
+        message: `Còn ${access.totalSubSteps - access.completedSubSteps}/${access.totalSubSteps} mục checklist chưa hoàn thành. Vui lòng tick đầy đủ trước khi đánh dấu "Đã giải quyết".`,
+      });
+      return;
+    }
+
+    if (targetStatus.toUpperCase() === 'RESOLVED' && !access.hasValidAcceptancePdf) {
+      setFeedback({
+        type: 'error',
+        message: 'Vui lòng nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1 (PENDING hoặc APPROVED) trước khi chuyển bước sang "Đã giải quyết".',
       });
       return;
     }
@@ -813,13 +916,19 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
     setFeedback(null);
     try {
       const note = `Cập nhật bước "${getStepTitle(activeStep, stepIdx)}" sang ${statusInfo(targetStatus).label}`;
-      const updated = await updateStaffTicketStatus(ticketId, targetStatus, note, stepInstanceId);
+      const isStartingQueueHead =
+        targetStatus.toUpperCase() === 'IN_PROGRESS' &&
+        Boolean(queueEntry?.canStart && queueEntry.queuePosition === 1);
+
+      const updated = isStartingQueueHead
+        ? await startQueuedStaffTicket(ticketId, note)
+        : await updateStaffTicketStatus(ticketId, targetStatus, note, stepInstanceId);
 
       setTicket((prev) => {
         const updatedSteps = (prev.steps || []).map((st) => {
           const sId = getStepInstanceId(st);
           if (sId === stepInstanceId) {
-            return { ...st, status: targetStatus };
+            return { ...st, status: targetStatus, queuedAt: null, queuePosition: null };
           }
           return st;
         });
@@ -843,13 +952,58 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
 
       setFeedback({
         type: 'success',
-        message: `Đã cập nhật trạng thái bước sang "${statusInfo(targetStatus).label}".`,
+        message: isStartingQueueHead
+          ? 'Đã bắt đầu xử lý hồ sơ từ đầu hàng chờ (#1). Thời hạn SLA các bước đã được tính lại.'
+          : `Đã cập nhật trạng thái bước sang "${statusInfo(targetStatus).label}".`,
       });
     } catch (err: any) {
       const msg = err instanceof ApiError ? err.message : 'Cập nhật trạng thái bước thất bại.';
       setFeedback({ type: 'error', message: msg });
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  // Giai đoạn 4 (V49): Tick / bỏ tick mục checklist của bước đang IN_PROGRESS
+  async function handleToggleSubStep(
+    stepInstanceId: string,
+    subStep: TicketStepSubStepItem
+  ) {
+    if (!stepInstanceId || !subStep?.id) return;
+    const key = `${stepInstanceId}:${subStep.id}`;
+    if (togglingSubStepKey) return;
+
+    setTogglingSubStepKey(key);
+    setFeedback(null);
+    try {
+      const updatedItem = await toggleTicketStepSubStep(
+        stepInstanceId,
+        subStep.id,
+        !subStep.completed
+      );
+      setTicket((prev) => {
+        const updatedSteps = (prev.steps || []).map((st) => {
+          if (getStepInstanceId(st) !== stepInstanceId) return st;
+          const nextSubs = (Array.isArray(st.subSteps) ? st.subSteps : []).map((s) =>
+            (s.id || s.subStepId) === subStep.id ? { ...s, ...updatedItem } : s
+          );
+          return {
+            ...st,
+            subSteps: nextSubs,
+            totalSubSteps: nextSubs.length,
+            completedSubSteps: nextSubs.filter((s) => s.completed).length,
+          };
+        });
+        return { ...prev, steps: updatedSteps };
+      });
+    } catch (err: any) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : 'Không thể cập nhật trạng thái mục checklist. Vui lòng thử lại.';
+      setFeedback({ type: 'error', message: msg });
+    } finally {
+      setTogglingSubStepKey(null);
     }
   }
 
@@ -951,6 +1105,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
             <span className="font-mono-cf px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
               #{ticketId.slice(0, 8)}
             </span>
+            {ticket.managementLevel && <DeptLevelBadge level={ticket.managementLevel} />}
             <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${si.cls}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${si.dot}`} />
               {si.label}
@@ -1192,8 +1347,17 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                     isDone,
                     isCompleted,
                     hasEvidence,
+                    hasValidAcceptancePdf,
+                    runtimeSubSteps,
+                    totalSubSteps,
+                    completedSubSteps,
+                    hasIncompleteSubSteps,
+                    canToggleSubStep,
                     isLockedByDependency,
                     isLockedByActiveStep,
+                    isLockedByQueuePosition,
+                    isQueuedStep,
+                    effectiveQueuePosition,
                     blockingActiveStep,
                     blockingActiveIndex,
                     canOperate,
@@ -1202,9 +1366,14 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                   } = access;
                   const stInfo = statusInfo(st.status || 'PENDING');
                   const isLockedForMe =
-                    isMyStep && !isDone && !isCompleted && (isLockedByDependency || isLockedByActiveStep);
-                  const needsEvidenceHint =
-                    canOperate && !isDone && !hasEvidence && statusUpper === 'IN_PROGRESS';
+                    isMyStep &&
+                    !isDone &&
+                    !isCompleted &&
+                    (isLockedByDependency || isLockedByActiveStep || isLockedByQueuePosition);
+                  const needsPdfHint =
+                    canOperate && !isDone && !hasValidAcceptancePdf && statusUpper === 'IN_PROGRESS';
+                  const needsChecklistHint =
+                    canOperate && !isDone && hasIncompleteSubSteps && statusUpper === 'IN_PROGRESS';
 
                   const nodeClass = isDone
                     ? 'bg-emerald-600 text-white border-emerald-600'
@@ -1241,6 +1410,8 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                         .join(', ')}`
                     : isLockedByActiveStep && blockingActiveStep
                     ? `Chờ xong B${blockingActiveIndex + 1}`
+                    : isLockedByQueuePosition
+                    ? `Hàng chờ #${effectiveQueuePosition} — Cần bắt đầu hồ sơ #1 trước`
                     : '';
 
                   return (
@@ -1281,6 +1452,21 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                 {isMyStep && (
                                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
                                     Của bạn
+                                  </span>
+                                )}
+                                {isQueuedStep && (
+                                  <span
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                      effectiveQueuePosition === 1
+                                        ? 'bg-orange-600 text-white border-orange-600'
+                                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                                    }`}
+                                    title="SLA chỉ bắt đầu tính khi bạn bấm Bắt đầu thực hiện"
+                                  >
+                                    {effectiveQueuePosition != null
+                                      ? `⏳ Hàng chờ #${effectiveQueuePosition}`
+                                      : '⏳ Đang xếp hàng chờ'}
+                                    {' · SLA tính khi bắt đầu'}
                                   </span>
                                 )}
                               </div>
@@ -1368,8 +1554,135 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                             </span>
                           </div>
 
-                          {/* V47: Checklist hướng dẫn thực hiện (SubStep) */}
+                          {/* V49: Checklist thực thi tương tác (tick/bỏ tick) — fallback V47 chỉ đọc cho vé cũ */}
                           {(() => {
+                            if (runtimeSubSteps.length > 0) {
+                              const allChecked =
+                                totalSubSteps > 0 && completedSubSteps >= totalSubSteps;
+                              return (
+                                <div
+                                  className={`rounded-xl border px-3.5 py-3 space-y-2 ${
+                                    allChecked
+                                      ? 'bg-emerald-50/60 border-emerald-200/80'
+                                      : 'bg-sky-50/70 border-sky-200/80'
+                                  }`}
+                                >
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <p
+                                      className={`text-[11.5px] font-bold ${
+                                        allChecked ? 'text-emerald-900' : 'text-sky-900'
+                                      }`}
+                                    >
+                                      Checklist thực thi
+                                    </p>
+                                    <span
+                                      className={`text-[10.5px] font-bold px-2 py-0.5 rounded-full border ${
+                                        allChecked
+                                          ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                          : 'bg-white text-sky-800 border-sky-200'
+                                      }`}
+                                    >
+                                      {completedSubSteps}/{totalSubSteps} hoàn thành
+                                    </span>
+                                  </div>
+
+                                  {isMyStep &&
+                                    !isDone &&
+                                    !isLockedForMe &&
+                                    statusUpper !== 'IN_PROGRESS' && (
+                                      <p className="text-[11px] text-sky-700 font-medium">
+                                        Bấm <strong>«Bắt đầu thực hiện»</strong> để mở khóa tick hoàn thành từng mục checklist.
+                                      </p>
+                                    )}
+
+                                  <div className="space-y-1.5">
+                                    {runtimeSubSteps.map((sub, subIdx) => {
+                                      const toggleKey = `${stepInstanceId}:${sub.id}`;
+                                      const isBusy = togglingSubStepKey === toggleKey;
+                                      return (
+                                        <button
+                                          key={sub.id || subIdx}
+                                          type="button"
+                                          disabled={!canToggleSubStep || Boolean(togglingSubStepKey)}
+                                          onClick={() => handleToggleSubStep(stepInstanceId, sub)}
+                                          className={`w-full text-left rounded-lg border px-2.5 py-2 flex items-start gap-2.5 transition-colors ${
+                                            sub.completed
+                                              ? 'bg-white/90 border-emerald-200/80'
+                                              : 'bg-white border-slate-200/90'
+                                          } ${
+                                            canToggleSubStep
+                                              ? 'cursor-pointer hover:border-orange-300'
+                                              : 'cursor-default opacity-85'
+                                          }`}
+                                          title={
+                                            canToggleSubStep
+                                              ? sub.completed
+                                                ? 'Bấm để bỏ đánh dấu hoàn thành'
+                                                : 'Bấm để đánh dấu đã hoàn thành'
+                                              : undefined
+                                          }
+                                        >
+                                          <span
+                                            className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center flex-shrink-0 border transition-colors ${
+                                              isBusy
+                                                ? 'border-orange-400 bg-orange-50'
+                                                : sub.completed
+                                                ? 'bg-emerald-600 border-emerald-600 text-white'
+                                                : canToggleSubStep
+                                                ? 'border-slate-300 bg-white'
+                                                : 'border-slate-200 bg-slate-100'
+                                            }`}
+                                          >
+                                            {isBusy ? (
+                                              <span className="w-2.5 h-2.5 rounded-full border-2 border-orange-500 border-t-transparent animate-spin" />
+                                            ) : sub.completed ? (
+                                              <CheckIcon className="w-3 h-3 text-white" />
+                                            ) : null}
+                                          </span>
+
+                                          <div className="min-w-0 flex-1">
+                                            <div className="text-[12px] leading-snug">
+                                              <span className="font-mono-cf text-[11px] font-bold text-slate-400 mr-1.5">
+                                                {sub.orderIndex || subIdx + 1}.
+                                              </span>
+                                              <span
+                                                className={`font-semibold ${
+                                                  sub.completed
+                                                    ? 'line-through text-slate-400'
+                                                    : 'text-slate-800'
+                                                }`}
+                                              >
+                                                {sub.title}
+                                              </span>
+                                              {sub.description ? (
+                                                <span className="text-slate-500">
+                                                  {' '}
+                                                  — {sub.description}
+                                                </span>
+                                              ) : null}
+                                            </div>
+
+                                            {sub.completed &&
+                                              (sub.completedAt || sub.completedByName) && (
+                                                <p className="text-[10.5px] text-emerald-700 mt-0.5">
+                                                  ✓ Đã hoàn thành
+                                                  {sub.completedAt
+                                                    ? ` lúc ${formatVnDateTime(sub.completedAt)}`
+                                                    : ''}
+                                                  {sub.completedByName
+                                                    ? ` · ${sub.completedByName}`
+                                                    : ''}
+                                                </p>
+                                              )}
+                                          </div>
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              );
+                            }
+
                             const tplId = String(
                               (st as any).stepId ||
                                 (st as any).templateStepId ||
@@ -1377,9 +1690,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                 '',
                             ).trim();
                             const stepChecklist: SubStepItem[] =
-                              Array.isArray((st as any).subSteps) && (st as any).subSteps.length > 0
-                                ? (st as any).subSteps
-                                : tplId && Array.isArray(subStepsByStepId[tplId])
+                              tplId && Array.isArray(subStepsByStepId[tplId])
                                 ? subStepsByStepId[tplId]
                                 : [];
                             if (stepChecklist.length === 0) return null;
@@ -1439,6 +1750,23 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                             </div>
                           )}
 
+                          {/* V50: Khu vực Nghiệm thu Tầng 1 (PDF theo bước) */}
+                          {stepInstanceId && (
+                            <StepAcceptancePanel
+                              stepId={stepInstanceId}
+                              stepName={getStepTitle(st, i)}
+                              stepStatus={st.status}
+                              role="STAFF"
+                              currentUserId={currentUser.userId}
+                              isMyStep={isMyStep}
+                              isChecklistComplete={!hasIncompleteSubSteps}
+                              onSubmissionsLoaded={(sid, list) =>
+                                setStepSubmissionsMap((prev) => ({ ...prev, [sid]: list }))
+                              }
+                              onChanged={refreshAllTicketSteps}
+                            />
+                          )}
+
                           {/* Thanh thao tác — chỉ hiện trên bước thuộc bạn khi đã mở khóa (hoặc đã duyệt hoàn thành) */}
                           {isMyStep && (
                             isCompleted ? (
@@ -1447,13 +1775,19 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                 <span>Đã duyệt hoàn thành</span>
                               </div>
                             ) : isLockedForMe ? (
-                              /* Bước chưa mở khóa: ẩn toàn bộ nút/dropdown thừa để thẻ gọn đẹp; chỉ hiện 1 dòng gọn nếu khóa do bước đang làm khác */
-                              isLockedByActiveStep && shortLockMessage ? (
+                              /* Bước chưa mở khóa: hiển thị 1 dòng gọn nếu khóa do bước đang làm khác hoặc thứ tự hàng chờ FIFO */
+                              (isLockedByActiveStep || isLockedByQueuePosition) && shortLockMessage ? (
                                 <div
-                                  className="pt-2.5 border-t border-slate-100 inline-flex items-center gap-1.5 text-[11.5px] font-medium text-slate-500 w-full"
+                                  className={`pt-2.5 border-t border-slate-100 inline-flex items-center gap-1.5 text-[11.5px] font-medium w-full ${
+                                    isLockedByQueuePosition ? 'text-amber-700' : 'text-slate-500'
+                                  }`}
                                   title={lockReason}
                                 >
-                                  <LockIcon className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                                  <LockIcon
+                                    className={`w-3.5 h-3.5 flex-shrink-0 ${
+                                      isLockedByQueuePosition ? 'text-amber-600' : 'text-slate-400'
+                                    }`}
+                                  />
                                   <span>{shortLockMessage}</span>
                                 </div>
                               ) : null
@@ -1485,7 +1819,11 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                       title={
                                         canMarkResolved
                                           ? 'Đánh dấu bước này đã giải quyết để gửi quản lý duyệt'
-                                          : 'Vui lòng tải lên ít nhất 1 minh chứng trước khi đánh dấu đã giải quyết'
+                                          : !hasValidAcceptancePdf && hasIncompleteSubSteps
+                                          ? 'Vui lòng hoàn thành 100% checklist và nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1'
+                                          : hasIncompleteSubSteps
+                                          ? `Còn ${totalSubSteps - completedSubSteps}/${totalSubSteps} mục checklist chưa hoàn thành`
+                                          : 'Vui lòng nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1 trước khi đánh dấu đã giải quyết'
                                       }
                                     >
                                       <CheckIcon className="w-3.5 h-3.5 text-white" />
@@ -1493,13 +1831,25 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                     </button>
                                   )}
 
-                                  {needsEvidenceHint && (
+                                  {needsPdfHint && (
                                     <span
-                                      className="inline-flex items-center gap-1.5 text-[11px] text-orange-600 font-medium"
-                                      title="Tải minh chứng trước khi nhấn Đã giải quyết"
+                                      className="inline-flex items-center gap-1.5 text-[11px] text-indigo-700 font-semibold"
+                                      title="Nộp ít nhất 1 PDF Nghiệm thu Tầng 1 trước khi nhấn Đã giải quyết"
                                     >
-                                      <span className="w-1.5 h-1.5 rounded-full bg-orange-500" />
-                                      <span>Thiếu minh chứng</span>
+                                      <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
+                                      <span>Thiếu PDF Tầng 1</span>
+                                    </span>
+                                  )}
+
+                                  {needsChecklistHint && (
+                                    <span
+                                      className="inline-flex items-center gap-1.5 text-[11px] text-amber-700 font-medium"
+                                      title="Hoàn thành toàn bộ checklist trước khi nhấn Đã giải quyết"
+                                    >
+                                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                      <span>
+                                        Còn {totalSubSteps - completedSubSteps}/{totalSubSteps} checklist
+                                      </span>
                                     </span>
                                   )}
                                 </div>
@@ -1545,6 +1895,25 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
               </div>
             )}
           </div>
+
+          {/* V50: NGHỊEM THU TẦNG 2 — BIÊN BẢN TỔNG HỒ SƠ (STAFF XÁC NHẬN / KHIẾU NẠI) */}
+          {ticketId && (
+            <TicketAcceptanceReportPanel
+              ticketId={ticketId}
+              ticketStatus={ticket.status}
+              allStepsCompleted={
+                allSteps.length > 0 &&
+                allSteps.every((s) => String(s.status || '').toUpperCase() === 'COMPLETED')
+              }
+              completedStepsCount={
+                allSteps.filter((s) => String(s.status || '').toUpperCase() === 'COMPLETED').length
+              }
+              totalStepsCount={allSteps.length}
+              role="STAFF"
+              currentUserId={currentUser.userId}
+              onChanged={refreshAllTicketSteps}
+            />
+          )}
 
           {/* 2. TỔNG HỢP TOÀN BỘ MINH CHỨNG HIỆN TRƯỜNG */}
           <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-4 shadow-xs">

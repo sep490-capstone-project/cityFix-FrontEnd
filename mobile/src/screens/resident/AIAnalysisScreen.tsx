@@ -4,6 +4,7 @@ import {
   analyzeReportImage,
   isVideoUrl,
   getMediaThumbnailUrl,
+  formatManagementLevel,
 } from '../../api';
 import {
   View,
@@ -100,10 +101,22 @@ useEffect(() => {
 
       console.log('🤖 Calling analyzeReportImage...');
 
+      // V52: Truyền kèm tọa độ GPS đã chọn ở Bước 2 để BE đối chiếu PostGIS & phân cấp quản lý
+      const coords =
+        draft.location &&
+        Number.isFinite(draft.location.lat) &&
+        Number.isFinite(draft.location.lng)
+          ? {
+              latitude: draft.location.lat,
+              longitude: draft.location.lng,
+            }
+          : undefined;
+
       // GỌI AI BACKEND THẬT
       const result = await analyzeReportImage(
         imageUrl,
-        accessToken
+        accessToken,
+        coords
       );
 
       console.log('✅ AI RESULT:', result);
@@ -170,6 +183,11 @@ useEffect(() => {
               (subCatNames.length > 0 ? subCatNames.join(', ') : 'Sự cố hạ tầng'),
           priority: effectivePriority,
           severity: effectivePriority,
+          resolvedProvince: result.resolvedProvince ?? null,
+          resolvedWard: result.resolvedWard ?? null,
+          matchedJurisdictions: Array.isArray(result.matchedJurisdictions)
+            ? result.matchedJurisdictions
+            : [],
         },
         userCategoryId: invalidIssue ? null : result.categoryId || effectiveSubCatId || null,
         userSubCategoryId: invalidIssue ? null : effectiveSubCatId,
@@ -442,6 +460,172 @@ useEffect(() => {
                   </View>
                 </View>
               ) : null}
+
+              {/* V52: Ngữ cảnh khu vực ghi nhận sự cố (thân thiện với người dân, khử trùng lặp zoneId) */}
+              {(() => {
+                const resolvedAddr = [
+                  draft.aiAnalysis?.resolvedWard,
+                  draft.aiAnalysis?.resolvedProvince,
+                ]
+                  .filter(Boolean)
+                  .join(', ');
+                const rawJurisdictions = Array.isArray(draft.aiAnalysis?.matchedJurisdictions)
+                  ? draft.aiAnalysis.matchedJurisdictions
+                  : [];
+
+                const normalizeZoneText = (s?: string | null) =>
+                  String(s || '')
+                    .trim()
+                    .toLowerCase()
+                    .replace(/^(phường|p\.|xã|x\.|thị trấn|tt\.)\s+/i, '')
+                    .replace(/\s+/g, ' ');
+
+                const levelRank = (lv?: string | null) => {
+                  const u = String(lv || '').trim().toUpperCase();
+                  if (u === 'CITY') return 3;
+                  if (u === 'THIRD_PARTY') return 2;
+                  if (u === 'WARD') return 1;
+                  return 0;
+                };
+
+                // Khử trùng lặp theo zoneId / zoneName (BE có thể trả nhiều dòng cùng 1 zoneId cho nhiều danh mục)
+                const dedupedMap = new Map<
+                  string,
+                  { key: string; zoneName: string; managementLevel: string }
+                >();
+                let highestLevel = '';
+
+                rawJurisdictions.forEach((j: any, idx: number) => {
+                  const zName = String(j?.zoneName || j?.name || '').trim();
+                  const lv = String(
+                    j?.managementLevel || j?.level || j?.jurisdictionLevel || ''
+                  )
+                    .trim()
+                    .toUpperCase();
+                  if (levelRank(lv) > levelRank(highestLevel)) {
+                    highestLevel = lv;
+                  }
+                  if (!zName) return;
+
+                  const dedupeKey = String(j?.zoneId || normalizeZoneText(zName) || idx);
+                  const existing = dedupedMap.get(dedupeKey);
+                  if (!existing || levelRank(lv) > levelRank(existing.managementLevel)) {
+                    dedupedMap.set(dedupeKey, {
+                      key: dedupeKey,
+                      zoneName: zName,
+                      managementLevel: lv || existing?.managementLevel || '',
+                    });
+                  }
+                });
+
+                const normWard = normalizeZoneText(draft.aiAnalysis?.resolvedWard);
+                // Chỉ hiện chip tuyến đường / khu vực đặc thù khác với tên Phường đã hiện ở dòng địa chỉ
+                const specificZones = Array.from(dedupedMap.values()).filter(
+                  (item) => !normWard || normalizeZoneText(item.zoneName) !== normWard
+                );
+
+                const friendlyLevelLabel = (() => {
+                  if (highestLevel === 'CITY') return 'Cấp Thành phố';
+                  if (highestLevel === 'THIRD_PARTY') return 'Đơn vị chuyên trách';
+                  if (highestLevel === 'WARD') return 'Cấp Phường / Xã';
+                  return formatManagementLevel(highestLevel);
+                })();
+
+                if (!resolvedAddr && specificZones.length === 0 && !friendlyLevelLabel) {
+                  return null;
+                }
+
+                return (
+                  <View
+                    style={{
+                      marginHorizontal: 16,
+                      marginTop: 12,
+                      padding: 12,
+                      backgroundColor: '#f8fafc',
+                      borderWidth: 1,
+                      borderColor: '#e2e8f0',
+                      borderRadius: 12,
+                      gap: 6,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Ionicons name="location" size={14} color="#ea580c" />
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', flex: 1 }}>
+                        Khu vực ghi nhận sự cố
+                      </Text>
+                      {friendlyLevelLabel ? (
+                        <View
+                          style={{
+                            paddingHorizontal: 8,
+                            paddingVertical: 2,
+                            borderRadius: 999,
+                            backgroundColor:
+                              highestLevel === 'CITY'
+                                ? '#fff7ed'
+                                : highestLevel === 'THIRD_PARTY'
+                                ? '#f5f3ff'
+                                : '#ecfdf5',
+                            borderWidth: 1,
+                            borderColor:
+                              highestLevel === 'CITY'
+                                ? '#fed7aa'
+                                : highestLevel === 'THIRD_PARTY'
+                                ? '#ddd6fe'
+                                : '#a7f3d0',
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 10,
+                              fontWeight: '700',
+                              color:
+                                highestLevel === 'CITY'
+                                  ? '#c2410c'
+                                  : highestLevel === 'THIRD_PARTY'
+                                  ? '#6d28d9'
+                                  : '#047857',
+                            }}
+                          >
+                            {friendlyLevelLabel}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
+
+                    {resolvedAddr ? (
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a' }}>
+                        {resolvedAddr}
+                      </Text>
+                    ) : null}
+
+                    {specificZones.length > 0 ? (
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 }}>
+                        {specificZones.slice(0, 3).map((item, idx) => (
+                          <View
+                            key={`${item.key}-${idx}`}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                              gap: 4,
+                              paddingHorizontal: 8,
+                              paddingVertical: 3,
+                              borderRadius: 6,
+                              backgroundColor: '#ffffff',
+                              borderWidth: 1,
+                              borderColor: '#cbd5e1',
+                            }}
+                          >
+                            <Ionicons name="map-outline" size={11} color="#64748b" />
+                            <Text style={{ fontSize: 11, fontWeight: '600', color: '#334155' }}>
+                              {item.zoneName}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    ) : null}
+                  </View>
+                );
+              })()}
 
               <View style={styles.resultRowsList}>
                 {/* 1. Danh mục sự cố (hỗ trợ cả 1 hoặc nhiều danh mục AI nhận diện) */}

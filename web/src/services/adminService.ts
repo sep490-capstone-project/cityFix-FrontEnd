@@ -3,6 +3,7 @@ import { getAccessToken } from './auth';
 import { Ticket, TicketHistory, Department, Severity, DangerLevel, StatusKey } from '../data';
 import { getDepartments, DepartmentItem, normalizeManagementLevel } from './departments';
 import type { SubStepItem } from './workflows';
+import type { TicketStepSubStepItem } from './staff';
 import { getRoutingRules, RoutingRuleItem } from './routingRules';
 import { formatVnDateTime } from '../utils/datetime';
 
@@ -52,7 +53,14 @@ export interface AdminTicketStepItem {
   startedAt?: string;
   completedAt?: string;
   deadline?: string;
+  queuedAt?: string | null;
+  queuePosition?: number | null;
+  createdByManager?: string | null;
+  createdByManagerId?: string | null;
   notes?: string;
+  subSteps?: TicketStepSubStepItem[];
+  totalSubSteps?: number;
+  completedSubSteps?: number;
   evidences?: Array<{
     id?: string;
     imageUrl?: string;
@@ -121,6 +129,8 @@ export interface AdminTicketItem {
   departmentName?: string;
   assigneeId?: string;
   assigneeName?: string;
+  managementLevel?: 'WARD' | 'CITY' | 'THIRD_PARTY' | string;
+  jurisdictionZoneId?: string | null;
 }
 
 export interface AdminTicketDetailResponse extends AdminTicketItem {
@@ -846,6 +856,8 @@ export function mapAdminTicketToUiTicket(t: AdminTicketItem | AdminTicketDetailR
     updatedAt: formatVnDateTime(t.updatedAt || t.createdAt, ''),
     isLifeThreatening: isSOS,
     needsManualReview: Boolean(t.needsManualReview),
+    managementLevel: t.managementLevel ? normalizeManagementLevel(t.managementLevel) : undefined,
+    jurisdictionZoneId: t.jurisdictionZoneId ?? null,
     reporterName: t.isAnonymous ? 'Người dân ẩn danh' : (t.creatorFullName || 'Người dân'),
     reporterPhone: t.isAnonymous ? 'Ẩn danh' : (t.creatorPhoneNumber || '—'),
     reporterEmail: detail.creatorEmail || undefined,

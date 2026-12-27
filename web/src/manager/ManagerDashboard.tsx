@@ -20,7 +20,7 @@ import { getDepartmentById } from '../services/departments';
 import { message } from 'antd';
 import { downloadCsvFile, downloadExcelReport } from '../utils/exportFile';
 import { formatVnDateTime, formatVnTime } from '../utils/datetime';
-import { PriorityBadge } from '../components/StatusBadges';
+import { PriorityBadge, DeptLevelBadge } from '../components/StatusBadges';
 import PageHeader, {
   PAGE_CONTAINER,
   SECTION_TITLE,
@@ -561,6 +561,9 @@ export default function ManagerDashboard({
               <BuildingIcon className="w-3.5 h-3.5 text-orange-600" />
               {departmentLabel || 'Cơ quan phụ trách'}
             </span>
+            {currentUser.managementLevel && (
+              <DeptLevelBadge level={currentUser.managementLevel} />
+            )}
             {activeSosTickets.length > 0 && <SosBadge size="sm" />}
           </>
         }
@@ -939,6 +942,7 @@ export default function ManagerDashboard({
                       <div className="flex items-center gap-2 flex-wrap">
                         {/* Cột #ID cố định độ rộng w-[96px] -> thông tin kế bên thẳng hàng tuyệt đối */}
                         <TicketIdBadge id={ticketId} isSos={isSos} isClosedSos={isClosedSos} />
+                        {t.managementLevel && <DeptLevelBadge level={t.managementLevel} />}
 
                         {assigneeDisplay ? (
                           <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">

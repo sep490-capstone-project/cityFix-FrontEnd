@@ -11,6 +11,8 @@ const ROLE_ID_MAP: Record<string, string> = {
   MANAGER: '16051abf-4590-4e8b-b5a1-f65f98221c5c',
 };
 
+export type ManagerManagementLevel = 'WARD' | 'CITY';
+
 export interface AdminUser {
   id?: string;
   userId?: string;
@@ -23,6 +25,7 @@ export interface AdminUser {
   address?: string;
   roleId?: string;
   role?: 'ADMIN' | 'MANAGER' | 'STAFF' | 'RESIDENT' | string;
+  managementLevel?: ManagerManagementLevel | string | null;
   departmentId?: string;
   departmentIds?: string[];
   departments?: any[];
@@ -48,6 +51,7 @@ export interface CreateAdminUserPayload {
   address: string;
   roleId?: string;
   role?: string;
+  managementLevel?: ManagerManagementLevel | null;
   departmentId?: string;
   departmentIds?: string[];
   specialtyIds?: string[];
@@ -65,6 +69,7 @@ export interface UpdateAdminUserPayload {
   address: string;
   roleId?: string;
   role?: string;
+  managementLevel?: ManagerManagementLevel | null;
   departmentId?: string;
   departmentIds?: string[];
   specialtyIds?: string[];
@@ -110,6 +115,10 @@ async function adminUserRequest<T>(
       'Đơn vị bên thứ 3 (THIRD_PARTY) chỉ được phép có tối đa 1 tài khoản Đội (STAFF) đang hoạt động.';
   } else if (errorCode === 'SPECIALTY_NOT_FOUND') {
     message = payload?.message || 'Chuyên môn đã chọn không tồn tại hoặc đã bị vô hiệu hóa.';
+  } else if (errorCode === 'VALIDATION_ERROR') {
+    message =
+      payload?.message ||
+      'Dữ liệu không hợp lệ. Vui lòng kiểm tra lại Cấp quản lý (WARD/CITY) và danh sách Cơ quan phụ trách.';
   }
 
   if (!response.ok || (payload && payload.success === false)) {
@@ -152,6 +161,11 @@ export async function createAdminUser(
     departmentIds = rawDeptIds;
   }
 
+  const resolvedRole = String(payload.role || '').trim().toUpperCase();
+  const isManagerRole =
+    resolvedRole === 'MANAGER' || payload.roleId === ROLE_ID_MAP.MANAGER;
+  const normalizedLevel = String(payload.managementLevel || '').trim().toUpperCase();
+
   const reqBody: Record<string, any> = {
     email: payload.email.trim(),
     password: payload.password || 'password123',
@@ -161,6 +175,9 @@ export async function createAdminUser(
     ward: payload.ward.trim(),
     address: payload.address.trim(),
     roleId: payload.roleId || ROLE_ID_MAP[payload.role || 'STAFF'],
+    managementLevel: isManagerRole
+      ? (normalizedLevel === 'CITY' ? 'CITY' : 'WARD')
+      : null,
     status: payload.status || 'ACTIVE',
     isDispatcher: Boolean(payload.isDispatcher),
   };
@@ -212,6 +229,11 @@ export async function updateAdminUser(
     departmentIds = rawDeptIds;
   }
 
+  const resolvedRole = String(payload.role || '').trim().toUpperCase();
+  const isManagerRole =
+    resolvedRole === 'MANAGER' || payload.roleId === ROLE_ID_MAP.MANAGER;
+  const normalizedLevel = String(payload.managementLevel || '').trim().toUpperCase();
+
   const reqBody: Record<string, any> = {
     ...(payload.email ? { email: payload.email.trim() } : {}),
     fullName: payload.fullName.trim(),
@@ -220,6 +242,9 @@ export async function updateAdminUser(
     ward: payload.ward.trim(),
     address: payload.address.trim(),
     roleId: payload.roleId || undefined,
+    managementLevel: isManagerRole
+      ? (normalizedLevel === 'CITY' ? 'CITY' : 'WARD')
+      : null,
     status: payload.status || 'ACTIVE',
     isDispatcher: Boolean(payload.isDispatcher),
   };
