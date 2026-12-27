@@ -18,6 +18,7 @@ import {
   formatVietnamDate,
   formatVietnamTime,
   formatShortTicketCode,
+  formatManagementLevel,
 } from '../../api';
 import { ReportDraft, CATEGORIES } from '../../types';
 import { Haptics } from '../../utils/haptics';
@@ -137,7 +138,14 @@ export default function SuccessScreen({
   };
   const severityInfo = severityMap[severityRaw] || severityMap.LOW;
 
-  // 8. Trạng thái hồ sơ báo cáo
+  // 8. Trạng thái hồ sơ báo cáo & Cấp quản lý (V53)
+  const ticketStatusUpper = String(ticket?.status || '').toUpperCase();
+  const isAutoRouted =
+    !isUpvote &&
+    (ticketStatusUpper === 'ASSIGNED' || ticketStatusUpper === 'IN_PROGRESS') &&
+    Array.isArray(ticket?.steps) &&
+    ticket.steps.length > 0;
+  const managementLevelLabel = formatManagementLevel(ticket?.managementLevel);
   const stInfo = isUpvote
     ? {
         statusText: 'ĐANG THEO DÕI',
@@ -223,7 +231,17 @@ export default function SuccessScreen({
             <Text style={styles.heroSubText}>
               {isUpvote
                 ? 'Bạn đã theo dõi sự cố này. Mức độ ưu tiên xử lý sẽ được tăng cường.'
-                : 'Cảm ơn bạn đã phản ánh sự cố. Báo cáo đã được tiếp nhận và đang được điều phối xử lý.'}
+                : isAutoRouted
+                ? `Hệ thống đã tự động định tuyến${
+                    managementLevelLabel ? ` (${managementLevelLabel})` : ''
+                  }, kích hoạt quy trình xử lý (${ticket.steps.length} bước) và phân công Đội hiện trường ngay lập tức.`
+                : subCategoryNames.length > 1
+                ? `Phản ánh gồm ${subCategoryNames.length} hạng mục sự cố, đã được chuyển đến Quản lý điều phối${
+                    managementLevelLabel ? ` (${managementLevelLabel})` : ''
+                  } để kiểm duyệt và phân công phối hợp.`
+                : `Cảm ơn bạn đã phản ánh sự cố. Hồ sơ đã được chuyển đến Quản lý điều phối${
+                    managementLevelLabel ? ` (${managementLevelLabel})` : ''
+                  } để xem xét và phân công xử lý.`}
             </Text>
           </View>
 
@@ -317,6 +335,45 @@ export default function SuccessScreen({
                 <Text style={styles.gridValue} numberOfLines={2}>
                   {agencyName}
                 </Text>
+                {managementLevelLabel ? (
+                  <View
+                    style={{
+                      alignSelf: 'flex-start',
+                      marginTop: 4,
+                      paddingHorizontal: 7,
+                      paddingVertical: 2,
+                      borderRadius: 6,
+                      backgroundColor:
+                        String(ticket?.managementLevel || '').toUpperCase() === 'CITY'
+                          ? '#fff7ed'
+                          : String(ticket?.managementLevel || '').toUpperCase() === 'THIRD_PARTY'
+                          ? '#faf5ff'
+                          : '#f1f5f9',
+                      borderWidth: 1,
+                      borderColor:
+                        String(ticket?.managementLevel || '').toUpperCase() === 'CITY'
+                          ? '#fed7aa'
+                          : String(ticket?.managementLevel || '').toUpperCase() === 'THIRD_PARTY'
+                          ? '#e9d5ff'
+                          : '#cbd5e1',
+                    }}
+                  >
+                    <Text
+                      style={{
+                        fontSize: 10,
+                        fontWeight: '700',
+                        color:
+                          String(ticket?.managementLevel || '').toUpperCase() === 'CITY'
+                            ? '#c2410c'
+                            : String(ticket?.managementLevel || '').toUpperCase() === 'THIRD_PARTY'
+                            ? '#7e22ce'
+                            : '#475569',
+                      }}
+                    >
+                      {managementLevelLabel}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
 
               {/* 3. Độ ưu tiên */}

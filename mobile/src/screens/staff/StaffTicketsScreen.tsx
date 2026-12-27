@@ -11,16 +11,21 @@ import {
   Image,
   TextInput,
   Animated,
+  Alert,
 } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { AuthUser } from '../LoginScreen';
 import {
   getStaffAssignedTickets,
+  getStaffTicketQueue,
+  startQueuedStaffTicket,
+  StaffQueuedTicketItem,
   getLifeThreateningTickets,
   ReportedTicket,
   mapBackendStatus,
   getMediaThumbnailUrl,
   formatVietnamDate,
+  formatShortTicketCode,
 } from '../../api';
 import { subscribeMobileNotifications } from '../../services/websocket';
 
@@ -34,10 +39,11 @@ interface Props {
   };
 }
 
-type FilterKey = 'all' | 'processing' | 'received' | 'done' | 'cancelled';
+type FilterKey = 'all' | 'queue' | 'processing' | 'received' | 'done' | 'cancelled';
 
 const FILTERS: { key: FilterKey; label: string }[] = [
   { key: 'all', label: 'Tất cả' },
+  { key: 'queue', label: 'Hàng chờ' },
   { key: 'received', label: 'Đã phân công' },
   { key: 'processing', label: 'Đang xử lý' },
   { key: 'done', label: 'Hoàn thành' },
@@ -104,7 +110,7 @@ function getCategoryIcon(catName?: string): any {
 }
 
 function matchesStaffFilter(status: string | undefined, key: FilterKey): boolean {
-  if (key === 'all') return true;
+  if (key === 'all' || key === 'queue') return true;
   const upper = (status || '').trim().toUpperCase();
   if (key === 'received') {
     return upper === 'INITIATED' || upper === 'OPEN' || upper === 'ASSIGNED';
@@ -125,6 +131,8 @@ export default function StaffTicketsScreen({ navigate, authUser, openTicket, fil
   const [filter, setFilter] = useState<FilterKey>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [tickets, setTickets] = useState<ReportedTicket[]>([]);
+  const [queueItems, setQueueItems] = useState<StaffQueuedTicketItem[]>([]);
+  const [startingQueueId, setStartingQueueId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -135,10 +143,15 @@ export default function StaffTicketsScreen({ navigate, authUser, openTicket, fil
       else setLoading(true);
       setError(null);
 
-      const [res, sosRes] = await Promise.allSettled([
+      const [res, queueRes, sosRes] = await Promise.allSettled([
         getStaffAssignedTickets(null, 'all', 0, 50),
+        getStaffTicketQueue(),
         getLifeThreateningTickets(null, 0, 20),
       ]);
+
+      if (queueRes.status === 'fulfilled' && Array.isArray(queueRes.value)) {
+        setQueueItems(queueRes.value);
+      }
 
       const sosIdSet = new Set<string>();
       if (
@@ -204,9 +217,40 @@ export default function StaffTicketsScreen({ navigate, authUser, openTicket, fil
     }
   }, [filterRequest]);
 
+  const queueMapByTicketId = useMemo(() => {
+    const map = new Map<string, StaffQueuedTicketItem>();
+    queueItems.forEach((item) => {
+      if (item?.ticket?.id) map.set(item.ticket.id, item);
+    });
+    return map;
+  }, [queueItems]);
+
+  const handleStartQueueHead = async (ticketId: string) => {
+    if (!ticketId || startingQueueId) return;
+    setStartingQueueId(ticketId);
+    try {
+      await startQueuedStaffTicket(ticketId);
+      Alert.alert(
+        'Đã bắt đầu xử lý',
+        `Hồ sơ ${formatShortTicketCode(ticketId)} (#1) đã chuyển sang Đang xử lý.`
+      );
+      await fetchTickets(false);
+    } catch (err: any) {
+      Alert.alert(
+        'Không thể bắt đầu',
+        err?.message || 'Chỉ có thể bắt đầu hồ sơ ở vị trí đầu hàng chờ (#1).'
+      );
+    } finally {
+      setStartingQueueId(null);
+    }
+  };
+
   const filtered = useMemo(() => {
-    let list = tickets;
-    if (filter !== 'all') {
+    let list =
+      filter === 'queue'
+        ? queueItems.map((q) => q.ticket)
+        : tickets;
+    if (filter !== 'all' && filter !== 'queue') {
       list = list.filter((t) => matchesStaffFilter(t.status, filter));
     }
     const q = searchQuery.trim().toLowerCase();
@@ -224,10 +268,11 @@ export default function StaffTicketsScreen({ navigate, authUser, openTicket, fil
       });
     }
     return list;
-  }, [tickets, filter, searchQuery]);
+  }, [tickets, queueItems, filter, searchQuery]);
 
   function countFor(key: FilterKey) {
     if (key === 'all') return tickets.length;
+    if (key === 'queue') return queueItems.length;
     return tickets.filter((t) => matchesStaffFilter(t.status, key)).length;
   }
 
@@ -375,6 +420,7 @@ export default function StaffTicketsScreen({ navigate, authUser, openTicket, fil
               const isSos =
                 !isClosed &&
                 Boolean(t.isLifeThreatening ?? (t as any).lifeThreatening);
+              const qEntry = queueMapByTicketId.get(t.id);
 
               return (
                 <TouchableOpacity
@@ -423,6 +469,58 @@ export default function StaffTicketsScreen({ navigate, authUser, openTicket, fil
                   )}
 
                   <View style={styles.ticketBody}>
+                    {qEntry ? (
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 6,
+                          marginBottom: 4,
+                        }}
+                      >
+                        <View
+                          style={{
+                            paddingHorizontal: 7,
+                            paddingVertical: 2,
+                            borderRadius: 6,
+                            backgroundColor: qEntry.canStart ? '#ea580c' : '#fffbeb',
+                            borderWidth: 1,
+                            borderColor: qEntry.canStart ? '#ea580c' : '#fde68a',
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 9.5,
+                              fontWeight: '800',
+                              color: qEntry.canStart ? '#ffffff' : '#92400e',
+                            }}
+                          >
+                            {qEntry.canStart
+                              ? '▶ ĐẦU HÀNG CHỜ #1'
+                              : `⏳ HÀNG CHỜ #${qEntry.queuePosition}`}
+                          </Text>
+                        </View>
+                        {qEntry.canStart ? (
+                          <TouchableOpacity
+                            disabled={Boolean(startingQueueId)}
+                            onPress={() => handleStartQueueHead(t.id)}
+                            activeOpacity={0.8}
+                            style={{
+                              paddingHorizontal: 9,
+                              paddingVertical: 3,
+                              borderRadius: 7,
+                              backgroundColor: '#0f172a',
+                              opacity: startingQueueId ? 0.6 : 1,
+                            }}
+                          >
+                            <Text style={{ fontSize: 10, fontWeight: '800', color: '#ffffff' }}>
+                              {startingQueueId === t.id ? 'Đang mở...' : 'Bắt đầu (#1)'}
+                            </Text>
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+                    ) : null}
                     {isSos && (
                       <View
                         style={{

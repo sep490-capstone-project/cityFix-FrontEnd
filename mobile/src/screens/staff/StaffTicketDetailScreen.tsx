@@ -23,15 +23,28 @@ import {
   getTicketById,
   StaffTicketStep,
   StaffTicketStepEvidence,
+  StaffQueuedTicketItem,
+  StepAcceptanceSubmissionItem,
+  TicketAcceptanceReportItem,
   getStaffTicketSteps,
+  getStaffTicketQueue,
+  startQueuedStaffTicket,
+  getStepAcceptanceSubmissions,
+  deleteStepAcceptanceSubmission,
+  getTicketAcceptanceReports,
+  confirmTicketAcceptanceReport,
   getSubStepsByStep,
   SubStepItem,
+  TicketStepSubStepItem,
+  normalizeTicketStepSubStep,
+  toggleTicketStepSubStep,
   updateStaffTicketStatus,
   createStaffRequest,
   checkStepReadiness,
   getMediaThumbnailUrl,
   formatVietnamDateTime,
   formatShortTicketCode,
+  formatManagementLevel,
   tryParseBackendDate,
 } from '../../api';
 import { AuthUser } from '../LoginScreen';
@@ -410,6 +423,16 @@ function mergeTicketStepsList(
             Array.isArray(existing.dependsOnStepIds) && existing.dependsOnStepIds.length > 0
               ? existing.dependsOnStepIds
               : st.dependsOnStepIds,
+          subSteps:
+            Array.isArray(existing.subSteps) && existing.subSteps.length > 0
+              ? existing.subSteps
+              : st.subSteps,
+          totalSubSteps:
+            existing.totalSubSteps != null ? existing.totalSubSteps : st.totalSubSteps,
+          completedSubSteps:
+            existing.completedSubSteps != null
+              ? existing.completedSubSteps
+              : st.completedSubSteps,
         });
       } else {
         map.set(key, st);
@@ -537,9 +560,10 @@ export default function StaffTicketDetailScreen({
   }, [ticketId, initialTicketData]);
 
   const [subStepsByStepId, setSubStepsByStepId] = useState<Record<string, SubStepItem[]>>({});
+  const [togglingSubStepKey, setTogglingSubStepKey] = useState<string | null>(null);
   const fetchedSubStepIdsRef = React.useRef<Set<string>>(new Set());
 
-  // V47: Tải checklist mẫu (SubStep) cho các bước có template stepId
+  // V47 fallback: Chỉ tải checklist mẫu cho bước cũ chưa có runtime subSteps (V49 trả sẵn)
   useEffect(() => {
     const mergedSteps: any[] = [
       ...(Array.isArray(staffSteps) ? staffSteps : []),
@@ -548,6 +572,7 @@ export default function StaffTicketDetailScreen({
     const templateIds = Array.from(
       new Set(
         mergedSteps
+          .filter((s: any) => !Array.isArray(s?.subSteps) || s.subSteps.length === 0)
           .map((s: any) =>
             String(s?.stepId || s?.templateStepId || s?.step?.stepId || '').trim()
           )
@@ -579,12 +604,56 @@ export default function StaffTicketDetailScreen({
     };
   }, [staffSteps, ticketData?.steps]);
 
-  // Tải danh sách steps mới nhất cho vé
+  // Tải danh sách steps mới nhất cho vé + trạng thái hàng chờ Priority FIFO (V52) + Nghiệm thu 2 tầng (V50)
+  const [queueEntry, setQueueEntry] = useState<StaffQueuedTicketItem | null>(null);
+  const [stepSubmissionsMap, setStepSubmissionsMap] = useState<
+    Record<string, StepAcceptanceSubmissionItem[]>
+  >({});
+  const [acceptanceReports, setAcceptanceReports] = useState<TicketAcceptanceReportItem[]>([]);
+  const [respondingReportId, setRespondingReportId] = useState<string | null>(null);
+  const [disputingReportId, setDisputingReportId] = useState<string | null>(null);
+  const [disputeReasonText, setDisputeReasonText] = useState<string>('');
+
+  const loadAcceptanceForStepsAndTicket = async (
+    targetId: string,
+    stepsList: StaffTicketStep[]
+  ) => {
+    const stepIds = Array.from(
+      new Set(stepsList.map((s) => getStepInstanceId(s)).filter(Boolean))
+    );
+    const [reportsRes, ...subsRes] = await Promise.allSettled([
+      getTicketAcceptanceReports(targetId),
+      ...stepIds.map(async (sid) => ({
+        sid,
+        items: await getStepAcceptanceSubmissions(sid),
+      })),
+    ]);
+    if (reportsRes.status === 'fulfilled' && Array.isArray(reportsRes.value)) {
+      setAcceptanceReports(reportsRes.value);
+    }
+    const nextMap: Record<string, StepAcceptanceSubmissionItem[]> = {};
+    subsRes.forEach((r) => {
+      if (r.status === 'fulfilled') {
+        nextMap[r.value.sid] = r.value.items;
+      }
+    });
+    if (Object.keys(nextMap).length > 0) {
+      setStepSubmissionsMap((prev) => ({ ...prev, ...nextMap }));
+    }
+  };
+
   const refreshAllTicketSteps = async (targetOverride?: string) => {
     const targetId = targetOverride || ticketData?.id || ticketId;
     if (!targetId || targetId.startsWith('CF-')) return;
     try {
-      const fetchedSteps = await getStaffTicketSteps(targetId);
+      const [fetchedSteps, queueList] = await Promise.all([
+        getStaffTicketSteps(targetId),
+        getStaffTicketQueue().catch(() => [] as StaffQueuedTicketItem[]),
+      ]);
+      const matched = (Array.isArray(queueList) ? queueList : []).find(
+        (q) => q?.ticket?.id === targetId
+      );
+      setQueueEntry(matched || null);
       if (Array.isArray(fetchedSteps) && fetchedSteps.length > 0) {
         setStaffSteps((prev) => mergeTicketStepsList(fetchedSteps, prev));
         setTicketData((prev) =>
@@ -598,6 +667,9 @@ export default function StaffTicketDetailScreen({
               }
             : prev
         );
+        await loadAcceptanceForStepsAndTicket(targetId, fetchedSteps);
+      } else {
+        await loadAcceptanceForStepsAndTicket(targetId, staffSteps);
       }
     } catch (e: any) {
       console.log('Fetch staff ticket steps note:', e?.message);
@@ -609,9 +681,17 @@ export default function StaffTicketDetailScreen({
     if (!targetId || targetId.startsWith('CF-')) return;
 
     let mounted = true;
-    getStaffTicketSteps(targetId)
-      .then((fetchedSteps) => {
-        if (mounted && Array.isArray(fetchedSteps) && fetchedSteps.length > 0) {
+    Promise.all([
+      getStaffTicketSteps(targetId),
+      getStaffTicketQueue().catch(() => [] as StaffQueuedTicketItem[]),
+    ])
+      .then(([fetchedSteps, queueList]) => {
+        if (!mounted) return;
+        const matched = (Array.isArray(queueList) ? queueList : []).find(
+          (q) => q?.ticket?.id === targetId
+        );
+        setQueueEntry(matched || null);
+        if (Array.isArray(fetchedSteps) && fetchedSteps.length > 0) {
           setStaffSteps((prev) => mergeTicketStepsList(fetchedSteps, prev));
           setTicketData((prev) =>
             prev
@@ -624,6 +704,9 @@ export default function StaffTicketDetailScreen({
                 }
               : prev
           );
+          loadAcceptanceForStepsAndTicket(targetId, fetchedSteps);
+        } else {
+          loadAcceptanceForStepsAndTicket(targetId, []);
         }
       })
       .catch((e) => console.log('Fetch staff ticket steps note:', e?.message));
@@ -732,6 +815,20 @@ export default function StaffTicketDetailScreen({
     const isCompleted = statusUpper === 'COMPLETED';
     const hasEvidence =
       Array.isArray(stItem?.evidences) && stItem.evidences.length > 0;
+    const runtimeSubSteps: TicketStepSubStepItem[] = Array.isArray(stItem?.subSteps)
+      ? stItem.subSteps
+          .map((sub: any, sIdx: number) => normalizeTicketStepSubStep(sub, sIdx))
+          .sort((a: TicketStepSubStepItem, b: TicketStepSubStepItem) => a.orderIndex - b.orderIndex)
+      : [];
+    const totalSubSteps =
+      runtimeSubSteps.length > 0
+        ? runtimeSubSteps.length
+        : Number(stItem?.totalSubSteps ?? 0);
+    const completedSubSteps =
+      runtimeSubSteps.length > 0
+        ? runtimeSubSteps.filter((sub) => sub.completed).length
+        : Number(stItem?.completedSubSteps ?? 0);
+    const hasIncompleteSubSteps = totalSubSteps > 0 && completedSubSteps < totalSubSteps;
 
     // 1. Khóa theo ràng buộc dependsOn
     const isLockedByDependency =
@@ -753,13 +850,43 @@ export default function StaffTicketDetailScreen({
       statusUpper !== 'IN_PROGRESS' &&
       Boolean(blockingActiveStep);
 
+    // 3. V52: Khóa theo vị trí Hàng chờ Priority FIFO (chỉ cho bắt đầu vé ở #1)
+    const rawQueuePos =
+      stItem?.queuePosition !== null && stItem?.queuePosition !== undefined
+        ? Number(stItem.queuePosition)
+        : null;
+    const effectiveQueuePosition =
+      rawQueuePos != null && Number.isFinite(rawQueuePos)
+        ? rawQueuePos
+        : isMyStep && statusUpper === 'ASSIGNED' && !isLockedByDependency && queueEntry
+        ? queueEntry.queuePosition
+        : null;
+    const isQueuedStep =
+      statusUpper === 'ASSIGNED' &&
+      Boolean(stItem?.queuedAt || effectiveQueuePosition != null);
+    const isLockedByQueuePosition =
+      !isDone &&
+      isMyStep &&
+      !isLockedByDependency &&
+      !isLockedByActiveStep &&
+      statusUpper !== 'IN_PROGRESS' &&
+      effectiveQueuePosition != null &&
+      effectiveQueuePosition > 1;
+
     const canOperate =
       isMyStep &&
       !isTicketCompletedEarly &&
       !isCompleted &&
       !isLockedByDependency &&
-      !isLockedByActiveStep;
-    const canMarkResolved = canOperate && hasEvidence;
+      !isLockedByActiveStep &&
+      !isLockedByQueuePosition;
+    const stepSubs = stepSubmissionsMap[stepInstanceId] || [];
+    const hasValidAcceptancePdf = stepSubs.some(
+      (s) => s.status === 'PENDING' || s.status === 'APPROVED'
+    );
+    const canToggleSubStep = canOperate && !isDone && statusUpper === 'IN_PROGRESS';
+    // V50: Bắt buộc 100% checklist + ít nhất 1 PDF Tầng 1 (PENDING/APPROVED); không còn bắt buộc ảnh bằng chứng
+    const canMarkResolved = canOperate && hasValidAcceptancePdf && !hasIncompleteSubSteps;
 
     let lockReason = '';
     if (!isMyStep) {
@@ -773,6 +900,8 @@ export default function StaffTicketDetailScreen({
       lockReason = `Vui lòng hoàn thành và nộp minh chứng Bước ${
         blockingActiveIndex + 1
       } trước khi thao tác bước này.`;
+    } else if (isLockedByQueuePosition) {
+      lockReason = `Hồ sơ đang ở vị trí #${effectiveQueuePosition} trong hàng chờ Priority FIFO — vui lòng bắt đầu hồ sơ đầu hàng chờ (#1) trước.`;
     }
 
     return {
@@ -784,8 +913,18 @@ export default function StaffTicketDetailScreen({
       isDone,
       isCompleted,
       hasEvidence,
+      hasValidAcceptancePdf,
+      stepSubs,
+      runtimeSubSteps,
+      totalSubSteps,
+      completedSubSteps,
+      hasIncompleteSubSteps,
+      canToggleSubStep,
       isLockedByDependency,
       isLockedByActiveStep,
+      isLockedByQueuePosition,
+      isQueuedStep,
+      effectiveQueuePosition,
       blockingActiveStep,
       blockingActiveIndex,
       canOperate,
@@ -818,10 +957,17 @@ export default function StaffTicketDetailScreen({
         );
         return;
       }
-      if (targetStatus.toUpperCase() === 'RESOLVED' && !access.hasEvidence) {
+      if (targetStatus.toUpperCase() === 'RESOLVED' && access.hasIncompleteSubSteps) {
         Alert.alert(
-          'Thiếu minh chứng',
-          'Vui lòng chụp & nộp ít nhất 1 ảnh minh chứng cho bước này trước khi đánh dấu hoàn thành.'
+          'Chưa hoàn thành checklist',
+          `Còn ${access.totalSubSteps - access.completedSubSteps}/${access.totalSubSteps} mục checklist chưa được tick. Vui lòng hoàn thành toàn bộ checklist trước khi đánh dấu Đã giải quyết.`
+        );
+        return;
+      }
+      if (targetStatus.toUpperCase() === 'RESOLVED' && !access.hasValidAcceptancePdf) {
+        Alert.alert(
+          'Thiếu PDF Nghiệm thu Tầng 1',
+          'Vui lòng nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1 trên cổng Web Staff trước khi đánh dấu bước Đã giải quyết.'
         );
         return;
       }
@@ -830,18 +976,24 @@ export default function StaffTicketDetailScreen({
     try {
       setUpdatingStepId(stepInstanceId);
       const note = `Cập nhật bước "${stepLabel || 'Xử lý hiện trường'}" sang ${targetStatus}`;
-      const updated = await updateStaffTicketStatus(
-        targetId,
-        targetStatus,
-        note,
-        stepInstanceId
-      );
+      const isStartingQueueHead =
+        targetStatus.toUpperCase() === 'IN_PROGRESS' &&
+        Boolean(queueEntry?.canStart && queueEntry.queuePosition === 1);
+
+      const updated = isStartingQueueHead
+        ? await startQueuedStaffTicket(targetId, note)
+        : await updateStaffTicketStatus(
+            targetId,
+            targetStatus,
+            note,
+            stepInstanceId
+          );
 
       const nextSteps = sortStepsByWorkflowOrder(
         allSteps.map((stItem) => {
           const sId = getStepInstanceId(stItem);
           if (sId === stepInstanceId) {
-            return { ...stItem, status: targetStatus };
+            return { ...stItem, status: targetStatus, queuedAt: null, queuePosition: null };
           }
           return stItem;
         })
@@ -871,20 +1023,122 @@ export default function StaffTicketDetailScreen({
 
       Alert.alert(
         'Đã cập nhật',
-        `Trạng thái bước đã chuyển sang "${
-          targetStatus === 'IN_PROGRESS'
-            ? 'Đang xử lý'
-            : targetStatus === 'RESOLVED'
-            ? 'Đã giải quyết'
-            : targetStatus === 'COMPLETED'
-            ? 'Hoàn thành'
-            : 'Đã cập nhật'
-        }".`
+        isStartingQueueHead
+          ? 'Đã bắt đầu xử lý hồ sơ từ đầu hàng chờ (#1). Thời hạn SLA các bước đã được tính lại.'
+          : `Trạng thái bước đã chuyển sang "${
+              targetStatus === 'IN_PROGRESS'
+                ? 'Đang xử lý'
+                : targetStatus === 'RESOLVED'
+                ? 'Đã giải quyết'
+                : targetStatus === 'COMPLETED'
+                ? 'Hoàn thành'
+                : 'Đã cập nhật'
+            }".`
       );
     } catch (err: any) {
       Alert.alert('Lỗi cập nhật', err?.message || 'Đã có lỗi xảy ra khi cập nhật trạng thái bước xử lý.');
     } finally {
       setUpdatingStepId(null);
+    }
+  };
+
+  // V50: Xác nhận / Khiếu nại Biên bản nghiệm thu tổng Tầng 2 (Mobile Staff)
+  const handleConfirmTier2Report = async (
+    report: TicketAcceptanceReportItem,
+    status: 'CONFIRMED' | 'DISPUTED',
+    reason?: string
+  ) => {
+    if (respondingReportId) return;
+    if (status === 'DISPUTED' && (!reason || !reason.trim())) {
+      Alert.alert('Thiếu lý do', 'Vui lòng nhập lý do khiếu nại biên bản tổng.');
+      return;
+    }
+    setRespondingReportId(report.id);
+    try {
+      const updated = await confirmTicketAcceptanceReport(report.id, {
+        status,
+        disputeReason: reason?.trim(),
+      });
+      setDisputingReportId(null);
+      setDisputeReasonText('');
+      Alert.alert(
+        status === 'CONFIRMED' ? 'Đã xác nhận' : 'Đã gửi khiếu nại',
+        status === 'CONFIRMED'
+          ? updated?.status === 'COMPLETED'
+            ? 'Toàn bộ các Đội đã xác nhận — Hồ sơ đã chốt Hoàn thành!'
+            : `Đã xác nhận đồng ý Biên bản tổng phiên bản v${report.version}.`
+          : `Đã gửi khiếu nại cho phiên bản v${report.version}. Quản lý sẽ lập phiên bản mới.`
+      );
+      await refreshAllTicketSteps();
+    } catch (err: any) {
+      Alert.alert('Lỗi', err?.message || 'Không thể gửi phản hồi biên bản tổng.');
+    } finally {
+      setRespondingReportId(null);
+    }
+  };
+
+  const handleDeletePendingPdf = (sub: StepAcceptanceSubmissionItem) => {
+    Alert.alert(
+      'Xóa bản nộp PDF?',
+      `Bạn có chắc muốn xóa bản nộp "${sub.fileName}" đang chờ duyệt không?`,
+      [
+        { text: 'Hủy', style: 'cancel' },
+        {
+          text: 'Xóa',
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await deleteStepAcceptanceSubmission(sub.id);
+              await refreshAllTicketSteps();
+            } catch (err: any) {
+              Alert.alert('Lỗi', err?.message || 'Không thể xóa bản nộp PDF.');
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  // Giai đoạn 4 (V49): Tick / bỏ tick mục checklist trên TicketStep (chỉ khi IN_PROGRESS)
+  const handleToggleSubStep = async (
+    stepInstanceId: string,
+    subStep: TicketStepSubStepItem
+  ) => {
+    if (!stepInstanceId || !subStep?.id || togglingSubStepKey) return;
+    const key = `${stepInstanceId}:${subStep.id}`;
+    try {
+      setTogglingSubStepKey(key);
+      const updatedItem = await toggleTicketStepSubStep(
+        stepInstanceId,
+        subStep.id,
+        !subStep.completed
+      );
+      const applyUpdate = (list: StaffTicketStep[]) =>
+        list.map((stItem) => {
+          if (getStepInstanceId(stItem) !== stepInstanceId) return stItem;
+          const nextSubs = (Array.isArray(stItem.subSteps) ? stItem.subSteps : []).map((s) =>
+            (s.id || s.subStepId) === subStep.id ? { ...s, ...updatedItem } : s
+          );
+          return {
+            ...stItem,
+            subSteps: nextSubs,
+            totalSubSteps: nextSubs.length,
+            completedSubSteps: nextSubs.filter((s) => s.completed).length,
+          };
+        });
+      setStaffSteps((prev) => applyUpdate(prev));
+      setTicketData((prev) =>
+        prev && Array.isArray(prev.steps)
+          ? { ...prev, steps: applyUpdate(prev.steps as StaffTicketStep[]) as any }
+          : prev
+      );
+    } catch (err: any) {
+      Alert.alert(
+        'Không thể cập nhật checklist',
+        err?.message || 'Đã có lỗi xảy ra khi cập nhật mục checklist.'
+      );
+    } finally {
+      setTogglingSubStepKey(null);
     }
   };
 
@@ -1188,6 +1442,14 @@ export default function StaffTicketDetailScreen({
                       ? 'GPS tự động'
                       : 'Ghim thủ công',
                 },
+                ...(ticketData?.managementLevel
+                  ? [
+                      {
+                        label: 'Cấp quản lý',
+                        value: formatManagementLevel(ticketData.managementLevel),
+                      },
+                    ]
+                  : []),
                 { label: 'Cơ quan phụ trách', value: ticket.agency },
                 { label: 'Thời hạn xử lý', value: ticket.deadline },
                 ...(!ticketData?.isAnonymous &&
@@ -1321,8 +1583,18 @@ export default function StaffTicketDetailScreen({
                           isDone,
                           isCompleted,
                           hasEvidence,
+                          hasValidAcceptancePdf,
+                          stepSubs,
+                          runtimeSubSteps,
+                          totalSubSteps,
+                          completedSubSteps,
+                          hasIncompleteSubSteps,
+                          canToggleSubStep,
                           isLockedByDependency,
                           isLockedByActiveStep,
+                          isLockedByQueuePosition,
+                          isQueuedStep,
+                          effectiveQueuePosition,
                           blockingActiveIndex,
                           canOperate,
                         } = access;
@@ -1333,11 +1605,16 @@ export default function StaffTicketDetailScreen({
                           isMyStep &&
                           !isDone &&
                           !isCompleted &&
-                          (isLockedByDependency || isLockedByActiveStep);
-                        const needsEvidenceHint =
+                          (isLockedByDependency || isLockedByActiveStep || isLockedByQueuePosition);
+                        const needsPdfHint =
                           canOperate &&
                           !isDone &&
-                          !hasEvidence &&
+                          !hasValidAcceptancePdf &&
+                          isStepInProgress;
+                        const needsChecklistHint =
+                          canOperate &&
+                          !isDone &&
+                          hasIncompleteSubSteps &&
                           isStepInProgress;
                         const isUpdatingThis = updatingStepId === stepInstanceId;
                         const cleanNotes =
@@ -1464,6 +1741,34 @@ export default function StaffTicketDetailScreen({
                                       </Text>
                                     </View>
                                   )}
+
+                                  {isQueuedStep ? (
+                                    <View
+                                      style={{
+                                        paddingHorizontal: 7,
+                                        paddingVertical: 2,
+                                        borderRadius: 6,
+                                        backgroundColor:
+                                          effectiveQueuePosition === 1 ? '#ea580c' : '#fffbeb',
+                                        borderWidth: 1,
+                                        borderColor:
+                                          effectiveQueuePosition === 1 ? '#ea580c' : '#fde68a',
+                                      }}
+                                    >
+                                      <Text
+                                        style={{
+                                          fontSize: 9.5,
+                                          fontWeight: '800',
+                                          color:
+                                            effectiveQueuePosition === 1 ? '#ffffff' : '#92400e',
+                                        }}
+                                      >
+                                        {effectiveQueuePosition != null
+                                          ? `⏳ Hàng chờ #${effectiveQueuePosition}`
+                                          : '⏳ Hàng chờ'}
+                                      </Text>
+                                    </View>
+                                  ) : null}
                                 </View>
 
                                 <View
@@ -1504,8 +1809,132 @@ export default function StaffTicketDetailScreen({
                                 </Text>
                               ) : null}
 
-                              {/* V47: Checklist hướng dẫn thực hiện (SubStep) */}
+                              {/* V49: Checklist thực thi tương tác (tick/bỏ tick) — fallback V47 chỉ đọc */}
                               {(() => {
+                                if (runtimeSubSteps.length > 0) {
+                                  const allChecked =
+                                    totalSubSteps > 0 && completedSubSteps >= totalSubSteps;
+                                  return (
+                                    <View
+                                      style={[
+                                        styles.checklistBox,
+                                        allChecked && styles.checklistBoxDone,
+                                      ]}
+                                    >
+                                      <View style={styles.checklistHeaderRow}>
+                                        <View style={styles.checklistHeader}>
+                                          <Ionicons
+                                            name={allChecked ? 'checkmark-done-circle' : 'list-outline'}
+                                            size={14}
+                                            color={allChecked ? '#047857' : '#0369a1'}
+                                          />
+                                          <Text
+                                            style={[
+                                              styles.checklistHeaderText,
+                                              allChecked && { color: '#047857' },
+                                            ]}
+                                          >
+                                            Checklist thực thi
+                                          </Text>
+                                        </View>
+                                        <View
+                                          style={[
+                                            styles.checklistProgressPill,
+                                            allChecked && styles.checklistProgressPillDone,
+                                          ]}
+                                        >
+                                          <Text
+                                            style={[
+                                              styles.checklistProgressText,
+                                              allChecked && { color: '#047857' },
+                                            ]}
+                                          >
+                                            {completedSubSteps}/{totalSubSteps} xong
+                                          </Text>
+                                        </View>
+                                      </View>
+
+                                      {isMyStep &&
+                                      !isDone &&
+                                      !isLockedForMe &&
+                                      !isStepInProgress ? (
+                                        <Text style={styles.checklistLockHint}>
+                                          Bấm "Bắt đầu thực hiện" để tick hoàn thành các mục checklist.
+                                        </Text>
+                                      ) : null}
+
+                                      {runtimeSubSteps.map((sub, subIdx) => {
+                                        const toggleKey = `${stepInstanceId}:${sub.id}`;
+                                        const isBusy = togglingSubStepKey === toggleKey;
+                                        return (
+                                          <TouchableOpacity
+                                            key={sub.id || subIdx}
+                                            activeOpacity={canToggleSubStep ? 0.7 : 1}
+                                            disabled={!canToggleSubStep || Boolean(togglingSubStepKey)}
+                                            onPress={() => handleToggleSubStep(stepInstanceId, sub)}
+                                            style={[
+                                              styles.checklistItemCard,
+                                              sub.completed && styles.checklistItemCardDone,
+                                            ]}
+                                          >
+                                            <View style={styles.checklistCheckIconWrap}>
+                                              {isBusy ? (
+                                                <ActivityIndicator size="small" color="#ea580c" />
+                                              ) : (
+                                                <Ionicons
+                                                  name={
+                                                    sub.completed
+                                                      ? 'checkbox'
+                                                      : 'square-outline'
+                                                  }
+                                                  size={19}
+                                                  color={
+                                                    sub.completed
+                                                      ? '#16a34a'
+                                                      : canToggleSubStep
+                                                      ? '#64748b'
+                                                      : '#cbd5e1'
+                                                  }
+                                                />
+                                              )}
+                                            </View>
+                                            <View style={{ flex: 1 }}>
+                                              <Text style={styles.checklistText}>
+                                                <Text style={styles.checklistNum}>
+                                                  {sub.orderIndex || subIdx + 1}.{' '}
+                                                </Text>
+                                                <Text
+                                                  style={[
+                                                    styles.checklistTitle,
+                                                    sub.completed && styles.checklistTitleDone,
+                                                  ]}
+                                                >
+                                                  {sub.title}
+                                                </Text>
+                                                {sub.description
+                                                  ? ` — ${sub.description}`
+                                                  : ''}
+                                              </Text>
+                                              {sub.completed &&
+                                              (sub.completedAt || sub.completedByName) ? (
+                                                <Text style={styles.checklistDoneMeta}>
+                                                  ✓ Đã xong
+                                                  {sub.completedAt
+                                                    ? ` lúc ${formatVietnamDateTime(sub.completedAt)}`
+                                                    : ''}
+                                                  {sub.completedByName
+                                                    ? ` · ${sub.completedByName}`
+                                                    : ''}
+                                                </Text>
+                                              ) : null}
+                                            </View>
+                                          </TouchableOpacity>
+                                        );
+                                      })}
+                                    </View>
+                                  );
+                                }
+
                                 const tplId = String(
                                   (stItem as any).stepId ||
                                     (stItem as any).templateStepId ||
@@ -1513,10 +1942,7 @@ export default function StaffTicketDetailScreen({
                                     ''
                                 ).trim();
                                 const items: SubStepItem[] =
-                                  Array.isArray((stItem as any).subSteps) &&
-                                  (stItem as any).subSteps.length > 0
-                                    ? (stItem as any).subSteps
-                                    : tplId && Array.isArray(subStepsByStepId[tplId])
+                                  tplId && Array.isArray(subStepsByStepId[tplId])
                                     ? subStepsByStepId[tplId]
                                     : [];
                                 if (items.length === 0) return null;
@@ -1703,6 +2129,112 @@ export default function StaffTicketDetailScreen({
                                 </View>
                               ) : null}
 
+                              {/* V50: Trạng thái PDF Nghiệm thu Tầng 1 của bước */}
+                              {(stepSubs.length > 0 || (isMyStep && isStepInProgress)) ? (
+                                <View
+                                  style={{
+                                    marginTop: 8,
+                                    padding: 10,
+                                    borderRadius: 10,
+                                    backgroundColor: '#eef2ff',
+                                    borderWidth: 1,
+                                    borderColor: '#c7d2fe',
+                                    gap: 6,
+                                  }}
+                                >
+                                  <View
+                                    style={{
+                                      flexDirection: 'row',
+                                      alignItems: 'center',
+                                      justifyContent: 'space-between',
+                                      gap: 6,
+                                    }}
+                                  >
+                                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#312e81' }}>
+                                      📄 PDF Nghiệm thu Tầng 1 ({stepSubs.length})
+                                    </Text>
+                                    <Text
+                                      style={{
+                                        fontSize: 10,
+                                        fontWeight: '700',
+                                        color: hasValidAcceptancePdf ? '#15803d' : '#b45309',
+                                      }}
+                                    >
+                                      {hasValidAcceptancePdf ? '✓ Đã nộp PDF' : 'Nộp PDF trên Web'}
+                                    </Text>
+                                  </View>
+
+                                  {stepSubs.length === 0 ? (
+                                    <Text style={{ fontSize: 11, color: '#4338ca', lineHeight: 16 }}>
+                                      Chưa có tệp PDF Tầng 1. Vui lòng nộp biên bản PDF trên cổng Web Staff để mở khóa nút Đánh dấu đã giải quyết.
+                                    </Text>
+                                  ) : (
+                                    stepSubs.map((sub) => (
+                                      <View
+                                        key={sub.id}
+                                        style={{
+                                          backgroundColor: '#ffffff',
+                                          borderRadius: 8,
+                                          borderWidth: 1,
+                                          borderColor: '#e2e8f0',
+                                          padding: 8,
+                                          gap: 3,
+                                        }}
+                                      >
+                                        <View
+                                          style={{
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            gap: 6,
+                                          }}
+                                        >
+                                          <Text
+                                            style={{ fontSize: 11.5, fontWeight: '700', color: '#0f172a', flex: 1 }}
+                                            numberOfLines={1}
+                                          >
+                                            {sub.fileName}
+                                          </Text>
+                                          <Text
+                                            style={{
+                                              fontSize: 9.5,
+                                              fontWeight: '800',
+                                              color:
+                                                sub.status === 'APPROVED'
+                                                  ? '#15803d'
+                                                  : sub.status === 'REJECTED'
+                                                  ? '#dc2626'
+                                                  : '#b45309',
+                                            }}
+                                          >
+                                            {sub.status === 'APPROVED'
+                                              ? 'ĐÃ DUYỆT'
+                                              : sub.status === 'REJECTED'
+                                              ? 'TỪ CHỐI'
+                                              : 'CHỜ DUYỆT'}
+                                          </Text>
+                                        </View>
+                                        {sub.reviewNote ? (
+                                          <Text style={{ fontSize: 10.5, color: '#dc2626' }}>
+                                            Phản hồi: {sub.reviewNote}
+                                          </Text>
+                                        ) : null}
+                                        {isMyStep && sub.status === 'PENDING' ? (
+                                          <TouchableOpacity
+                                            onPress={() => handleDeletePendingPdf(sub)}
+                                            style={{ alignSelf: 'flex-end', marginTop: 2 }}
+                                          >
+                                            <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#dc2626' }}>
+                                              Xóa bản chờ duyệt
+                                            </Text>
+                                          </TouchableOpacity>
+                                        ) : null}
+                                      </View>
+                                    ))
+                                  )}
+                                </View>
+                              ) : null}
+
                               {/* Vùng thao tác cảm ứng tối ưu Mobile — chỉ hiện trên bước của bạn đã mở khóa */}
                               {isMyStep ? (
                                 isCompleted ? (
@@ -1716,13 +2248,52 @@ export default function StaffTicketDetailScreen({
                                       Đã duyệt hoàn thành
                                     </Text>
                                   </View>
-                                ) : isLockedForMe ? null : !isTicketCompleted ? (
+                                ) : isLockedForMe ? (
+                                  isLockedByQueuePosition ? (
+                                    <View
+                                      style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        gap: 6,
+                                        marginTop: 8,
+                                        paddingHorizontal: 10,
+                                        paddingVertical: 8,
+                                        borderRadius: 10,
+                                        backgroundColor: '#fffbeb',
+                                        borderWidth: 1,
+                                        borderColor: '#fde68a',
+                                      }}
+                                    >
+                                      <Ionicons name="lock-closed" size={14} color="#b45309" />
+                                      <Text
+                                        style={{
+                                          flex: 1,
+                                          fontSize: 11.5,
+                                          fontWeight: '600',
+                                          color: '#92400e',
+                                          lineHeight: 16,
+                                        }}
+                                      >
+                                        Đang ở vị trí #{effectiveQueuePosition} trong hàng chờ Priority FIFO — vui lòng bắt đầu hồ sơ đầu hàng chờ (#1) trước.
+                                      </Text>
+                                    </View>
+                                  ) : null
+                                ) : !isTicketCompleted ? (
                                   <View style={styles.stepFooterActionBlock}>
-                                    {needsEvidenceHint ? (
+                                    {needsPdfHint ? (
                                       <View style={styles.missingEvidencePill}>
-                                        <View style={styles.missingEvidenceDot} />
+                                        <View style={[styles.missingEvidenceDot, { backgroundColor: '#4f46e5' }]} />
                                         <Text style={styles.missingEvidenceText}>
-                                          Chụp minh chứng để hoàn tất bước này
+                                          Nộp PDF Tầng 1 trên cổng Web Staff để đánh dấu Đã giải quyết
+                                        </Text>
+                                      </View>
+                                    ) : null}
+
+                                    {needsChecklistHint ? (
+                                      <View style={styles.missingEvidencePill}>
+                                        <View style={[styles.missingEvidenceDot, { backgroundColor: '#d97706' }]} />
+                                        <Text style={styles.missingEvidenceText}>
+                                          Còn {totalSubSteps - completedSubSteps}/{totalSubSteps} mục checklist chưa tick hoàn thành
                                         </Text>
                                       </View>
                                     ) : null}
@@ -1818,60 +2389,22 @@ export default function StaffTicketDetailScreen({
                                           </TouchableOpacity>
                                         </View>
                                       </>
-                                    ) : isStepInProgress && !hasEvidence ? (
-                                      /* 2. Đang xử lý & chưa có minh chứng -> CTA chính dẫn thẳng tới Chụp minh chứng */
+                                    ) : isStepInProgress ? (
+                                      /* 2. Đang xử lý -> CTA chính: Đánh dấu đã giải quyết (khóa nếu thiếu checklist hoặc thiếu PDF Tầng 1; ảnh minh chứng là tùy chọn) */
                                       <>
                                         <TouchableOpacity
-                                          style={styles.mobilePrimaryCtaBtn}
-                                          activeOpacity={0.85}
-                                          onPress={() =>
-                                            handleOpenEvidenceModal(
-                                              stepInstanceId
-                                            )
+                                          style={[
+                                            styles.mobilePrimaryCtaBtn,
+                                            (hasIncompleteSubSteps || !hasValidAcceptancePdf) && {
+                                              backgroundColor: '#94a3b8',
+                                              opacity: 0.85,
+                                            },
+                                          ]}
+                                          disabled={
+                                            isUpdatingThis ||
+                                            hasIncompleteSubSteps ||
+                                            !hasValidAcceptancePdf
                                           }
-                                        >
-                                          <Ionicons
-                                            name="camera"
-                                            size={18}
-                                            color="#ffffff"
-                                          />
-                                          <Text
-                                            style={styles.mobilePrimaryCtaText}
-                                          >
-                                            Chụp & tải minh chứng
-                                          </Text>
-                                        </TouchableOpacity>
-
-                                        <TouchableOpacity
-                                          style={styles.mobileSecondaryFullBtn}
-                                          activeOpacity={0.85}
-                                          onPress={() =>
-                                            handleOpenRequestModal(
-                                              stepInstanceId,
-                                              `Yêu cầu hỗ trợ bước: ${stepLabel}`
-                                            )
-                                          }
-                                        >
-                                          <Ionicons
-                                            name="chatbubble-ellipses-outline"
-                                            size={15}
-                                            color="#475569"
-                                          />
-                                          <Text
-                                            style={
-                                              styles.mobileSecondaryBtnText
-                                            }
-                                          >
-                                            Báo vướng mắc
-                                          </Text>
-                                        </TouchableOpacity>
-                                      </>
-                                    ) : isStepInProgress && hasEvidence ? (
-                                      /* 3. Đang xử lý & đã có minh chứng -> CTA chính: Đánh dấu đã giải quyết */
-                                      <>
-                                        <TouchableOpacity
-                                          style={styles.mobilePrimaryCtaBtn}
-                                          disabled={isUpdatingThis}
                                           activeOpacity={0.85}
                                           onPress={() =>
                                             handleStaffStepStatusChange(
@@ -1927,7 +2460,7 @@ export default function StaffTicketDetailScreen({
                                               }
                                               numberOfLines={1}
                                             >
-                                              Thêm minh chứng
+                                              {hasEvidence ? 'Thêm minh chứng' : 'Chụp minh chứng'}
                                             </Text>
                                           </TouchableOpacity>
 
@@ -1983,6 +2516,201 @@ export default function StaffTicketDetailScreen({
               </View>
             );
           })()}
+
+          {/* V50: NGHIỆM THU TẦNG 2 — BIÊN BẢN TỔNG HỒ SƠ (STAFF XÁC NHẬN / KHIẾU NẠI) */}
+          {acceptanceReports.length > 0 ? (
+            <View style={styles.card}>
+              <View style={styles.cardHeader}>
+                <View style={styles.orangeIndicator} />
+                <Text style={styles.cardTitle}>
+                  NGHIỆM THU TẦNG 2 — BIÊN BẢN TỔNG ({acceptanceReports.length})
+                </Text>
+              </View>
+              <View style={{ padding: 14, gap: 10 }}>
+                {acceptanceReports.map((r) => {
+                  const myUserId = authUser?.userId || (authUser as any)?.id || '';
+                  const myConf = myUserId
+                    ? r.confirmations.find((c) => c.staffId === myUserId)
+                    : undefined;
+                  const canRespond =
+                    !r.isLocked &&
+                    r.status !== 'COMPLETED' &&
+                    r.status !== 'SUPERSEDED' &&
+                    r.status !== 'DISPUTED' &&
+                    myConf?.status === 'PENDING';
+                  const isBusyThis = respondingReportId === r.id;
+
+                  return (
+                    <View
+                      key={r.id}
+                      style={{
+                        borderRadius: 12,
+                        borderWidth: 1,
+                        borderColor:
+                          r.status === 'COMPLETED'
+                            ? '#bbf7d0'
+                            : r.status === 'DISPUTED'
+                            ? '#fecaca'
+                            : '#fed7aa',
+                        backgroundColor:
+                          r.status === 'COMPLETED'
+                            ? '#f0fdf4'
+                            : r.status === 'DISPUTED'
+                            ? '#fef2f2'
+                            : '#fff7ed',
+                        padding: 12,
+                        gap: 8,
+                      }}
+                    >
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: 8,
+                        }}
+                      >
+                        <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0f172a', flex: 1 }}>
+                          Phiên bản v{r.version} · {r.fileName}
+                        </Text>
+                        <Text
+                          style={{
+                            fontSize: 10,
+                            fontWeight: '800',
+                            color:
+                              r.status === 'COMPLETED'
+                                ? '#15803d'
+                                : r.status === 'DISPUTED'
+                                ? '#dc2626'
+                                : '#c2410c',
+                          }}
+                        >
+                          {r.status === 'COMPLETED'
+                            ? 'HOÀN THÀNH'
+                            : r.status === 'DISPUTED'
+                            ? 'KHIẾU NẠI'
+                            : r.status === 'SUPERSEDED'
+                            ? 'ĐÃ THAY THẾ'
+                            : 'CHỜ XÁC NHẬN'}
+                        </Text>
+                      </View>
+
+                      <Text style={{ fontSize: 11, color: '#475569' }}>
+                        Xác nhận: {r.confirmedCount}/{r.totalConfirmations} Đội
+                        {r.disputedCount > 0 ? ` · ${r.disputedCount} khiếu nại` : ''}
+                      </Text>
+
+                      {r.note ? (
+                        <Text style={{ fontSize: 11.5, color: '#334155' }}>
+                          Ghi chú: {r.note}
+                        </Text>
+                      ) : null}
+
+                      {canRespond ? (
+                        <View style={{ gap: 8, marginTop: 2 }}>
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <TouchableOpacity
+                              disabled={Boolean(respondingReportId)}
+                              onPress={() =>
+                                Alert.alert(
+                                  'Xác nhận biên bản tổng?',
+                                  `Đồng ý Biên bản nghiệm thu tổng v${r.version}?`,
+                                  [
+                                    { text: 'Hủy', style: 'cancel' },
+                                    {
+                                      text: 'Xác nhận',
+                                      onPress: () =>
+                                        handleConfirmTier2Report(r, 'CONFIRMED'),
+                                    },
+                                  ]
+                                )
+                              }
+                              style={{
+                                flex: 1,
+                                paddingVertical: 9,
+                                borderRadius: 10,
+                                backgroundColor: '#16a34a',
+                                alignItems: 'center',
+                                opacity: respondingReportId ? 0.6 : 1,
+                              }}
+                            >
+                              <Text style={{ fontSize: 12, fontWeight: '800', color: '#ffffff' }}>
+                                {isBusyThis ? 'Đang gửi...' : '✓ Xác nhận đồng ý'}
+                              </Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                              disabled={Boolean(respondingReportId)}
+                              onPress={() => {
+                                setDisputingReportId(
+                                  disputingReportId === r.id ? null : r.id
+                                );
+                                setDisputeReasonText('');
+                              }}
+                              style={{
+                                paddingHorizontal: 14,
+                                paddingVertical: 9,
+                                borderRadius: 10,
+                                backgroundColor: '#ffffff',
+                                borderWidth: 1,
+                                borderColor: '#fca5a5',
+                                alignItems: 'center',
+                              }}
+                            >
+                              <Text style={{ fontSize: 12, fontWeight: '800', color: '#dc2626' }}>
+                                ⚠ Khiếu nại
+                              </Text>
+                            </TouchableOpacity>
+                          </View>
+
+                          {disputingReportId === r.id ? (
+                            <View style={{ gap: 6 }}>
+                              <TextInput
+                                value={disputeReasonText}
+                                onChangeText={setDisputeReasonText}
+                                placeholder="Nhập lý do khiếu nại bắt buộc..."
+                                placeholderTextColor="#94a3b8"
+                                multiline
+                                style={{
+                                  backgroundColor: '#ffffff',
+                                  borderWidth: 1,
+                                  borderColor: '#fca5a5',
+                                  borderRadius: 10,
+                                  padding: 10,
+                                  fontSize: 12,
+                                  color: '#0f172a',
+                                  minHeight: 60,
+                                  textAlignVertical: 'top',
+                                }}
+                              />
+                              <TouchableOpacity
+                                disabled={isBusyThis || !disputeReasonText.trim()}
+                                onPress={() =>
+                                  handleConfirmTier2Report(r, 'DISPUTED', disputeReasonText)
+                                }
+                                style={{
+                                  paddingVertical: 8,
+                                  borderRadius: 10,
+                                  backgroundColor: '#dc2626',
+                                  alignItems: 'center',
+                                  opacity:
+                                    isBusyThis || !disputeReasonText.trim() ? 0.5 : 1,
+                                }}
+                              >
+                                <Text style={{ fontSize: 12, fontWeight: '800', color: '#ffffff' }}>
+                                  Gửi khiếu nại
+                                </Text>
+                              </TouchableOpacity>
+                            </View>
+                          ) : null}
+                        </View>
+                      ) : null}
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          ) : null}
 
           {/* Processing Timeline */}
           <View style={styles.card}>
@@ -3156,18 +3884,70 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     marginTop: 6,
-    gap: 4,
+    gap: 6,
+  },
+  checklistBoxDone: {
+    backgroundColor: '#ecfdf5',
+    borderColor: '#a7f3d0',
+  },
+  checklistHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
   },
   checklistHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    marginBottom: 2,
   },
   checklistHeaderText: {
     fontSize: 11.5,
     fontWeight: '700',
     color: '#0369a1',
+  },
+  checklistProgressPill: {
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#bae6fd',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  checklistProgressPillDone: {
+    backgroundColor: '#d1fae5',
+    borderColor: '#a7f3d0',
+  },
+  checklistProgressText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#0369a1',
+  },
+  checklistLockHint: {
+    fontSize: 11,
+    color: '#0369a1',
+    fontStyle: 'italic',
+  },
+  checklistItemCard: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 7,
+  },
+  checklistItemCardDone: {
+    borderColor: '#bbf7d0',
+    backgroundColor: '#f8fffb',
+  },
+  checklistCheckIconWrap: {
+    marginTop: 1,
+    width: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   checklistRow: {
     flexDirection: 'row',
@@ -3189,6 +3969,16 @@ const styles = StyleSheet.create({
   checklistTitle: {
     fontWeight: '700',
     color: '#1e293b',
+  },
+  checklistTitleDone: {
+    textDecorationLine: 'line-through',
+    color: '#94a3b8',
+  },
+  checklistDoneMeta: {
+    fontSize: 10.5,
+    color: '#059669',
+    marginTop: 3,
+    fontWeight: '600',
   },
 });
 

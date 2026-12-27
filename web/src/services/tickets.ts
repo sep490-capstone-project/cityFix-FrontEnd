@@ -24,6 +24,8 @@ export interface TicketResponse {
   createdBy: string;
   createdAt: string;
   deadline: string | null;
+  managementLevel?: 'WARD' | 'CITY' | 'THIRD_PARTY' | string;
+  jurisdictionZoneId?: string | null;
 }
 
 export interface PageTicketResponse {

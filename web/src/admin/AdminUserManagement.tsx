@@ -146,6 +146,20 @@ function extractUserSpecialties(
   return [];
 }
 
+function extractUserManagementLevel(u: any): 'WARD' | 'CITY' | null {
+  const upper = String(u?.managementLevel || '').trim().toUpperCase();
+  if (upper === 'CITY') return 'CITY';
+  if (upper === 'WARD') return 'WARD';
+  return null;
+}
+
+function getDeptLevel(d?: DepartmentItem): 'WARD' | 'CITY' | 'THIRD_PARTY' {
+  const upper = String(d?.managementLevel || d?.level || '').trim().toUpperCase();
+  if (upper === 'CITY') return 'CITY';
+  if (upper === 'THIRD_PARTY') return 'THIRD_PARTY';
+  return 'WARD';
+}
+
 const EMPTY_FORM = {
   fullName: '',
   email: '',
@@ -156,6 +170,7 @@ const EMPTY_FORM = {
   address: '',
   role: 'STAFF',
   roleId: '',
+  managementLevel: '' as '' | 'WARD' | 'CITY',
   status: 'ACTIVE',
   departmentId: '',
   departmentIds: [] as string[],
@@ -335,7 +350,13 @@ export default function UserManagement() {
   }
 
   function openCreate() {
-    setForm({ ...EMPTY_FORM, departmentIds: [], specialtyIds: [], isAvailable: true });
+    setForm({
+      ...EMPTY_FORM,
+      managementLevel: '',
+      departmentIds: [],
+      specialtyIds: [],
+      isAvailable: true,
+    });
     setDeptSearch('');
     setSelected(null);
     setFormError('');
@@ -346,6 +367,8 @@ export default function UserManagement() {
     const userRole = extractUserRole(u).toUpperCase();
     const deptIds = extractUserDepartmentIds(u);
     const matchedProvince = findProvince2025ByName(u.province);
+    const mgrLevel =
+      userRole === 'MANAGER' ? extractUserManagementLevel(u) || 'WARD' : '';
     setForm({
       fullName: u.fullName || '',
       email: u.email || '',
@@ -356,6 +379,7 @@ export default function UserManagement() {
       address: u.address || '',
       role: userRole,
       roleId: u.roleId || '',
+      managementLevel: mgrLevel,
       status: u.status || 'ACTIVE',
       departmentId: deptIds[0] || u.departmentId || '',
       departmentIds: deptIds,
@@ -413,6 +437,28 @@ export default function UserManagement() {
       return;
     }
 
+    const isManagerRole = form.role === 'MANAGER';
+    if (isManagerRole) {
+      if (form.managementLevel !== 'WARD' && form.managementLevel !== 'CITY') {
+        setFormError(
+          'Tài khoản Quản lý điều phối (MANAGER) bắt buộc phải chọn Cấp quản lý: Cấp Phường/Xã (WARD) hoặc Cấp Thành phố (CITY).'
+        );
+        return;
+      }
+      if (form.managementLevel === 'WARD') {
+        const hasCityDept = form.departmentIds.some((id) => {
+          const dept = departments.find((d) => d.departmentId === id);
+          return dept && getDeptLevel(dept) === 'CITY';
+        });
+        if (hasCityDept) {
+          setFormError(
+            'Quản lý điều phối Cấp Phường/Xã (WARD) chỉ được phụ trách cơ quan Cấp Phường/Xã hoặc Đơn vị bên thứ 3.'
+          );
+          return;
+        }
+      }
+    }
+
     setSaving(true);
     setFormError('');
 
@@ -426,6 +472,9 @@ export default function UserManagement() {
 
       const payloadDepartmentId = selectedDeptIds.length === 1 ? selectedDeptIds[0] : undefined;
       const payloadDepartmentIds = selectedDeptIds.length > 1 ? selectedDeptIds : undefined;
+      const payloadManagementLevel: 'WARD' | 'CITY' | null = isManagerRole
+        ? (form.managementLevel as 'WARD' | 'CITY')
+        : null;
 
       const formattedProvince = formatProvinceName(form.province);
       const formattedWard = formatWardName(form.ward);
@@ -456,6 +505,7 @@ export default function UserManagement() {
           address: formattedAddress,
           roleId: form.roleId || undefined,
           role: form.role,
+          managementLevel: payloadManagementLevel,
           departmentId: payloadDepartmentId,
           departmentIds: payloadDepartmentIds,
           status: form.status,
@@ -471,6 +521,7 @@ export default function UserManagement() {
           {
             ...created,
             role: form.role,
+            managementLevel: payloadManagementLevel,
             province: formattedProvince,
             ward: formattedWard,
             address: formattedAddress,
@@ -499,6 +550,7 @@ export default function UserManagement() {
           address: formattedAddress,
           roleId: form.roleId || undefined,
           role: form.role,
+          managementLevel: payloadManagementLevel,
           departmentId: payloadDepartmentId,
           departmentIds: payloadDepartmentIds,
           status: form.status,
@@ -517,6 +569,7 @@ export default function UserManagement() {
                   ...x,
                   ...updated,
                   ...form,
+                  managementLevel: payloadManagementLevel,
                   province: formattedProvince,
                   ward: formattedWard,
                   address: formattedAddress,
@@ -554,6 +607,9 @@ export default function UserManagement() {
     const nextStatus = u.status === 'ACTIVE' ? 'BLOCKED' : 'ACTIVE';
     try {
       const userDeptIds = extractUserDepartmentIds(u);
+      const userRole = extractUserRole(u);
+      const mgrLevel =
+        userRole === 'MANAGER' ? extractUserManagementLevel(u) || 'WARD' : null;
       await updateAdminUser(targetId, {
         email: u.email,
         fullName: (u.fullName || 'Người dùng').trim(),
@@ -563,7 +619,8 @@ export default function UserManagement() {
         address: formatStandardAddress(u.address || 'TP. Hồ Chí Minh'),
         status: nextStatus,
         roleId: u.roleId,
-        role: extractUserRole(u),
+        role: userRole,
+        managementLevel: mgrLevel,
         departmentId: userDeptIds.length === 1 ? userDeptIds[0] : undefined,
         departmentIds: userDeptIds.length > 1 ? userDeptIds : undefined,
         isDispatcher: u.isDispatcher,
@@ -623,6 +680,7 @@ export default function UserManagement() {
       'Email',
       'Số điện thoại',
       'Vai trò',
+      'Cấp quản lý',
       'Cơ quan phụ trách',
       'Tỉnh/Thành phố',
       'Phường/Xã',
@@ -639,12 +697,14 @@ export default function UserManagement() {
         .join('; ');
       const roleKey = extractUserRole(u).toUpperCase();
       const roleLabel = ROLE_MAP[roleKey]?.label || roleKey;
+      const mgrLevel = roleKey === 'MANAGER' ? extractUserManagementLevel(u) : null;
 
       return [
         u.fullName || '',
         u.email || '',
         u.phoneNumber || u.phone || '',
         roleLabel,
+        mgrLevel ? formatDepartmentLevel(mgrLevel) : '—',
         userDeptNames || '—',
         u.province || '',
         u.ward || '',
@@ -876,6 +936,9 @@ export default function UserManagement() {
                           >
                             {roleBadge.label}
                           </span>
+                          {roleKey === 'MANAGER' && extractUserManagementLevel(u) && (
+                            <DeptLevelBadge level={extractUserManagementLevel(u)} />
+                          )}
                           {roleKey === 'STAFF' && userSpecs.length > 0 && (
                             <div className="flex flex-wrap gap-1 max-w-[200px]">
                               {userSpecs.slice(0, 2).map((sp) => (
@@ -1049,6 +1112,32 @@ export default function UserManagement() {
                           </p>
                         </div>
                       ))}
+
+                      {/* Cấp quản lý (chỉ MANAGER) */}
+                      {extractUserRole(selected) === 'MANAGER' && (() => {
+                        const mgrLv = extractUserManagementLevel(selected);
+                        return (
+                          <div className="flex items-start gap-4 px-5 py-3">
+                            <p className="text-[11px] font-bold text-gray-400 w-32 flex-shrink-0 pt-0.5">
+                              Cấp quản lý
+                            </p>
+                            <div className="flex-1 space-y-1">
+                              {mgrLv ? (
+                                <DeptLevelBadge level={mgrLv} />
+                              ) : (
+                                <span className="text-xs text-amber-600 font-semibold">
+                                  Chưa cấu hình cấp quản lý
+                                </span>
+                              )}
+                              <p className="text-[11px] text-slate-500">
+                                {mgrLv === 'CITY'
+                                  ? 'Điều phối hồ sơ Cấp Thành phố (bao gồm các bước phối hợp liên ngành với Phường/Bên thứ 3).'
+                                  : 'Điều phối hồ sơ Cấp Phường / Xã & Đơn vị bên thứ 3 trong địa bàn.'}
+                              </p>
+                            </div>
+                          </div>
+                        );
+                      })()}
 
                       {/* Cơ quan phụ trách */}
                       <div className="flex items-start gap-4 px-5 py-3">
@@ -1332,16 +1421,35 @@ export default function UserManagement() {
                         setForm((prev) => {
                           let nextDeptIds = [...prev.departmentIds];
                           let nextDeptId = prev.departmentId;
+                          let nextLevel: '' | 'WARD' | 'CITY' = '';
 
-                          if (newRole === 'MANAGER' && nextDeptIds.length === 0 && nextDeptId) {
-                            nextDeptIds = [nextDeptId];
-                          } else if (newRole !== 'MANAGER' && nextDeptIds.length > 0 && !nextDeptId) {
-                            nextDeptId = nextDeptIds[0];
+                          if (newRole === 'MANAGER') {
+                            nextLevel =
+                              prev.managementLevel === 'CITY' || prev.managementLevel === 'WARD'
+                                ? prev.managementLevel
+                                : 'WARD';
+                            if (nextDeptIds.length === 0 && nextDeptId) {
+                              nextDeptIds = [nextDeptId];
+                            }
+                            if (nextLevel === 'WARD') {
+                              nextDeptIds = nextDeptIds.filter((id) => {
+                                const dept = departments.find((d) => d.departmentId === id);
+                                return !dept || getDeptLevel(dept) !== 'CITY';
+                              });
+                              nextDeptId = nextDeptIds[0] || '';
+                            }
+                          } else {
+                            // Bắt buộc reset managementLevel về rỗng (gửi null lên BE) khi đổi sang role khác MANAGER
+                            nextLevel = '';
+                            if (nextDeptIds.length > 0 && !nextDeptId) {
+                              nextDeptId = nextDeptIds[0];
+                            }
                           }
 
                           return {
                             ...prev,
                             role: newRole,
+                            managementLevel: nextLevel,
                             departmentId: nextDeptId,
                             departmentIds: nextDeptIds,
                           };
@@ -1371,88 +1479,204 @@ export default function UserManagement() {
                     </select>
                   </div>
 
-                  {form.role === 'MANAGER' ? (
-                    <div className="space-y-2 col-span-2 bg-orange-50/40 border border-orange-200/80 rounded-2xl p-3.5">
-                      <div className="flex items-center justify-between gap-2 flex-wrap">
-                        <div className="flex items-center gap-1.5">
-                          <label className="text-[11px] font-bold text-gray-700 ">
-                            Cơ quan phụ trách ({form.departmentIds.length} đã chọn)
+                  {form.role === 'MANAGER' ? (() => {
+                    const isWardManager = form.managementLevel === 'WARD';
+                    const eligibleDepartments = departments.filter((d) =>
+                      isWardManager ? getDeptLevel(d) !== 'CITY' : true
+                    );
+                    const hiddenCityCount = departments.length - eligibleDepartments.length;
+
+                    const handleSelectManagerLevel = (nextLevel: 'WARD' | 'CITY') => {
+                      setForm((prev) => {
+                        let nextDeptIds = prev.departmentIds;
+                        if (nextLevel === 'WARD') {
+                          const pruned = prev.departmentIds.filter((id) => {
+                            const dept = departments.find((d) => d.departmentId === id);
+                            return !dept || getDeptLevel(dept) !== 'CITY';
+                          });
+                          if (pruned.length < prev.departmentIds.length) {
+                            message.info(
+                              `Đã tự động bỏ chọn ${
+                                prev.departmentIds.length - pruned.length
+                              } cơ quan Cấp Thành phố vì Manager Cấp Phường không được phụ trách phòng ban Cấp Thành phố.`
+                            );
+                          }
+                          nextDeptIds = pruned;
+                        }
+                        return {
+                          ...prev,
+                          managementLevel: nextLevel,
+                          departmentIds: nextDeptIds,
+                          departmentId: nextDeptIds[0] || '',
+                        };
+                      });
+                      setFormError('');
+                    };
+
+                    return (
+                    <>
+                      {/* Cấp quản lý bắt buộc cho MANAGER (chỉ WARD hoặc CITY) */}
+                      <div className="space-y-2 col-span-2 bg-slate-50 border border-slate-200 rounded-2xl p-3.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <label className="text-[11px] font-bold text-slate-700">
+                            Cấp quản lý điều phối <span className="text-red-500">*</span>
                           </label>
+                          <span className="text-[10px] font-semibold text-slate-500 bg-white border border-slate-200 px-2 py-0.5 rounded-full">
+                            Bắt buộc (chỉ WARD hoặc CITY)
+                          </span>
                         </div>
-                        <div className="flex items-center gap-2">
-                          {form.departmentIds.length > 0 && (
-                            <span className="text-[10px] text-orange-700 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-md font-semibold">
-                              {form.departmentIds.length} cơ quan
-                            </span>
-                          )}
-                          {form.departmentIds.length > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => setField('departmentIds', [])}
-                              className="text-[10px] text-red-500 hover:text-red-700 font-semibold cursor-pointer underline"
-                            >
-                              Bỏ chọn tất cả
-                            </button>
-                          )}
-                        </div>
-                      </div>
-
-                      <p className="text-[11px] text-gray-500">
-                        Vai trò Quản lý điều phối có thể được phân công phụ trách một hoặc nhiều cơ quan chuyên môn trên hệ thống.
-                      </p>
-
-                      {/* Filter search */}
-                      <input
-                        type="text"
-                        placeholder="Tìm cơ quan..."
-                        value={deptSearch}
-                        onChange={(e) => setDeptSearch(e.target.value)}
-                        className="w-full bg-white border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-700 outline-none focus:border-orange-500 transition-colors"
-                      />
-
-                      {/* Scrollable Checkbox list */}
-                      <div className="max-h-44 overflow-y-auto space-y-1 bg-white border border-gray-200 rounded-xl p-2 scrollbar-thin">
-                        {departments
-                          .filter(
-                            (d) =>
-                              !deptSearch.trim() ||
-                              matchesSearch(d.name, deptSearch) ||
-                              matchesSearch(d.departmentId, deptSearch),
-                          )
-                          .map((d) => {
-                            const isChecked = form.departmentIds.includes(d.departmentId);
-                            return (
-                              <label
-                                key={d.departmentId}
-                                className={`flex items-center gap-2.5 px-3 py-2 rounded-lg cursor-pointer text-xs transition-all select-none ${
-                                  isChecked
-                                    ? 'bg-orange-50 border border-orange-300 text-orange-950 font-semibold shadow-2xs'
-                                    : 'hover:bg-gray-50 border border-transparent text-gray-700'
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => handleSelectManagerLevel('WARD')}
+                            className={`text-left px-3 py-2.5 rounded-xl border transition-all cursor-pointer ${
+                              form.managementLevel === 'WARD'
+                                ? 'bg-white border-orange-500 ring-2 ring-orange-100 shadow-2xs'
+                                : 'bg-white/70 border-slate-200 hover:border-slate-300'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-slate-900">
+                                Cấp Phường / Xã (WARD)
+                              </span>
+                              <span
+                                className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
+                                  form.managementLevel === 'WARD'
+                                    ? 'border-orange-600'
+                                    : 'border-slate-300'
                                 }`}
                               >
-                                <input
-                                  type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => toggleDept(d.departmentId)}
-                                  className="w-4 h-4 rounded text-orange-600 focus:ring-orange-500 border-gray-300 cursor-pointer"
-                                />
-                                <span className="flex-1 truncate">{d.name}</span>
-                                {(d.managementLevel || d.level) && (
-                                  <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 font-normal">
-                                    {formatDepartmentLevel(d.managementLevel || d.level)}
-                                  </span>
+                                {form.managementLevel === 'WARD' && (
+                                  <span className="w-1.5 h-1.5 rounded-full bg-orange-600" />
                                 )}
-                              </label>
-                            );
-                          })}
-                        {departments.length === 0 && (
-                          <p className="text-xs text-gray-400 text-center py-2">
-                            Không có cơ quan nào
-                          </p>
-                        )}
+                              </span>
+                            </div>
+                            <p className="text-[10.5px] text-slate-500 mt-1 leading-snug">
+                              Phụ trách cơ quan <strong>Cấp Phường/Xã</strong> &amp; <strong>Bên thứ 3</strong>. Chỉ thấy hồ sơ WARD &amp; THIRD_PARTY.
+                            </p>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSelectManagerLevel('CITY')}
+                            className={`text-left px-3 py-2.5 rounded-xl border transition-all cursor-pointer ${
+                              form.managementLevel === 'CITY'
+                                ? 'bg-orange-50/70 border-orange-500 ring-2 ring-orange-100 shadow-2xs'
+                                : 'bg-white/70 border-slate-200 hover:border-slate-300'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-bold text-slate-900">
+                                Cấp Thành phố (CITY)
+                              </span>
+                              <span
+                                className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
+                                  form.managementLevel === 'CITY'
+                                    ? 'border-orange-600'
+                                    : 'border-slate-300'
+                                }`}
+                              >
+                                {form.managementLevel === 'CITY' && (
+                                  <span className="w-1.5 h-1.5 rounded-full bg-orange-600" />
+                                )}
+                              </span>
+                            </div>
+                            <p className="text-[10.5px] text-slate-500 mt-1 leading-snug">
+                              Phụ trách cơ quan <strong>cả 3 cấp</strong> (CITY, WARD, THIRD_PARTY). Chỉ thấy hồ sơ Cấp Thành phố.
+                            </p>
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ) : (
+
+                      <div className="space-y-2 col-span-2 bg-orange-50/40 border border-orange-200/80 rounded-2xl p-3.5">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <div className="flex items-center gap-1.5">
+                            <label className="text-[11px] font-bold text-gray-700 ">
+                              Cơ quan phụ trách ({form.departmentIds.length} đã chọn)
+                            </label>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            {form.departmentIds.length > 0 && (
+                              <span className="text-[10px] text-orange-700 bg-orange-50 border border-orange-200 px-2 py-0.5 rounded-md font-semibold">
+                                {form.departmentIds.length} cơ quan
+                              </span>
+                            )}
+                            {form.departmentIds.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() => setField('departmentIds', [])}
+                                className="text-[10px] text-red-500 hover:text-red-700 font-semibold cursor-pointer underline"
+                              >
+                                Bỏ chọn tất cả
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <p className="text-[11px] text-gray-500">
+                          {isWardManager
+                            ? `Đang lọc hiển thị cơ quan Cấp Phường/Xã & Bên thứ 3${
+                                hiddenCityCount > 0
+                                  ? ` (đã ẩn ${hiddenCityCount} cơ quan Cấp Thành phố)`
+                                  : ''
+                              }.`
+                            : 'Quản lý Cấp Thành phố được chọn cơ quan thuộc cả 3 cấp (Thành phố, Phường/Xã, Bên thứ 3).'}
+                        </p>
+
+                        {/* Filter search */}
+                        <input
+                          type="text"
+                          placeholder="Tìm cơ quan..."
+                          value={deptSearch}
+                          onChange={(e) => setDeptSearch(e.target.value)}
+                          className="w-full bg-white border border-gray-200 rounded-xl px-3 py-1.5 text-xs text-gray-700 outline-none focus:border-orange-500 transition-colors"
+                        />
+
+                        {/* Scrollable Checkbox list */}
+                        <div className="max-h-44 overflow-y-auto space-y-1 bg-white border border-gray-200 rounded-xl p-2 scrollbar-thin">
+                          {eligibleDepartments
+                            .filter(
+                              (d) =>
+                                !deptSearch.trim() ||
+                                matchesSearch(d.name, deptSearch) ||
+                                matchesSearch(d.departmentId, deptSearch),
+                            )
+                            .map((d) => {
+                              const isChecked = form.departmentIds.includes(d.departmentId);
+                              return (
+                                <label
+                                  key={d.departmentId}
+                                  className={`flex items-center gap-2.5 px-3 py-2 rounded-lg cursor-pointer text-xs transition-all select-none ${
+                                    isChecked
+                                      ? 'bg-orange-50 border border-orange-300 text-orange-950 font-semibold shadow-2xs'
+                                      : 'hover:bg-gray-50 border border-transparent text-gray-700'
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    onChange={() => toggleDept(d.departmentId)}
+                                    className="w-4 h-4 rounded text-orange-600 focus:ring-orange-500 border-gray-300 cursor-pointer"
+                                  />
+                                  <span className="flex-1 truncate">{d.name}</span>
+                                  {(d.managementLevel || d.level) && (
+                                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-gray-100 text-gray-600 font-normal">
+                                      {formatDepartmentLevel(d.managementLevel || d.level)}
+                                    </span>
+                                  )}
+                                </label>
+                              );
+                            })}
+                          {eligibleDepartments.length === 0 && (
+                            <p className="text-xs text-gray-400 text-center py-2">
+                              Không có cơ quan phù hợp với cấp quản lý này
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                    </>
+                    );
+                  })() : (
                     <div className="space-y-1.5 col-span-2">
                       <label className="text-[11px] font-bold text-gray-500 ">
                         Cơ quan phụ trách

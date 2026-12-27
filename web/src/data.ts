@@ -28,6 +28,8 @@ export interface Ticket {
   updatedAt: string;
   isLifeThreatening: boolean;
   needsManualReview: boolean;
+  managementLevel?: DeptLevel;
+  jurisdictionZoneId?: string | null;
   aiConfidence?: number;
   aiCategory?: string;
   aiSeverity?: Severity;
@@ -63,6 +65,7 @@ export interface User {
   ward: string;
   address: string;
   role: Role;
+  managementLevel?: DeptLevel | null;
   status: 'ACTIVE' | 'BLOCKED';
   departmentId?: string;
   createdAt: string;

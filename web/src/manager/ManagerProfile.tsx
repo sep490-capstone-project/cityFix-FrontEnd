@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
 import { User, getDept } from '../data';
 import PageHeader, { PAGE_CONTAINER, SECTION_TITLE } from '../components/PageHeader';
-import { getProfile, updateProfile, getDepartments, getDepartmentById, DepartmentItem, UserProfile, ApiError } from '../services';
+import { DeptLevelBadge } from '../components/StatusBadges';
+import { getProfile, updateProfile, getDepartments, getDepartmentById, DepartmentItem, UserProfile, ApiError, formatDepartmentLevel } from '../services';
 import { formatProvinceName, formatWardName, formatStandardAddress } from '../constants/vnProvinces2025';
 
 interface Props {
@@ -14,6 +15,7 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
     userId: currentUser.userId,
     email: currentUser.email,
     roleName: currentUser.role,
+    managementLevel: currentUser.managementLevel ?? null,
     departmentId: currentUser.departmentId,
     status: currentUser.status,
     fullName: currentUser.fullName,
@@ -176,6 +178,17 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
       ? 'Cán bộ kỹ thuật'
       : 'Quản lý điều phối';
   const displayStatus = profile.status || currentUser.status || 'ACTIVE';
+  const rawMgmtLevel = String(
+    profile.managementLevel || currentUser.managementLevel || ''
+  )
+    .trim()
+    .toUpperCase();
+  const displayMgmtLevel =
+    rawMgmtLevel === 'CITY'
+      ? `${formatDepartmentLevel('CITY')} — Điều phối hồ sơ Cấp Thành phố`
+      : rawMgmtLevel === 'WARD'
+      ? `${formatDepartmentLevel('WARD')} — Điều phối hồ sơ Cấp Phường / Xã & Bên thứ 3`
+      : undefined;
 
   const fields: { label: string; val?: string; mono?: boolean }[] = [
     { label: 'Mã nhân sự', val: profile.userId || currentUser.userId, mono: true },
@@ -183,6 +196,9 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
     { label: 'Email', val: displayEmail, mono: true },
     { label: 'Số điện thoại', val: profile.phoneNumber || currentUser.phoneNumber, mono: true },
     { label: 'Vai trò', val: displayRoleLabel },
+    ...(displayMgmtLevel
+      ? [{ label: 'Cấp thẩm quyền', val: displayMgmtLevel }]
+      : []),
     { label: 'Trạng thái', val: displayStatus === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm khóa' },
     { label: 'Tỉnh / Thành phố', val: profile.province || currentUser.province },
     { label: 'Phường / Xã', val: profile.ward || currentUser.ward },
@@ -209,6 +225,7 @@ export default function ManagerProfile({ currentUser, onProfileUpdated }: Props)
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
               {displayRoleLabel}
             </span>
+            {rawMgmtLevel && <DeptLevelBadge level={rawMgmtLevel} />}
             <span
               className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                 displayStatus === 'ACTIVE'

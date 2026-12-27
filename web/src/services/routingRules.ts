@@ -12,6 +12,8 @@ export interface RoutingRuleItem {
   categoryName?: string;
   province: string;
   ward: string;
+  zoneId?: string | null;
+  zoneName?: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -21,6 +23,7 @@ export interface CreateRoutingRulePayload {
   categoryId: string;
   province: string;
   ward: string;
+  zoneId?: string | null;
 }
 
 export interface UpdateRoutingRulePayload {
@@ -28,6 +31,7 @@ export interface UpdateRoutingRulePayload {
   categoryId?: string;
   province?: string;
   ward?: string;
+  zoneId?: string | null;
 }
 
 export interface RoutingRulesFilter {
@@ -80,7 +84,26 @@ async function routingRequest<T>(
   }
 
   const payload = (await response.json().catch(() => null)) as ApiResponse<T> | null;
-  const message = payload?.message || `Yêu cầu thất bại (${response.status})`;
+  const errorCode = String((payload as any)?.errorCode || '').trim().toUpperCase();
+  let message = payload?.message || `Yêu cầu thất bại (${response.status})`;
+
+  if (errorCode === 'JURISDICTION_ZONE_NOT_FOUND') {
+    message =
+      payload?.message ||
+      'Phân vùng địa lý không tồn tại hoặc đang ngừng hoạt động.';
+  } else if (errorCode === 'ZONE_CATEGORY_JURISDICTION_NOT_FOUND') {
+    message =
+      payload?.message ||
+      'Khu vực này chưa được cấu hình phân cấp quản lý cho danh mục sự cố đã chọn.';
+  } else if (errorCode === 'ROUTING_RULE_LEVEL_MISMATCH') {
+    message =
+      payload?.message ||
+      'Phòng ban không có quyền xử lý: phân cấp của phòng ban không trùng với phân cấp quản lý của khu vực và danh mục này.';
+  } else if (errorCode === 'ROUTING_RULE_CONFLICT') {
+    message =
+      payload?.message ||
+      'Khu vực và danh mục sự cố này đã được gán cho một phòng ban khác.';
+  }
 
   if (!response.ok || (payload && payload.success === false)) {
     throw new ApiError(message, response.status, payload);
@@ -97,9 +120,17 @@ export async function updateRoutingRule(
   id: string,
   payload: UpdateRoutingRulePayload
 ): Promise<RoutingRuleItem> {
+  const cleanZoneId =
+    payload.zoneId && String(payload.zoneId).trim()
+      ? String(payload.zoneId).trim()
+      : null;
+  const body: Record<string, any> = {
+    ...payload,
+    zoneId: cleanZoneId,
+  };
   const res = await routingRequest<RoutingRuleItem>(`/api/v1/routing-rules/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    body: JSON.stringify(payload),
+    body: JSON.stringify(body),
   });
   return res.data as RoutingRuleItem;
 }
@@ -111,6 +142,10 @@ export async function updateRoutingRule(
 export async function createRoutingRule(
   payload: CreateRoutingRulePayload
 ): Promise<RoutingRuleItem> {
+  const cleanZoneId =
+    payload.zoneId && String(payload.zoneId).trim()
+      ? String(payload.zoneId).trim()
+      : null;
   const res = await routingRequest<RoutingRuleItem>('/api/v1/routing-rules', {
     method: 'POST',
     body: JSON.stringify({
@@ -118,6 +153,7 @@ export async function createRoutingRule(
       categoryId: payload.categoryId.trim(),
       province: payload.province.trim(),
       ward: payload.ward.trim(),
+      zoneId: cleanZoneId,
     }),
   });
   return res.data as RoutingRuleItem;

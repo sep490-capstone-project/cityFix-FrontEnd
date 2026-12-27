@@ -11,6 +11,7 @@ import cityfixLogo from '../assets/cityfix-logo.png';
 import { getProfile, UserProfile } from '../services';
 import { NotificationBell } from '../components';
 import { setDocumentTitle } from '../components/PageHeader';
+import { DeptLevelBadge } from '../components/StatusBadges';
 import { formatVnDate } from '../utils/datetime';
 import { buildManagerPath, ManagerPage, parseManagerPath } from '../utils/routes';
 
@@ -49,6 +50,11 @@ export default function ManagerApp({ userId, onLogout }: Props) {
       try {
         const p = await getProfile();
         if (p && mounted) {
+          const rawLvl = String(p.managementLevel || '').trim().toUpperCase();
+          const resolvedMgmtLevel =
+            rawLvl === 'CITY' || rawLvl === 'WARD' || rawLvl === 'THIRD_PARTY'
+              ? (rawLvl as User['managementLevel'])
+              : undefined;
           setCurrentUser((prev) => ({
             ...prev,
             userId: p.userId || prev.userId,
@@ -59,6 +65,7 @@ export default function ManagerApp({ userId, onLogout }: Props) {
             ward: p.ward || prev.ward,
             departmentId: p.departmentId || prev.departmentId,
             email: p.email || prev.email,
+            managementLevel: resolvedMgmtLevel ?? prev.managementLevel,
             role: 'MANAGER',
           }));
         }
@@ -116,6 +123,11 @@ export default function ManagerApp({ userId, onLogout }: Props) {
     : null;
 
   function handleProfileUpdated(updated: UserProfile) {
+    const rawLvl = String(updated.managementLevel || '').trim().toUpperCase();
+    const resolvedMgmtLevel =
+      rawLvl === 'CITY' || rawLvl === 'WARD' || rawLvl === 'THIRD_PARTY'
+        ? (rawLvl as User['managementLevel'])
+        : undefined;
     setCurrentUser((prev) => ({
       ...prev,
       fullName: updated.fullName || prev.fullName,
@@ -125,6 +137,7 @@ export default function ManagerApp({ userId, onLogout }: Props) {
       province: updated.province || prev.province,
       ward: updated.ward || prev.ward,
       departmentId: updated.departmentId || prev.departmentId,
+      managementLevel: resolvedMgmtLevel ?? prev.managementLevel,
     }));
   }
 
@@ -236,9 +249,22 @@ export default function ManagerApp({ userId, onLogout }: Props) {
             {!collapsed && (
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-gray-900 truncate">{currentUser.fullName}</p>
-                <p className="text-[10px] font-semibold text-orange-600 whitespace-nowrap">
-                  Quản lý điều phối
-                </p>
+                <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
+                  <p className="text-[10px] font-semibold text-orange-600 whitespace-nowrap">
+                    Quản lý điều phối
+                  </p>
+                  {currentUser.managementLevel && (
+                    <span
+                      className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border whitespace-nowrap ${
+                        currentUser.managementLevel === 'CITY'
+                          ? 'bg-orange-50 text-orange-700 border-orange-200'
+                          : 'bg-slate-100 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      {currentUser.managementLevel === 'CITY' ? 'Cấp TP' : 'Cấp Phường'}
+                    </span>
+                  )}
+                </div>
               </div>
             )}
             {!collapsed && (
@@ -259,10 +285,13 @@ export default function ManagerApp({ userId, onLogout }: Props) {
       <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
         {/* Header */}
         <header className="h-14 bg-white border-b border-slate-200 flex items-center px-6 gap-3 flex-shrink-0">
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 flex items-center gap-2.5">
             <h1 className="font-display text-[15px] font-bold text-slate-900 tracking-tight truncate">
               {managerTopTitle}
             </h1>
+            {currentUser.managementLevel && (
+              <DeptLevelBadge level={currentUser.managementLevel} />
+            )}
           </div>
           <NotificationBell onOpenTicket={(ticketId) => openTicket(ticketId)} />
           <div className="w-px h-4 bg-slate-200 hidden sm:block" />
@@ -283,7 +312,7 @@ export default function ManagerApp({ userId, onLogout }: Props) {
             />
           )}
           {page === 'tickets' && <ManagerTickets currentUser={currentUser} onOpenTicket={openTicket} />}
-          {page === 'dispatch' && <ManagerDispatch onOpenTicket={openTicket} />}
+          {page === 'dispatch' && <ManagerDispatch currentUser={currentUser} onOpenTicket={openTicket} />}
           {page === 'staff' && <ManagerStaff currentUser={currentUser} onOpenTicket={openTicket} />}
           {page === 'ticket-detail' && (
             <ManagerTicketDetail

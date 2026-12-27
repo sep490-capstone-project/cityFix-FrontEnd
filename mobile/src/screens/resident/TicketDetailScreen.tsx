@@ -35,6 +35,7 @@ import {
   formatVietnamDate,
   formatVietnamDateTime,
   formatShortTicketCode,
+  formatManagementLevel,
 } from '../../api';
 import { AuthUser } from '../LoginScreen';
 
@@ -688,6 +689,14 @@ export default function TicketDetailScreen({
                   label: 'Định vị',
                   value: ticket.locationMethod === 'AUTO_GPS' ? 'GPS tự động' : 'Ghim thủ công',
                 },
+                ...(ticketData?.managementLevel
+                  ? [
+                      {
+                        label: 'Cấp quản lý',
+                        value: formatManagementLevel(ticketData.managementLevel),
+                      },
+                    ]
+                  : []),
                 { label: 'Cơ quan phụ trách', value: ticket.agency },
                 { label: 'Thời hạn xử lý', value: ticket.deadline },
               ].map((row, idx) => (

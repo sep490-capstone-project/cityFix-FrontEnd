@@ -49,6 +49,8 @@ import {
   updateSpecialty,
   deleteSpecialty,
   SpecialtyItem,
+  getJurisdictionZones,
+  JurisdictionZoneItem,
   matchesSearch,
   matchesLocation,
   normalizeLocationKey,
@@ -61,6 +63,7 @@ export interface RoutingPrefillProps {
   categoryId?: string;
   province?: string;
   ward?: string;
+  zoneId?: string | null;
 }
 
 interface SettingsProps {
@@ -1586,6 +1589,7 @@ function RoutingMgmt({
   const [allRules, setAllRules] = useState<RoutingRuleItem[]>([]);
   const [categories, setCategories] = useState<AdminCategory[]>([]);
   const [departments, setDepartments] = useState<DepartmentItem[]>([]);
+  const [zones, setZones] = useState<JurisdictionZoneItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [modal, setModal] = useState<'create' | 'edit' | null>(null);
@@ -1595,6 +1599,7 @@ function RoutingMgmt({
     province: 'TP. Hồ Chí Minh',
     ward: '',
     departmentId: '',
+    zoneId: '',
   });
   const [formWardList, setFormWardList] = useState<string[]>([]);
   const [loadingWards, setLoadingWards] = useState(false);
@@ -1634,8 +1639,9 @@ function RoutingMgmt({
   const [filterCat, setFilterCat] = useState('');
   const [filterProvince, setFilterProvince] = useState('ALL');
   const [filterWard, setFilterWard] = useState('ALL');
+  const [filterScope, setFilterScope] = useState<'ALL' | 'GENERAL' | 'ZONE'>('ALL');
 
-  // Load categories & departments on init
+  // Load categories, departments & GIS jurisdiction zones on init
   useEffect(() => {
     async function loadDropdowns() {
       try {
@@ -1657,11 +1663,19 @@ function RoutingMgmt({
       } catch {
         setDepartments([]);
       }
+
+      try {
+        const zonesRes = await getJurisdictionZones({ page: 0, size: 200 });
+        const list = Array.isArray(zonesRes?.content) ? zonesRes.content : [];
+        setZones(list.filter((z) => z.active !== false));
+      } catch {
+        setZones([]);
+      }
     }
     loadDropdowns();
   }, []);
 
-  // Tự mở modal Tạo quy tắc định tuyến kèm sẵn Danh mục / Tỉnh-TP / Phường-Xã khi chuyển từ trang Hồ sơ Khác & Định tuyến
+  // Tự mở modal Tạo quy tắc định tuyến kèm sẵn Danh mục / Tỉnh-TP / Phường-Xã / Phân vùng GIS khi chuyển từ trang Hồ sơ Khác & Định tuyến
   useEffect(() => {
     if (!routingPrefill) return;
     const prov = routingPrefill.province
@@ -1678,6 +1692,7 @@ function RoutingMgmt({
       province: prov,
       ward,
       departmentId: '',
+      zoneId: routingPrefill.zoneId || '',
     });
     setSel(null);
     setActionError('');
@@ -1739,7 +1754,7 @@ function RoutingMgmt({
     return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'vi'));
   }, [allRules, filterProvince]);
 
-  // Lọc danh sách quy tắc định tuyến chính xác theo Từ khóa + Cơ quan + Danh mục + Tỉnh/TP + Phường/Xã
+  // Lọc danh sách quy tắc định tuyến chính xác theo Từ khóa + Cơ quan + Danh mục + Tỉnh/TP + Phường/Xã + Phạm vi phân vùng
   const rules = useMemo(() => {
     const q = searchRule.trim();
     return allRules.filter((r) => {
@@ -1747,6 +1762,8 @@ function RoutingMgmt({
       if (filterCat && r.categoryId !== filterCat) return false;
       if (filterProvince !== 'ALL' && !matchesLocation(r.province, filterProvince)) return false;
       if (filterWard !== 'ALL' && !matchesLocation(r.ward, filterWard)) return false;
+      if (filterScope === 'GENERAL' && r.zoneId) return false;
+      if (filterScope === 'ZONE' && !r.zoneId) return false;
 
       if (q) {
         const ruleId = r.ruleId || r.id || '';
@@ -1754,18 +1771,22 @@ function RoutingMgmt({
         const dept = departments.find((d) => d.departmentId === r.departmentId);
         const catDisplay = r.categoryName || cat?.name || r.categoryId || '';
         const deptDisplay = r.departmentName || dept?.name || r.departmentId || '';
+        const zoneDisplay =
+          r.zoneName ||
+          (r.zoneId ? zones.find((z) => z.zoneId === r.zoneId)?.name || r.zoneId : 'Toàn phường');
 
         const match =
           matchesSearch(ruleId, q) ||
           matchesSearch(catDisplay, q) ||
           matchesSearch(deptDisplay, q) ||
           matchesSearch(r.province, q) ||
-          matchesSearch(r.ward, q);
+          matchesSearch(r.ward, q) ||
+          matchesSearch(zoneDisplay, q);
         if (!match) return false;
       }
       return true;
     });
-  }, [allRules, searchRule, filterDept, filterCat, filterProvince, filterWard, categories, departments]);
+  }, [allRules, searchRule, filterDept, filterCat, filterProvince, filterWard, filterScope, categories, departments, zones]);
 
   function openCreate() {
     const defaultCat = categories[0]?.id || categories[0]?.categoryId || '';
@@ -1777,6 +1798,7 @@ function RoutingMgmt({
       province: formatProvinceName(defaultProv?.name || 'TP. Hồ Chí Minh'),
       ward: firstWard,
       departmentId: defaultDept,
+      zoneId: '',
     });
     setSel(null);
     setActionError('');
@@ -1792,6 +1814,7 @@ function RoutingMgmt({
       province: formatProvinceName(r.province || 'TP. Hồ Chí Minh'),
       ward: formatWardName(r.ward || ''),
       departmentId: r.departmentId || '',
+      zoneId: r.zoneId || '',
     });
     setModal('edit');
 
@@ -1804,6 +1827,7 @@ function RoutingMgmt({
             province: formatProvinceName(detail.province || r.province || 'TP. Hồ Chí Minh'),
             ward: formatWardName(detail.ward || r.ward || ''),
             departmentId: detail.departmentId || r.departmentId || '',
+            zoneId: detail.zoneId || '',
           });
         }
       } catch (err) {
@@ -1832,6 +1856,10 @@ function RoutingMgmt({
 
     const finalProvince = formatProvinceName(form.province.trim());
     const finalWard = formatWardName(form.ward.trim());
+    const finalZoneId = form.zoneId.trim() ? form.zoneId.trim() : null;
+    const matchedZoneObj = finalZoneId
+      ? zones.find((z) => z.zoneId === finalZoneId) || null
+      : null;
 
     setSaving(true);
     setActionError('');
@@ -1843,9 +1871,17 @@ function RoutingMgmt({
           categoryId: form.categoryId,
           province: finalProvince,
           ward: finalWard,
+          zoneId: finalZoneId,
         });
         setAllRules((prev) => [
-          created || { ...form, province: finalProvince, ward: finalWard, ruleId: `RR${Date.now()}` },
+          created || {
+            ...form,
+            province: finalProvince,
+            ward: finalWard,
+            zoneId: finalZoneId,
+            zoneName: matchedZoneObj?.name || null,
+            ruleId: `RR${Date.now()}`,
+          },
           ...prev,
         ]);
       } else if (sel) {
@@ -1855,12 +1891,24 @@ function RoutingMgmt({
           categoryId: form.categoryId,
           province: finalProvince,
           ward: finalWard,
+          zoneId: finalZoneId,
         });
 
         setAllRules((prev) =>
           prev.map((x) =>
             (x.ruleId || x.id) === targetId
-              ? { ...x, ...updated, ...form, province: finalProvince, ward: finalWard }
+              ? {
+                  ...x,
+                  ...updated,
+                  ...form,
+                  province: finalProvince,
+                  ward: finalWard,
+                  zoneId: updated?.zoneId !== undefined ? updated.zoneId : finalZoneId,
+                  zoneName:
+                    updated?.zoneName !== undefined
+                      ? updated.zoneName
+                      : matchedZoneObj?.name || null,
+                }
               : x,
           ),
         );
@@ -1898,7 +1946,38 @@ function RoutingMgmt({
     Boolean(filterDept) ||
     Boolean(filterCat) ||
     filterProvince !== 'ALL' ||
-    filterWard !== 'ALL';
+    filterWard !== 'ALL' ||
+    filterScope !== 'ALL';
+
+  const selectedZoneObj = useMemo(
+    () => (form.zoneId ? zones.find((z) => z.zoneId === form.zoneId) || null : null),
+    [zones, form.zoneId]
+  );
+
+  const selectedZoneCatMapping = useMemo(() => {
+    if (!selectedZoneObj || !form.categoryId) return null;
+    return (
+      selectedZoneObj.jurisdictions.find(
+        (j) => j.categoryId === form.categoryId && j.active !== false
+      ) || null
+    );
+  }, [selectedZoneObj, form.categoryId]);
+
+  const selectedDeptObj = useMemo(
+    () => departments.find((d) => d.departmentId === form.departmentId) || null,
+    [departments, form.departmentId]
+  );
+
+  const selectedDeptLevel: ManagementLevel | null = selectedDeptObj
+    ? normalizeManagementLevel(selectedDeptObj.managementLevel || selectedDeptObj.level)
+    : null;
+
+  const isZoneDeptLevelMismatch = Boolean(
+    selectedZoneObj &&
+      selectedZoneCatMapping &&
+      selectedDeptLevel &&
+      selectedDeptLevel !== selectedZoneCatMapping.managementLevel
+  );
 
   return (
     <div className="space-y-4">
@@ -1917,8 +1996,7 @@ function RoutingMgmt({
           <path d="M12 8v4M12 16h.01" />
         </svg>
         <p className="text-[12px] text-gray-700">
-          Quy tắc phân tuyến: <strong>Danh mục sự cố + Tỉnh / Thành phố + Phường / Xã</strong> → Phân công tự động →{' '}
-          <strong>Cơ quan phụ trách</strong>
+          Quy tắc phân tuyến (V54): Ưu tiên khớp <strong>Phân vùng GIS (zoneId)</strong> trước, nếu không có sẽ tự động lùi về quy tắc chung <strong>Toàn phường (Danh mục + Tỉnh/TP + Phường/Xã)</strong> → <strong>Cơ quan phụ trách</strong>.
         </p>
       </div>
 
@@ -1997,6 +2075,17 @@ function RoutingMgmt({
             ))}
           </select>
 
+          {/* Lọc Phạm vi Phân vùng GIS */}
+          <select
+            value={filterScope}
+            onChange={(e) => setFilterScope(e.target.value as 'ALL' | 'GENERAL' | 'ZONE')}
+            className="bg-gray-50 border border-gray-200 rounded-xl px-2.5 py-1.5 text-[12px] text-gray-700 outline-none focus:border-orange-500 cursor-pointer"
+          >
+            <option value="ALL">Tất cả phạm vi</option>
+            <option value="GENERAL">Toàn phường (Chung)</option>
+            <option value="ZONE">Theo phân vùng GIS</option>
+          </select>
+
           {hasFilter && (
             <button
               onClick={() => {
@@ -2005,6 +2094,7 @@ function RoutingMgmt({
                 setFilterCat('');
                 setFilterProvince('ALL');
                 setFilterWard('ALL');
+                setFilterScope('ALL');
               }}
               className="text-[11px] text-red-600 hover:text-red-700 font-semibold px-2.5 py-1 rounded-lg bg-red-50 border border-red-200 cursor-pointer"
             >
@@ -2034,13 +2124,14 @@ function RoutingMgmt({
           'Danh mục sự cố',
           'Tỉnh / Thành phố',
           'Phường / Xã',
+          'Phân vùng GIS',
           'Cơ quan phụ trách',
           'Thao tác',
         ]}
       >
         {rules.length === 0 ? (
           <tr>
-            <td colSpan={6} className="px-4 py-8 text-center text-gray-400 text-[13px]">
+            <td colSpan={7} className="px-4 py-8 text-center text-gray-400 text-[13px]">
               {loading
                 ? 'Đang tải danh sách quy tắc...'
                 : 'Không tìm thấy quy tắc định tuyến nào phù hợp.'}
@@ -2053,6 +2144,9 @@ function RoutingMgmt({
             const dept = departments.find((d) => d.departmentId === r.departmentId);
             const catDisplay = r.categoryName || cat?.name || r.categoryId;
             const deptDisplay = r.departmentName || dept?.name || r.departmentId;
+            const resolvedZoneName =
+              r.zoneName ||
+              (r.zoneId ? zones.find((z) => z.zoneId === r.zoneId)?.name || `#${r.zoneId.slice(0, 8)}` : null);
 
             return (
               <tr key={ruleId} className="hover:bg-orange-50/50 transition-colors">
@@ -2067,6 +2161,20 @@ function RoutingMgmt({
                 </td>
                 <td className="px-4 py-3 text-[12px] text-slate-700 font-medium max-w-[180px] truncate whitespace-nowrap" title={r.ward || ''}>
                   {r.ward || '—'}
+                </td>
+                <td className="px-4 py-3 whitespace-nowrap">
+                  {r.zoneId ? (
+                    <span
+                      title={resolvedZoneName || r.zoneId}
+                      className="inline-flex items-center gap-1 max-w-[200px] px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200"
+                    >
+                      <span className="truncate">{resolvedZoneName}</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-200">
+                      Toàn phường
+                    </span>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-[12px] text-orange-700 font-semibold max-w-[220px] truncate whitespace-nowrap" title={deptDisplay}>
                   {deptDisplay}
@@ -2118,6 +2226,66 @@ function RoutingMgmt({
           </div>
 
           <div className="space-y-1.5 col-span-2">
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <label className="text-[12px] font-semibold text-slate-600">
+                Phân vùng GIS (tùy chọn — để trống = Toàn phường)
+              </label>
+              {form.zoneId && (
+                <button
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, zoneId: '' }))}
+                  className="text-[11px] font-semibold text-orange-600 hover:text-orange-700 underline cursor-pointer"
+                >
+                  Gỡ về Toàn phường
+                </button>
+              )}
+            </div>
+            <SearchableSelect
+              value={form.zoneId}
+              placeholder="— Toàn phường (Quy tắc chung theo địa giới hành chính) —"
+              searchPlaceholder="Tìm tên hoặc mã phân vùng GIS (VD: Xa lo Ha Noi, Khu Cong nghe cao)..."
+              emptyText="Không tìm thấy phân vùng GIS phù hợp"
+              options={[
+                { value: '', label: 'Toàn phường (Quy tắc chung — zoneId = null)' },
+                ...(form.zoneId && !zones.some((z) => z.zoneId === form.zoneId)
+                  ? [{ value: form.zoneId, label: `Phân vùng #${form.zoneId.slice(0, 8)}` }]
+                  : []),
+                ...zones.map((z) => {
+                  const matchedCat = form.categoryId
+                    ? z.jurisdictions.find((j) => j.categoryId === form.categoryId && j.active !== false)
+                    : null;
+                  const levelHint = matchedCat
+                    ? `Cấp yêu cầu: ${formatDepartmentLevel(matchedCat.managementLevel)}`
+                    : z.code
+                    ? `Mã: ${z.code}`
+                    : undefined;
+                  return {
+                    value: z.zoneId,
+                    label: z.name,
+                    searchHint: levelHint,
+                  };
+                }),
+              ]}
+              onChange={(val) => setForm((f) => ({ ...f, zoneId: val }))}
+            />
+
+            {selectedZoneObj && form.categoryId && (
+              selectedZoneCatMapping ? (
+                <div className="flex items-center justify-between gap-2 flex-wrap px-3 py-2 rounded-xl bg-indigo-50/70 border border-indigo-200 text-[11px]">
+                  <span className="text-indigo-900 font-medium">
+                    Phân cấp của khu vực <strong>{selectedZoneObj.name}</strong> cho danh mục này:
+                  </span>
+                  <DeptLevelBadge level={selectedZoneCatMapping.managementLevel} />
+                </div>
+              ) : (
+                <div className="px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-800 font-medium">
+                  ⚠ Khu vực <strong>{selectedZoneObj.name}</strong> chưa được cấu hình phân cấp quản lý cho danh mục sự cố này trong bảng GIS (nếu lưu, máy chủ sẽ báo lỗi <code>ZONE_CATEGORY_JURISDICTION_NOT_FOUND</code>).
+                </div>
+              )
+            )}
+          </div>
+
+          <div className="space-y-1.5 col-span-2">
             <label className="text-[12px] font-semibold text-slate-600 ">
               Cơ quan phụ trách <span className="text-red-500">*</span>
             </label>
@@ -2127,12 +2295,25 @@ function RoutingMgmt({
               className={inpModal}
             >
               <option value="">-- Chọn cơ quan phụ trách --</option>
-              {departments.map((d) => (
-                <option key={d.departmentId} value={d.departmentId}>
-                  {d.name}
-                </option>
-              ))}
+              {departments.map((d) => {
+                const lv = normalizeManagementLevel(d.managementLevel || d.level);
+                const matchesZoneReq =
+                  !selectedZoneCatMapping || selectedZoneCatMapping.managementLevel === lv;
+                return (
+                  <option key={d.departmentId} value={d.departmentId}>
+                    {matchesZoneReq ? '' : '⚠ '}
+                    {d.name} ({formatDepartmentLevel(lv)})
+                  </option>
+                );
+              })}
             </select>
+            {isZoneDeptLevelMismatch && selectedZoneCatMapping && selectedDeptLevel && (
+              <div className="px-3 py-2 rounded-xl bg-red-50 border border-red-200 text-[11px] text-red-700 font-medium">
+                ⚠ Lệch cấp phòng ban: Khu vực này yêu cầu cơ quan{' '}
+                <strong>{formatDepartmentLevel(selectedZoneCatMapping.managementLevel)}</strong>, nhưng phòng ban đang chọn thuộc{' '}
+                <strong>{formatDepartmentLevel(selectedDeptLevel)}</strong> (máy chủ sẽ chặn <code>403 ROUTING_RULE_LEVEL_MISMATCH</code>).
+              </div>
+            )}
           </div>
 
           <div className="space-y-1.5">

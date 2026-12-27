@@ -34,6 +34,7 @@ export interface RoutingPrefillData {
   categoryId?: string;
   province?: string;
   ward?: string;
+  zoneId?: string | null;
 }
 
 interface Props {
@@ -659,6 +660,7 @@ export default function AdminOtherTickets({
                                         ? t.province
                                         : undefined,
                                     ward: cleanWard || undefined,
+                                    zoneId: t.jurisdictionZoneId || undefined,
                                   })
                                 }
                                 className="px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 transition-colors cursor-pointer"

@@ -13,7 +13,13 @@ import {
   InfoIcon,
 } from '../components/Icons';
 import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
-import { WorkflowDagGraph } from '../components';
+import { DeptLevelBadge } from '../components/StatusBadges';
+import {
+  WorkflowDagGraph,
+  StepAcceptancePanel,
+  TicketAcceptanceReportPanel,
+  AdditionalStepModal,
+} from '../components';
 import {
   getTicketSteps,
   getTicketById,
@@ -22,8 +28,12 @@ import {
   updateStepDeadline,
   uploadStepEvidence,
   checkStepReadiness,
+  normalizeTicketStepSubStep,
   TicketStep,
   TicketStepEvidence,
+  TicketStepSubStepItem,
+  StepAcceptanceSubmissionItem,
+  TicketAcceptanceReportItem,
   ManagerTicketItem,
   ApiError,
   subscribeWebSocketNotification,
@@ -49,6 +59,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
   const [ticket, setTicket] = useState<any>(initialTicket || null);
   const [steps, setSteps] = useState<TicketStep[]>([]);
   const [loading, setLoading] = useState(false);
+  const [accessDeniedMessage, setAccessDeniedMessage] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   // Modal Upload bằng chứng
@@ -81,14 +92,38 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
   const [redoNote, setRedoNote] = useState('');
   const [submittingRedo, setSubmittingRedo] = useState(false);
 
+  // V50 & V51 states
+  const [additionalStepModal, setAdditionalStepModal] = useState<{
+    mode: 'create' | 'edit';
+    step?: TicketStep | null;
+  } | null>(null);
+  const [stepSubmissionsMap, setStepSubmissionsMap] = useState<
+    Record<string, StepAcceptanceSubmissionItem[]>
+  >({});
+  const [acceptanceReports, setAcceptanceReports] = useState<TicketAcceptanceReportItem[]>([]);
+
   // Tải chi tiết Ticket và các bước từ Backend
   async function loadData() {
     if (!actualTicketId) return;
+    setLoading(true);
     try {
       const [ticketRes, stepsRes] = await Promise.allSettled([
         getTicketById(actualTicketId),
         getTicketSteps(actualTicketId),
       ]);
+
+      const ticketErr = ticketRes.status === 'rejected' ? (ticketRes.reason as any) : null;
+      const stepsErr = stepsRes.status === 'rejected' ? (stepsRes.reason as any) : null;
+      if (ticketErr?.status === 403 || stepsErr?.status === 403) {
+        const msg =
+          ticketErr?.message ||
+          stepsErr?.message ||
+          'Bạn không có quyền truy cập hoặc thao tác hồ sơ thuộc cấp quản lý khác phạm vi tài khoản của bạn.';
+        setAccessDeniedMessage(msg);
+        return;
+      }
+
+      setAccessDeniedMessage(null);
 
       if (ticketRes.status === 'fulfilled' && ticketRes.value) {
         setTicket((prev: any) => ({ ...prev, ...ticketRes.value }));
@@ -107,6 +142,8 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
       }
     } catch (err) {
       console.warn('Lỗi khi tải dữ liệu chi tiết vé:', err);
+    } finally {
+      setLoading(false);
     }
   }
 
@@ -223,7 +260,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
             : `Đã cập nhật trạng thái bước sang ${newStatus}.`,
       });
 
-      // Cập nhật local state phản hồi tức thì
+      // Cập nhật local state phản hồi tức thì (V50: khi 100% step COMPLETED, giữ ticket ở RESOLVED chờ Nghiệm thu Tầng 2)
       setSteps((prev) => {
         const next = prev.map((s) => {
           const sId = s.id || (s as any).ticketStepId;
@@ -231,7 +268,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
         });
         const allCompleted = next.length > 0 && next.every((s) => s.status === 'COMPLETED');
         if (allCompleted) {
-          setTicket((t: any) => ({ ...t, status: 'COMPLETED' }));
+          setTicket((t: any) => (t ? { ...t, status: 'RESOLVED' } : t));
         }
         return next;
       });
@@ -335,6 +372,54 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
   const sv = sevInfo(ticket?.severity || 'LOW');
   const pi = priorityInfo(ticket?.priority || ticket?.subCategories?.[0]?.priority);
 
+  if (accessDeniedMessage) {
+    return (
+      <div className={PAGE_CONTAINER}>
+        <PageHeader
+          leading={<PageBackButton onClick={onBack} label="Quay lại" />}
+          title="Không có quyền truy cập hồ sơ"
+          badges={
+            <span className="font-mono-cf px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-red-50 text-red-700 border border-red-200">
+              403 Forbidden
+            </span>
+          }
+          subtitle="Hồ sơ nằm ngoài phạm vi cấp quản lý được phân quyền cho tài khoản này"
+        />
+        <div className="bg-white border border-red-200 rounded-2xl p-6 sm:p-8 max-w-2xl shadow-xs space-y-4">
+          <div className="flex items-start gap-3.5">
+            <div className="w-11 h-11 rounded-2xl bg-red-50 border border-red-200 text-red-600 flex items-center justify-center flex-shrink-0">
+              <AlertTriangleIcon className="w-5 h-5" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-[15px] font-bold text-slate-900">
+                Hồ sơ thuộc cấp quản lý hoặc phân vùng ngoài phạm vi tài khoản của bạn
+              </h3>
+              <p className="text-[13px] text-slate-600 leading-relaxed">
+                {accessDeniedMessage}
+              </p>
+              <p className="text-[12px] text-slate-500">
+                {currentUser.managementLevel === 'CITY'
+                  ? 'Tài khoản Manager Cấp Thành phố chỉ được phép xem và điều hành các hồ sơ Cấp Thành phố thuộc địa bàn / phân vùng được giao.'
+                  : currentUser.managementLevel === 'WARD'
+                  ? 'Tài khoản Manager Cấp Phường / Xã chỉ được phép xem và điều hành các hồ sơ Cấp Phường / Xã và Đơn vị bên thứ 3 thuộc phân vùng được giao.'
+                  : 'Vui lòng quay lại danh sách hồ sơ thuộc phạm vi phân quyền của bạn.'}
+              </p>
+            </div>
+          </div>
+          <div className="pt-2 flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onBack}
+              className="px-4 py-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition-colors cursor-pointer"
+            >
+              ← Quay lại danh sách hồ sơ
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={PAGE_CONTAINER}>
       {/* Thanh Điều hướng & Thao tác Đầu trang */}
@@ -346,6 +431,9 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
             <span className="font-mono-cf px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-700 border border-slate-200">
               #{actualTicketId ? actualTicketId.slice(0, 8) : '—'}
             </span>
+            {ticket?.managementLevel && (
+              <DeptLevelBadge level={ticket.managementLevel} />
+            )}
             <span className={`text-[11px] font-semibold px-2.5 py-0.5 rounded-full border inline-flex items-center gap-1.5 ${si.cls}`}>
               <span className={`w-1.5 h-1.5 rounded-full ${si.dot}`} />
               {si.label}
@@ -609,16 +697,49 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
         {/* CỘT PHẢI (7/12): TIẾN ĐỘ CÁC BƯỚC XỬ LÝ & BẰNG CHỨNG NGHIỆM THU */}
         <div className="lg:col-span-7 space-y-4">
           <div className="bg-white border border-gray-200 rounded-2xl p-5 space-y-4 shadow-xs">
-            <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2">
-              <div>
-                <h3 className={SECTION_TITLE}>
-                  Quy trình xử lý & nghiệm thu ({steps.length} bước)
-                </h3>
-                <p className="text-[11px] text-gray-500 mt-0.5">
-                  Theo dõi tiến độ, xem ảnh bằng chứng giải quyết và quản lý trạng thái từng bước
-                </p>
-              </div>
-            </div>
+            {(() => {
+              const ticketStatusUpper = String(ticket?.status || '').toUpperCase();
+              const hasUnlockedTier2 = acceptanceReports.some(
+                (r) =>
+                  !r.isLocked &&
+                  r.status !== 'COMPLETED' &&
+                  r.status !== 'SUPERSEDED' &&
+                  r.status !== 'DISPUTED'
+              );
+              const canAddStep =
+                currentUser.role === 'MANAGER' &&
+                !['INITIATED', 'COMPLETED', 'REJECTED', 'CANCELLED'].includes(ticketStatusUpper) &&
+                !(ticketStatusUpper === 'RESOLVED' && hasUnlockedTier2);
+
+              return (
+                <div className="flex items-center justify-between pb-3 border-b border-gray-100 flex-wrap gap-2">
+                  <div>
+                    <h3 className={SECTION_TITLE}>
+                      Quy trình xử lý & nghiệm thu ({steps.length} bước)
+                    </h3>
+                    <p className="text-[11px] text-gray-500 mt-0.5">
+                      Theo dõi tiến độ, duyệt PDF Nghiệm thu Tầng 1 và bổ sung bước phát sinh thực tế
+                    </p>
+                  </div>
+                  {currentUser.role === 'MANAGER' &&
+                    !['INITIATED', 'COMPLETED', 'REJECTED', 'CANCELLED'].includes(ticketStatusUpper) && (
+                      <button
+                        type="button"
+                        disabled={!canAddStep}
+                        onClick={() => setAdditionalStepModal({ mode: 'create', step: null })}
+                        title={
+                          canAddStep
+                            ? 'Thêm bước xử lý bổ sung vào quy trình DAG (V51)'
+                            : 'Đang có Biên bản nghiệm thu tổng (Tầng 2) chưa khóa, không thể thêm bước bổ sung'
+                        }
+                        className="h-8 px-3 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[11.5px] font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        + Thêm bước bổ sung
+                      </button>
+                    )}
+                </div>
+              );
+            })()}
 
             {/* Sơ đồ đồ thị phụ thuộc DAG thực tế theo dependsOnStepIds */}
             {steps.length > 0 && (
@@ -682,11 +803,48 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                   const isCompleted = stepStatusUpper === 'COMPLETED';
                   const isResolved = stepStatusUpper === 'RESOLVED';
                   const isInProgress = stepStatusUpper === 'IN_PROGRESS';
-                  const isTicketCompleted =
-                    ['COMPLETED', 'CANCELLED', 'REJECTED'].includes((ticket?.status || '').toUpperCase()) ||
-                    (steps.length > 0 && steps.every((s) => s.status === 'COMPLETED'));
+                  // V50: Chỉ coi hồ sơ đã đóng khi trạng thái vé là COMPLETED / CANCELLED / REJECTED
+                  const isTicketCompleted = ['COMPLETED', 'CANCELLED', 'REJECTED'].includes(
+                    (ticket?.status || '').toUpperCase()
+                  );
+                  const rawCreator =
+                    st.createdByManager ??
+                    st.createdByManagerId ??
+                    (st as any).createdByManagerUserId ??
+                    null;
+                  const creatorManagerId =
+                    typeof rawCreator === 'string'
+                      ? rawCreator.trim()
+                      : rawCreator && typeof rawCreator === 'object'
+                      ? String((rawCreator as any).userId || (rawCreator as any).id || '').trim()
+                      : '';
+                  const isAdditionalStep = Boolean(creatorManagerId);
+                  const stepSubs = stepSubmissionsMap[stepInstanceId] || [];
+                  const hasApprovedPdf = stepSubs.some((s) => s.status === 'APPROVED');
+                  const canEditAdditionalStep =
+                    currentUser.role === 'MANAGER' &&
+                    isAdditionalStep &&
+                    (!currentUser.userId || creatorManagerId === currentUser.userId) &&
+                    !isTicketCompleted &&
+                    !['RESOLVED', 'COMPLETED', 'CANCELLED'].includes(stepStatusUpper) &&
+                    !hasApprovedPdf;
                   const evidences = st.evidences || [];
                   const readiness = checkStepReadiness(st, steps);
+                  const runtimeSubSteps: TicketStepSubStepItem[] = Array.isArray(st.subSteps)
+                    ? st.subSteps
+                        .map((sub: any, sIdx: number) => normalizeTicketStepSubStep(sub, sIdx))
+                        .sort((a, b) => a.orderIndex - b.orderIndex)
+                    : [];
+                  const totalSubSteps =
+                    runtimeSubSteps.length > 0
+                      ? runtimeSubSteps.length
+                      : Number(st.totalSubSteps ?? 0);
+                  const completedSubSteps =
+                    runtimeSubSteps.length > 0
+                      ? runtimeSubSteps.filter((x) => x.completed).length
+                      : Number(st.completedSubSteps ?? 0);
+                  const hasIncompleteSubSteps =
+                    totalSubSteps > 0 && completedSubSteps < totalSubSteps;
 
                   return (
                     <div
@@ -722,6 +880,11 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                               <h4 className="text-[13px] font-extrabold text-gray-900">
                                 {st.stepName || (st as any).name || (st as any).title || (st as any).stepTitle || (st as any).step?.stepName || (st as any).step?.name || st.notes || `Bước ${idx + 1}`}
                               </h4>
+                              {isAdditionalStep && (
+                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                  Bước bổ sung
+                                </span>
+                              )}
                               {isCompleted ? (
                                 <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-300 inline-flex items-center gap-1">
                                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
@@ -750,6 +913,18 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                                   {readiness.assigneeName}
                                 </span>
                               </div>
+
+                              {/* V52: Huy hiệu hàng chờ Priority FIFO khi bước ASSIGNED có queuedAt / queuePosition */}
+                              {String(st.status || '').toUpperCase() === 'ASSIGNED' &&
+                                (st.queuedAt || st.queuePosition != null) && (
+                                  <span
+                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold shadow-2xs"
+                                    title={`Vào hàng chờ lúc ${formatVnDateTime(st.queuedAt)}. Thời gian SLA chỉ bắt đầu tính khi cán bộ chuyển sang Đang xử lý.`}
+                                  >
+                                    <span>⏳ Hàng chờ{st.queuePosition != null ? ` #${st.queuePosition}` : ''}</span>
+                                    <span className="font-normal opacity-80">· SLA tính khi bắt đầu</span>
+                                  </span>
+                                )}
 
                               {/* Huy hiệu: Có thể làm ngay tức thì hay Phải chờ */}
                               {!isCompleted && !isResolved && (
@@ -793,15 +968,31 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                           </div>
                         </div>
 
+                        {/* V51: Nút Sửa bước bổ sung của chính Manager tạo */}
+                        {canEditAdditionalStep && (
+                          <button
+                            type="button"
+                            onClick={() => setAdditionalStepModal({ mode: 'edit', step: st })}
+                            className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-bold text-[11px] rounded-lg transition-colors cursor-pointer"
+                            title="Chỉnh sửa bước bổ sung do bạn tạo (V51)"
+                          >
+                            ✎ Sửa bước
+                          </button>
+                        )}
+
                         {/* Thao tác Phê duyệt / Làm lại: chỉ hiển thị khi bước đang ở trạng thái RESOLVED */}
                         {!isTicketCompleted && isResolved && (
                           <div className="flex items-center gap-2 flex-wrap">
                             <button
                               type="button"
                               onClick={() => handleUpdateStatus(stepInstanceId, 'COMPLETED')}
-                              disabled={!stepInstanceId || loading}
-                              className="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px] rounded-lg shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50 flex items-center gap-1"
-                              title="Bấm để phê duyệt hoàn thành bước này"
+                              disabled={!stepInstanceId || loading || hasIncompleteSubSteps}
+                              className="px-3 py-1.5 bg-orange-600 hover:bg-orange-700 text-white font-bold text-[11px] rounded-lg shadow-xs transition-all cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1"
+                              title={
+                                hasIncompleteSubSteps
+                                  ? `Còn ${totalSubSteps - completedSubSteps}/${totalSubSteps} mục checklist chưa hoàn thành`
+                                  : 'Bấm để phê duyệt hoàn thành bước này'
+                              }
                             >
                               <CheckIcon className="w-3.5 h-3.5 text-white" /> Duyệt hoàn thành
                             </button>
@@ -876,6 +1067,93 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                         )}
                       </div>
 
+                      {/* Giai đoạn 4 (V49): Tiến độ Checklist thực thi (chỉ xem cho Manager) */}
+                      {runtimeSubSteps.length > 0 && (
+                        <div
+                          className={`rounded-xl border px-3 py-2.5 space-y-1.5 ${
+                            !hasIncompleteSubSteps
+                              ? 'bg-emerald-50/60 border-emerald-200/80'
+                              : 'bg-sky-50/70 border-sky-200/80'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <span
+                              className={`text-[11px] font-bold ${
+                                !hasIncompleteSubSteps ? 'text-emerald-900' : 'text-sky-900'
+                              }`}
+                            >
+                              Checklist thực thi hiện trường
+                            </span>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                !hasIncompleteSubSteps
+                                  ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                                  : 'bg-white text-amber-800 border-amber-200'
+                              }`}
+                            >
+                              {completedSubSteps}/{totalSubSteps} hoàn thành
+                            </span>
+                          </div>
+                          <div className="space-y-1">
+                            {runtimeSubSteps.map((sub, subIdx) => (
+                              <div
+                                key={sub.id || subIdx}
+                                className="flex items-start gap-2 text-[11.5px] bg-white/80 rounded-lg px-2.5 py-1.5 border border-slate-200/70"
+                              >
+                                <span
+                                  className={`mt-0.5 w-4 h-4 rounded flex items-center justify-center flex-shrink-0 text-[10px] font-bold ${
+                                    sub.completed
+                                      ? 'bg-emerald-600 text-white'
+                                      : 'bg-slate-100 text-slate-400 border border-slate-200'
+                                  }`}
+                                >
+                                  {sub.completed ? '✓' : sub.orderIndex || subIdx + 1}
+                                </span>
+                                <div className="min-w-0 flex-1">
+                                  <span
+                                    className={`font-semibold ${
+                                      sub.completed ? 'text-slate-700' : 'text-slate-800'
+                                    }`}
+                                  >
+                                    {sub.title}
+                                  </span>
+                                  {sub.description ? (
+                                    <span className="text-slate-500"> — {sub.description}</span>
+                                  ) : null}
+                                  {sub.completed && (sub.completedAt || sub.completedByName) && (
+                                    <p className="text-[10px] text-emerald-700 mt-0.5">
+                                      Hoàn thành
+                                      {sub.completedAt ? ` lúc ${formatVnDateTime(sub.completedAt)}` : ''}
+                                      {sub.completedByName ? ` · ${sub.completedByName}` : ''}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* V50: KHU VỰC NGHIỆM THU TẦNG 1 (PDF BƯỚC) */}
+                      {stepInstanceId && (
+                        <StepAcceptancePanel
+                          stepId={stepInstanceId}
+                          stepName={
+                            st.stepName ||
+                            (st as any).name ||
+                            (st as any).title ||
+                            `Bước ${idx + 1}`
+                          }
+                          stepStatus={st.status}
+                          role="MANAGER"
+                          currentUserId={currentUser.userId}
+                          onSubmissionsLoaded={(sid, list) =>
+                            setStepSubmissionsMap((prev) => ({ ...prev, [sid]: list }))
+                          }
+                          onChanged={loadData}
+                        />
+                      )}
+
                       {/* KHU VỰC BẰNG CHỨNG (EVIDENCES GALLERY) */}
                       <div className="pt-2 border-t border-gray-200/50 space-y-2">
                         <div className="flex items-center justify-between">
@@ -926,8 +1204,53 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
               </div>
             )}
           </div>
+
+          {/* V50: NGHIỆM THU TẦNG 2 — BIÊN BẢN TỔNG HỒ SƠ */}
+          {actualTicketId && (
+            <TicketAcceptanceReportPanel
+              ticketId={actualTicketId}
+              ticketStatus={ticket?.status}
+              allStepsCompleted={
+                steps.length > 0 &&
+                steps.every((s) => String(s.status || '').toUpperCase() === 'COMPLETED')
+              }
+              completedStepsCount={
+                steps.filter((s) => String(s.status || '').toUpperCase() === 'COMPLETED').length
+              }
+              totalStepsCount={steps.length}
+              role="MANAGER"
+              currentUserId={currentUser.userId}
+              onReportsLoaded={setAcceptanceReports}
+              onChanged={loadData}
+            />
+          )}
         </div>
       </div>
+
+      {/* V51: Modal Thêm / Chỉnh sửa Bước xử lý bổ sung */}
+      {additionalStepModal && actualTicketId && (
+        <AdditionalStepModal
+          open={Boolean(additionalStepModal)}
+          mode={additionalStepModal.mode}
+          ticketId={actualTicketId}
+          ticketLatitude={ticket?.latitude ?? null}
+          ticketLongitude={ticket?.longitude ?? null}
+          isLifeThreatening={Boolean(ticket?.isLifeThreatening)}
+          existingSteps={steps}
+          editingStep={additionalStepModal.step || null}
+          onClose={() => setAdditionalStepModal(null)}
+          onSaved={async () => {
+            setFeedback({
+              type: 'success',
+              message:
+                additionalStepModal.mode === 'create'
+                  ? 'Đã thêm bước xử lý bổ sung thành công! Thời hạn SLA và checklist mẫu đã được khởi tạo tự động.'
+                  : 'Đã cập nhật bước xử lý bổ sung thành công!',
+            });
+            await loadData();
+          }}
+        />
+      )}
 
       {/* =========================================================================
           MODAL UPLOAD BẰNG CHỨNG XỬ LÝ (POST /api/v1/ticket-steps/{stepId}/evidences)
@@ -1229,6 +1552,9 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
               <p className="text-[10.5px] text-slate-500">
                 Bước xử lý sẽ được chuyển về <strong>Đang xử lý</strong> và gửi thông báo kèm ghi chú này tới cán bộ phụ trách.
               </p>
+              <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-[10.5px] text-amber-900">
+                <strong>Lưu ý (V49):</strong> Hệ thống sẽ tự động đặt lại toàn bộ mục checklist của bước này (và các bước phụ thuộc phía sau) về trạng thái <em>chưa hoàn thành</em> để đội hiện trường kiểm tra lại từ đầu.
+              </div>
             </div>
 
             <div className="flex gap-2 pt-2 border-t border-gray-100">

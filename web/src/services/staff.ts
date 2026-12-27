@@ -13,6 +13,20 @@ export interface StaffTicketStepEvidence {
   createdAt: string;
 }
 
+export interface TicketStepSubStepItem {
+  id: string;
+  subStepId?: string;
+  ticketStepId?: string;
+  templateSubStepId?: string | null;
+  title: string;
+  description?: string;
+  orderIndex: number;
+  completed: boolean;
+  completedAt?: string | null;
+  completedById?: string | null;
+  completedByName?: string | null;
+}
+
 export interface StaffTicketStep {
   id?: string;
   stepId?: string;
@@ -26,10 +40,40 @@ export interface StaffTicketStep {
   startedAt?: string;
   completedAt?: string;
   deadline?: string | null;
+  queuedAt?: string | null;
+  queuePosition?: number | null;
+  createdByManager?: string | null;
+  createdByManagerId?: string | null;
   notes?: string;
   evidences?: StaffTicketStepEvidence[];
+  subSteps?: TicketStepSubStepItem[];
+  totalSubSteps?: number;
+  completedSubSteps?: number;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export function normalizeTicketStepSubStep(raw: any, idx = 0): TicketStepSubStepItem {
+  const id = String(raw?.id || raw?.ticketStepSubStepId || raw?.subStepId || '');
+  const completed =
+    typeof raw?.completed === 'boolean'
+      ? raw.completed
+      : typeof raw?.isCompleted === 'boolean'
+      ? raw.isCompleted
+      : false;
+  return {
+    id,
+    subStepId: id,
+    ticketStepId: raw?.ticketStepId ? String(raw.ticketStepId) : undefined,
+    templateSubStepId: raw?.templateSubStepId ?? raw?.subStepTemplateId ?? null,
+    title: String(raw?.title || '').trim(),
+    description: raw?.description ?? '',
+    orderIndex: Number(raw?.orderIndex ?? idx + 1),
+    completed,
+    completedAt: raw?.completedAt ?? null,
+    completedById: raw?.completedById ?? null,
+    completedByName: raw?.completedByName ?? null,
+  };
 }
 
 export interface StaffTicketItem {
@@ -81,10 +125,21 @@ export interface StaffTicketItem {
   assigneeId?: string;
   assigneeName?: string;
   isLifeThreatening?: boolean;
+  managementLevel?: 'WARD' | 'CITY' | 'THIRD_PARTY' | string;
+  jurisdictionZoneId?: string | null;
   aiVerificationScore?: number;
   needsManualReview?: boolean;
   aiSeverity?: string;
   aiDangerLevel?: string;
+}
+
+export interface StaffQueuedTicketItem {
+  queuePosition: number;
+  canStart: boolean;
+  isLifeThreatening: boolean;
+  queuedAt?: string | null;
+  readyStepIds: string[];
+  ticket: StaffTicketItem;
 }
 
 export interface PageStaffTickets {
@@ -154,7 +209,32 @@ async function staffRequest<T>(
   }
 
   const payload = (await response.json().catch(() => null)) as any;
+  const errorCode = String(payload?.errorCode || '').trim().toUpperCase();
   let message = payload?.message || payload?.error || `Yêu cầu thất bại (${response.status})`;
+
+  if (errorCode === 'SUB_STEPS_INCOMPLETE') {
+    message =
+      payload?.message ||
+      'Vui lòng tick hoàn thành toàn bộ các mục checklist của bước này trước khi đánh dấu Đã giải quyết.';
+  } else if (errorCode === 'INVALID_TICKET_STEP_TRANSITION') {
+    message =
+      payload?.message ||
+      'Chỉ có thể tick checklist khi bước xử lý đang ở trạng thái Đang xử lý (IN_PROGRESS).';
+  } else if (errorCode === 'TICKET_STEP_PREREQUISITE_NOT_COMPLETED') {
+    message =
+      payload?.message ||
+      'Cần hoàn tất các bước tiên quyết trước khi thao tác trên bước này.';
+  } else if (errorCode === 'TICKET_STEP_SUB_STEP_NOT_FOUND') {
+    message = payload?.message || 'Không tìm thấy mục checklist trong bước xử lý này.';
+  } else if (errorCode === 'TICKET_NOT_AT_QUEUE_HEAD') {
+    message =
+      payload?.message ||
+      'Chỉ có thể chuyển sang Đang xử lý (IN_PROGRESS) đối với hồ sơ đang ở vị trí đầu hàng chờ (#1) của bạn.';
+  } else if (errorCode === 'STEP_ACCEPTANCE_PDF_REQUIRED') {
+    message =
+      payload?.message ||
+      'Vui lòng nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1 (PENDING hoặc APPROVED) trước khi đánh dấu bước Đã giải quyết.';
+  }
 
   if (Array.isArray(payload?.errors) && payload.errors.length > 0) {
     const errorDetails = payload.errors
@@ -297,15 +377,45 @@ export async function submitStaffEvidence(
  * GET /api/v1/ticket-steps/ticket/{ticketId}
  */
 export async function getStaffTicketSteps(ticketId: string): Promise<StaffTicketStep[]> {
+  const normalizeStepList = (raw: any): StaffTicketStep[] => {
+    const arr = Array.isArray(raw)
+      ? raw
+      : Array.isArray(raw?.content)
+      ? raw.content
+      : Array.isArray(raw?.data)
+      ? raw.data
+      : [];
+    return arr.map((st: any) => {
+      const subSteps = Array.isArray(st?.subSteps)
+        ? st.subSteps
+            .map((sub: any, idx: number) => normalizeTicketStepSubStep(sub, idx))
+            .sort((a: TicketStepSubStepItem, b: TicketStepSubStepItem) => a.orderIndex - b.orderIndex)
+        : undefined;
+      return {
+        ...st,
+        subSteps,
+        totalSubSteps:
+          st?.totalSubSteps != null
+            ? Number(st.totalSubSteps)
+            : subSteps
+            ? subSteps.length
+            : undefined,
+        completedSubSteps:
+          st?.completedSubSteps != null
+            ? Number(st.completedSubSteps)
+            : subSteps
+            ? subSteps.filter((x: TicketStepSubStepItem) => x.completed).length
+            : undefined,
+      };
+    });
+  };
+
   try {
     const res = await staffRequest<any>(
       `/api/v1/ticket-steps/ticket/${encodeURIComponent(ticketId)}`,
       { method: 'GET' }
     );
-    if (Array.isArray(res)) return res;
-    if (Array.isArray(res?.content)) return res.content;
-    if (Array.isArray(res?.data)) return res.data;
-    return [];
+    return normalizeStepList(res);
   } catch (err: any) {
     if (err?.status === 404) {
       try {
@@ -313,15 +423,126 @@ export async function getStaffTicketSteps(ticketId: string): Promise<StaffTicket
           `/api/v1/tickets/${encodeURIComponent(ticketId)}/steps`,
           { method: 'GET' }
         );
-        if (Array.isArray(fallback)) return fallback;
-        if (Array.isArray(fallback?.content)) return fallback.content;
-        if (Array.isArray(fallback?.data)) return fallback.data;
+        return normalizeStepList(fallback);
       } catch {
         // Fallback failed
       }
     }
     return [];
   }
+}
+
+/**
+ * Giai đoạn 4 (V49): Lấy danh sách checklist thực thi của một TicketStep
+ * GET /api/v1/ticket-steps/{stepId}/sub-steps (ADMIN, MANAGER, STAFF)
+ */
+export async function getTicketStepSubSteps(
+  ticketStepId: string
+): Promise<TicketStepSubStepItem[]> {
+  const cleanId = (ticketStepId || '').trim();
+  if (!cleanId) return [];
+  const res = await staffRequest<any>(
+    `/api/v1/ticket-steps/${encodeURIComponent(cleanId)}/sub-steps`,
+    { method: 'GET' }
+  );
+  const arr = Array.isArray(res)
+    ? res
+    : Array.isArray(res?.content)
+    ? res.content
+    : Array.isArray(res?.data)
+    ? res.data
+    : [];
+  return arr
+    .map((item: any, idx: number) => normalizeTicketStepSubStep(item, idx))
+    .sort((a: TicketStepSubStepItem, b: TicketStepSubStepItem) => a.orderIndex - b.orderIndex);
+}
+
+/**
+ * Giai đoạn 4 (V49): Tick hoặc bỏ tick hoàn thành một mục checklist trên TicketStep (chỉ STAFF assignee)
+ * PATCH /api/v1/ticket-steps/{stepId}/sub-steps/{subStepId}
+ * Request body: { isCompleted: boolean } -> Response trả về key "completed"
+ */
+export async function toggleTicketStepSubStep(
+  ticketStepId: string,
+  subStepId: string,
+  isCompleted: boolean
+): Promise<TicketStepSubStepItem> {
+  const cleanStepId = (ticketStepId || '').trim();
+  const cleanSubId = (subStepId || '').trim();
+  if (!cleanStepId || !cleanSubId) {
+    throw new ApiError('Thiếu mã bước xử lý hoặc mã mục checklist.');
+  }
+  const res = await staffRequest<any>(
+    `/api/v1/ticket-steps/${encodeURIComponent(cleanStepId)}/sub-steps/${encodeURIComponent(cleanSubId)}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ isCompleted }),
+    }
+  );
+  return normalizeTicketStepSubStep(res);
+}
+
+/**
+ * V52: Lấy danh sách hàng chờ Priority FIFO của cán bộ hiện tại (ASSIGNED đã đủ điều kiện tiên quyết)
+ * GET /api/v1/staff/tickets/queue
+ */
+export async function getStaffTicketQueue(): Promise<StaffQueuedTicketItem[]> {
+  const res = await staffRequest<any>('/api/v1/staff/tickets/queue', {
+    method: 'GET',
+  });
+  const arr = Array.isArray(res)
+    ? res
+    : Array.isArray(res?.content)
+    ? res.content
+    : Array.isArray(res?.data)
+    ? res.data
+    : [];
+
+  return arr
+    .map((raw: any, idx: number): StaffQueuedTicketItem => {
+      const queuePosition = Number(raw?.queuePosition ?? idx + 1);
+      const rawTicket = raw?.ticket || {};
+      const normalizedTicket = normalizeStaffTicket(rawTicket);
+      const isSos = Boolean(raw?.isLifeThreatening ?? normalizedTicket?.isLifeThreatening);
+      return {
+        queuePosition,
+        canStart:
+          typeof raw?.canStart === 'boolean' ? raw.canStart : queuePosition === 1,
+        isLifeThreatening: isSos,
+        queuedAt: raw?.queuedAt ?? null,
+        readyStepIds: Array.isArray(raw?.readyStepIds)
+          ? raw.readyStepIds.map((x: any) => String(x)).filter(Boolean)
+          : [],
+        ticket: {
+          ...normalizedTicket,
+          isLifeThreatening: isSos,
+        },
+      };
+    })
+    .sort((a: StaffQueuedTicketItem, b: StaffQueuedTicketItem) => a.queuePosition - b.queuePosition);
+}
+
+/**
+ * V52: Bắt đầu xử lý vé ở vị trí đầu hàng chờ (#1)
+ * PATCH /api/v1/staff/tickets/{id}/start
+ */
+export async function startQueuedStaffTicket(
+  ticketId: string,
+  notes?: string
+): Promise<StaffTicketItem> {
+  const cleanId = (ticketId || '').trim();
+  if (!cleanId) {
+    throw new ApiError('Thiếu mã hồ sơ (ticketId) để bắt đầu xử lý.');
+  }
+  const bodyObj = notes && notes.trim() ? { notes: notes.trim() } : {};
+  const res = await staffRequest<any>(
+    `/api/v1/staff/tickets/${encodeURIComponent(cleanId)}/start`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(bodyObj),
+    }
+  );
+  return normalizeStaffTicket(res);
 }
 
 /**
@@ -393,9 +614,17 @@ export function normalizeStaffTicket(ticket: any): StaffTicketItem {
   const firstCat = Array.isArray(ticket.categories) ? ticket.categories[0] : undefined;
   const firstSub = Array.isArray(ticket.subCategories) ? ticket.subCategories[0] : undefined;
 
+  const rawLevel = String(ticket.managementLevel || '').trim().toUpperCase();
+  const normalizedLevel =
+    rawLevel === 'CITY' || rawLevel === 'WARD' || rawLevel === 'THIRD_PARTY'
+      ? rawLevel
+      : undefined;
+
   return {
     ...ticket,
     isLifeThreatening: isSos,
+    managementLevel: normalizedLevel,
+    jurisdictionZoneId: ticket.jurisdictionZoneId ?? null,
     categoryName:
       ticket.categoryName ||
       firstCat?.categoryName ||

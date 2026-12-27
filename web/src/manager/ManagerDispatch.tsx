@@ -5,6 +5,7 @@ import { PriorityBadge, DeptLevelBadge } from '../components/StatusBadges';
 import { WorkflowDagGraph } from '../components';
 import {
   priorityInfo,
+  type User,
 } from '../data';
 import {
   formatVnDateTime,
@@ -50,7 +51,9 @@ import {
   getAdminSteps,
   AdminStep,
   matchWorkflow,
+  recommendStaffForDispatch,
   type WorkflowItem,
+  type SmartDispatchRecommendation,
   subscribeWebSocketNotification,
 } from '../services';
 import {
@@ -60,6 +63,7 @@ import {
 } from '../constants/vnProvinces2025';
 
 interface Props {
+  currentUser?: User;
   onOpenTicket: (ticketOrId: any) => void;
 }
 
@@ -94,7 +98,79 @@ function sortStaffsForStep(
   });
 }
 
-export default function ManagerDispatch({ onOpenTicket }: Props) {
+function formatDispatchDistance(meters?: number | null): string {
+  if (meters === null || meters === undefined || !Number.isFinite(meters)) {
+    return 'Chưa có GPS';
+  }
+  if (meters < 1000) {
+    return `${Math.round(meters)} m`;
+  }
+  return `${(meters / 1000).toFixed(2)} km`;
+}
+
+function formatEtaMinutes(minutes?: number | null): string {
+  if (minutes === null || minutes === undefined || !Number.isFinite(minutes)) {
+    return '—';
+  }
+  const m = Math.max(0, Math.round(minutes));
+  if (m < 60) return `${m} phút`;
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  return rem > 0 ? `${h}g ${rem}p` : `${h} giờ`;
+}
+
+/**
+ * Xác định các STAFF đang được gán ở các bước CHẠY SONG SONG với targetIdx
+ * (2 bước không phụ thuộc lẫn nhau trong DAG) để loại trừ qua excludedStaffIds.
+ */
+function getParallelAssignedStaffIds(
+  steps: ReviewStepItemPayload[],
+  targetIdx: number
+): string[] {
+  const n = steps.length;
+  if (n <= 1 || targetIdx < 0 || targetIdx >= n) return [];
+
+  const stepIdToIdx = new Map<string, number>();
+  steps.forEach((s, idx) => {
+    if (s.stepId) stepIdToIdx.set(s.stepId, idx);
+  });
+
+  // adj[parent] -> children (steps that depend on parent)
+  const adj: number[][] = Array.from({ length: n }, () => []);
+  steps.forEach((s, idx) => {
+    (s.dependsOnStepIds || []).forEach((depId) => {
+      const parentIdx = stepIdToIdx.get(depId);
+      if (parentIdx !== undefined && parentIdx !== idx) {
+        adj[parentIdx].push(idx);
+      }
+    });
+  });
+
+  const canReach = (from: number, to: number): boolean => {
+    const visited = new Set<number>();
+    const stack = [...adj[from]];
+    while (stack.length > 0) {
+      const cur = stack.pop()!;
+      if (cur === to) return true;
+      if (visited.has(cur)) continue;
+      visited.add(cur);
+      adj[cur].forEach((nxt) => stack.push(nxt));
+    }
+    return false;
+  };
+
+  const excluded: string[] = [];
+  for (let j = 0; j < n; j++) {
+    if (j === targetIdx) continue;
+    const isSequential = canReach(targetIdx, j) || canReach(j, targetIdx);
+    if (!isSequential && steps[j]?.assigneeId) {
+      excluded.push(steps[j].assigneeId);
+    }
+  }
+  return Array.from(new Set(excluded));
+}
+
+export default function ManagerDispatch({ currentUser, onOpenTicket }: Props) {
   // 1. Danh sách vé chờ điều phối
   const [tickets, setTickets] = useState<ManagerTicketItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -106,8 +182,26 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
 
   // Danh sách cán bộ lấy từ GET /api/v1/manager/tickets/departments (fallback chung)
   const [staffList, setStaffList] = useState<DepartmentStaffUser[]>([]);
+  // Danh sách phòng ban mà Manager đang trực tiếp quản lý (dùng cho Smart Dispatch để tránh 403)
+  const [managerManagedDepts, setManagerManagedDepts] = useState<
+    Array<{ departmentId: string; name: string; managementLevel?: string }>
+  >([]);
   // Danh sách cán bộ theo từng subCategoryId từ GET /api/v1/departments/staffs/by-sub-category
   const [staffBySubCategoryMap, setStaffBySubCategoryMap] = useState<Record<string, DepartmentStaffUser[]>>({});
+
+  // Giai đoạn 3: Trạng thái Smart Dispatch theo từng bước trong Modal Duyệt
+  const [smartRecByStep, setSmartRecByStep] = useState<
+    Record<
+      number,
+      {
+        loading: boolean;
+        deptId?: string;
+        data?: SmartDispatchRecommendation;
+        error?: string;
+      }
+    >
+  >({});
+  const [autoRecommendingAll, setAutoRecommendingAll] = useState(false);
 
   // 2. Vé đang chọn thao tác
   const [selectedTicket, setSelectedTicket] = useState<ManagerTicketItem | null>(null);
@@ -271,6 +365,11 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
 
       // 5. Cán bộ nhân sự từ GET /api/v1/manager/tickets/departments
       let loadedStaff: DepartmentStaffUser[] = [];
+      const managedDeptsCollected: Array<{
+        departmentId: string;
+        name: string;
+        managementLevel?: string;
+      }> = [];
       if (managerDeptsRes.status === 'fulfilled' && managerDeptsRes.value) {
         const val: any = managerDeptsRes.value;
         const deptsList = Array.isArray(val)
@@ -281,6 +380,14 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
               ? val.content
               : [];
         deptsList.forEach((dept: any) => {
+          const dId = dept.departmentId || dept.id;
+          if (dId) {
+            managedDeptsCollected.push({
+              departmentId: String(dId),
+              name: String(dept.name || 'Phòng ban'),
+              managementLevel: dept.managementLevel || dept.level,
+            });
+          }
           const rawUsers =
             dept.users ||
             dept.staffs ||
@@ -308,6 +415,9 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
             }
           });
         });
+      }
+      if (managedDeptsCollected.length > 0) {
+        setManagerManagedDepts(managedDeptsCollected);
       }
       if (loadedStaff.length > 0) {
         setStaffList(loadedStaff);
@@ -765,6 +875,7 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
     setZoomImageUrl(null);
     setModalView('dispatch');
     setFeedback(null);
+    setSmartRecByStep({});
 
     const targetTicketId = normalizedTicket.id || normalizedTicket.ticketId || '';
     if (targetTicketId) {
@@ -886,6 +997,175 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
       setSuggestedDepts([]);
     } finally {
       setLoadingSuggestions(false);
+    }
+  }
+
+  // Giai đoạn 3: Suy ra phòng ban phù hợp nhất cho 1 bước để gọi Smart Dispatch
+  function resolveDepartmentIdForStep(
+    st: ReviewStepItemPayload,
+    stepIdx: number,
+    candidatePool: DepartmentStaffUser[]
+  ): string {
+    const manualDept = smartRecByStep[stepIdx]?.deptId;
+    if (manualDept && isValidUuid(manualDept)) return manualDept;
+
+    if (st.assigneeId) {
+      const picked = candidatePool.find((u) => u.userId === st.assigneeId);
+      if (picked?.departmentId && isValidUuid(picked.departmentId)) {
+        return picked.departmentId;
+      }
+    }
+
+    const managedIds = new Set(managerManagedDepts.map((d) => d.departmentId));
+    const managedLevelMap = new Map(
+      managerManagedDepts.map((d) => [d.departmentId, (d.managementLevel || '').toUpperCase()])
+    );
+
+    if (st.managementLevel) {
+      const targetLevel = st.managementLevel.toUpperCase();
+      const fromPoolMatchLevel = candidatePool.find(
+        (u) =>
+          u.departmentId &&
+          isValidUuid(u.departmentId) &&
+          (managedIds.size === 0 || managedIds.has(u.departmentId)) &&
+          managedLevelMap.get(u.departmentId) === targetLevel
+      );
+      if (fromPoolMatchLevel?.departmentId) return fromPoolMatchLevel.departmentId;
+
+      const fromManagedLevel = managerManagedDepts.find(
+        (d) => (d.managementLevel || '').toUpperCase() === targetLevel
+      );
+      if (fromManagedLevel?.departmentId) return fromManagedLevel.departmentId;
+    }
+
+    const firstManagedInPool = candidatePool.find(
+      (u) =>
+        u.departmentId &&
+        isValidUuid(u.departmentId) &&
+        (managedIds.size === 0 || managedIds.has(u.departmentId))
+    );
+    if (firstManagedInPool?.departmentId) return firstManagedInPool.departmentId;
+
+    return managerManagedDepts[0]?.departmentId || targetDeptId || departments[0]?.departmentId || '';
+  }
+
+  // Giai đoạn 3: Gọi GET /api/v1/staffs/dispatch/recommend cho một bước cụ thể
+  async function handleRecommendForStep(
+    stepIdx: number,
+    deptIdOverride?: string,
+    stepsSnapshot?: ReviewStepItemPayload[],
+    applyTopCandidate = true
+  ): Promise<SmartDispatchRecommendation | null> {
+    const activeSteps = stepsSnapshot || reviewSteps;
+    const st = activeSteps[stepIdx];
+    if (!st) return null;
+
+    const stepSubCatId = st.subCategoryId || selectedSubCategoryIds[0] || '';
+    const pool: DepartmentStaffUser[] =
+      (stepSubCatId && staffBySubCategoryMap[stepSubCatId]?.length > 0
+        ? staffBySubCategoryMap[stepSubCatId]
+        : null) ||
+      (staffBySubCategoryMap.__ALL__?.length > 0 ? staffBySubCategoryMap.__ALL__ : null) ||
+      staffList;
+
+    const deptId = deptIdOverride || resolveDepartmentIdForStep(st, stepIdx, pool);
+    if (!deptId || !isValidUuid(deptId)) {
+      setSmartRecByStep((prev) => ({
+        ...prev,
+        [stepIdx]: {
+          loading: false,
+          error: 'Chưa xác định được phòng ban thuộc phạm vi quản lý để gợi ý Đội.',
+        },
+      }));
+      return null;
+    }
+
+    const excludedStaffIds = getParallelAssignedStaffIds(activeSteps, stepIdx).filter(isValidUuid);
+
+    setSmartRecByStep((prev) => ({
+      ...prev,
+      [stepIdx]: { ...prev[stepIdx], loading: true, deptId, error: undefined },
+    }));
+
+    try {
+      const rec = await recommendStaffForDispatch({
+        departmentId: deptId,
+        stepId: isValidUuid(st.stepId) ? st.stepId : undefined,
+        latitude: selectedTicket?.latitude ?? null,
+        longitude: selectedTicket?.longitude ?? null,
+        excludedStaffIds,
+        isLifeThreatening: Boolean(isLifeThreatening || selectedTicket?.isLifeThreatening),
+        limit: 5,
+      });
+
+      setSmartRecByStep((prev) => ({
+        ...prev,
+        [stepIdx]: { loading: false, deptId, data: rec },
+      }));
+
+      if (applyTopCandidate && rec.matched && rec.selectedCandidate?.userId) {
+        const chosenId = rec.selectedCandidate.userId;
+        setReviewSteps((prev) =>
+          prev.map((item, idx) =>
+            idx === stepIdx ? { ...item, assigneeId: chosenId } : item
+          )
+        );
+      }
+      return rec;
+    } catch (err: any) {
+      const msg =
+        err instanceof ApiError
+          ? err.message
+          : 'Không thể tải gợi ý điều phối thông minh cho bước này.';
+      setSmartRecByStep((prev) => ({
+        ...prev,
+        [stepIdx]: { loading: false, deptId, error: msg },
+      }));
+      return null;
+    }
+  }
+
+  // Giai đoạn 3: Gợi ý tự động cho toàn bộ các bước (tuần tự để tránh trùng Đội ở các nhánh song song)
+  async function handleAutoRecommendAllSteps() {
+    if (reviewSteps.length === 0 || autoRecommendingAll) return;
+    setAutoRecommendingAll(true);
+    setFeedback(null);
+    try {
+      const workingSteps: ReviewStepItemPayload[] = reviewSteps.map((s) => ({
+        ...s,
+        assigneeId: '',
+      }));
+      let matchedCount = 0;
+
+      for (let i = 0; i < workingSteps.length; i++) {
+        const rec = await handleRecommendForStep(i, undefined, workingSteps, false);
+        if (rec?.matched && rec.selectedCandidate?.userId) {
+          workingSteps[i] = {
+            ...workingSteps[i],
+            assigneeId: rec.selectedCandidate.userId,
+          };
+          matchedCount++;
+        } else {
+          // Giữ lại assignee cũ nếu bước không tìm thấy ứng viên mới
+          workingSteps[i] = {
+            ...workingSteps[i],
+            assigneeId: reviewSteps[i]?.assigneeId || '',
+          };
+        }
+      }
+
+      setReviewSteps(workingSteps);
+      setFeedback({
+        type: matchedCount > 0 ? 'success' : 'error',
+        message:
+          matchedCount === workingSteps.length
+            ? `Smart Dispatch đã tự động đề xuất Đội tối ưu cho toàn bộ ${matchedCount}/${workingSteps.length} bước (đã tự động tránh xung đột nhánh song song).`
+            : matchedCount > 0
+            ? `Smart Dispatch đã gợi ý cho ${matchedCount}/${workingSteps.length} bước. Vui lòng kiểm tra các bước còn lại không có Đội rảnh/khớp chuyên môn.`
+            : 'Không tìm thấy Đội rảnh phù hợp từ Smart Dispatch cho các bước hiện tại.',
+      });
+    } finally {
+      setAutoRecommendingAll(false);
     }
   }
 
@@ -1248,12 +1528,21 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
       {/* Header Trang */}
       <PageHeader
         title="Điều phối & duyệt hồ sơ"
-        subtitle="Xem xét phản ánh từ người dân, kiểm tra tính xác thực và điều động cơ quan chức năng tiếp nhận xử lý"
+        subtitle={
+          currentUser?.managementLevel === 'CITY'
+            ? 'Phạm vi Cấp Thành phố • Xem xét hồ sơ sự cố cấp Thành phố, kiểm tra tính xác thực và điều động phối hợp xử lý'
+            : currentUser?.managementLevel === 'WARD'
+            ? 'Phạm vi Cấp Phường / Xã & Bên thứ 3 • Xem xét hồ sơ sự cố trong địa bàn và điều động đơn vị xử lý'
+            : 'Xem xét phản ánh từ người dân, kiểm tra tính xác thực và điều động cơ quan chức năng tiếp nhận xử lý'
+        }
         badges={
           <>
             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-orange-50 text-orange-700 border border-orange-200">
               Chờ điều phối: {tickets.length}
             </span>
+            {currentUser?.managementLevel && (
+              <DeptLevelBadge level={currentUser.managementLevel} />
+            )}
             {sosTicketsInDispatch.length > 0 && <SosBadge size="sm" />}
           </>
         }
@@ -1474,7 +1763,10 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                             <CameraIcon className="w-4 h-4 text-gray-300" />
                           </div>
                         )}
-                        <TicketIdBadge id={ticketId} isSos={isSos} />
+                        <div className="flex flex-col items-start gap-1">
+                          <TicketIdBadge id={ticketId} isSos={isSos} />
+                          {t.managementLevel && <DeptLevelBadge level={t.managementLevel} />}
+                        </div>
                       </div>
                     </td>
                     <td className="px-4 py-3.5 max-w-[220px]">
@@ -2017,7 +2309,10 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
 
                     {/* 2. Đánh dấu tình huống khẩn cấp - Thẻ chọn trực quan */}
                     <div
-                      onClick={() => setIsLifeThreatening(!isLifeThreatening)}
+                      onClick={() => {
+                        setIsLifeThreatening((prev) => !prev);
+                        setSmartRecByStep({});
+                      }}
                       className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex items-center justify-between select-none ${isLifeThreatening
                           ? 'bg-red-50/90 border-red-300 ring-1 ring-red-300'
                           : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs'
@@ -2059,15 +2354,31 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
 
                     {/* 4. Quy trình xử lý & Phân công cán bộ */}
                     <div className="bg-white border border-slate-200 rounded-2xl p-4.5 space-y-3.5 shadow-xs">
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-start justify-between gap-2 flex-wrap">
                         <div>
                           <h4 className="text-[14px] font-bold text-slate-900 flex items-center gap-1.5">
                             Quy trình xử lý & phân công cán bộ ({reviewSteps.length} bước)
                           </h4>
                           <p className="text-[11px] text-slate-500 mt-0.5">
-                            Các bước quy trình được tải tự động theo danh mục sự cố của hồ sơ. Mỗi bước có thể chạy song song hoặc chờ bước khác làm xong trước.
+                            Các bước quy trình được tải tự động theo danh mục sự cố của hồ sơ. Dùng Smart Dispatch để chọn Đội tối ưu theo chuyên môn, tải việc và khoảng cách GPS.
                           </p>
                         </div>
+                        {reviewSteps.length > 0 && (
+                          <button
+                            type="button"
+                            disabled={autoRecommendingAll || loadingSteps}
+                            onClick={handleAutoRecommendAllSteps}
+                            className="px-3 py-1.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-[11px] font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 inline-flex items-center gap-1.5 flex-shrink-0"
+                            title="Gọi Smart Dispatch 3 tầng tự động gợi ý Đội tối ưu cho tất cả bước và tránh trùng nhánh song song"
+                          >
+                            <span>⚡</span>
+                            <span>
+                              {autoRecommendingAll
+                                ? 'Đang tính Smart Dispatch...'
+                                : 'Gợi ý tất cả bước'}
+                            </span>
+                          </button>
+                        )}
                       </div>
 
                       {/* V47: Banner thông báo Quy trình mẫu khớp tự động (/workflows/match) */}
@@ -2289,11 +2600,53 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
 
                                 {/* Form cấu hình bước: Cán bộ phụ trách & Nội dung chi tiết */}
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                                  {/* Dropdown chọn cán bộ phụ trách từ GET /api/v1/departments/staffs/by-sub-category */}
+                                  {/* Dropdown chọn cán bộ phụ trách + Gợi ý Smart Dispatch 3 tầng */}
                                   <div>
-                                    <label className="text-[10px] font-extrabold text-slate-500  block mb-1">
-                                      Cán bộ kỹ thuật phụ trách thực hiện <span className="text-red-500">*</span>
-                                    </label>
+                                    <div className="flex items-center justify-between gap-1.5 mb-1 flex-wrap">
+                                      <label className="text-[10px] font-extrabold text-slate-500">
+                                        Cán bộ kỹ thuật phụ trách thực hiện <span className="text-red-500">*</span>
+                                      </label>
+                                      <button
+                                        type="button"
+                                        disabled={Boolean(smartRecByStep[idx]?.loading) || autoRecommendingAll}
+                                        onClick={() => void handleRecommendForStep(idx)}
+                                        className="px-2 py-0.5 rounded-md bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 text-[10px] font-bold transition-colors cursor-pointer disabled:opacity-50"
+                                        title="Gọi GET /api/v1/staffs/dispatch/recommend chọn Đội tối ưu 3 tầng"
+                                      >
+                                        {smartRecByStep[idx]?.loading
+                                          ? '⏳ Đang gợi ý...'
+                                          : '⚡ Gợi ý Đội tối ưu'}
+                                      </button>
+                                    </div>
+
+                                    {managerManagedDepts.length > 1 && (
+                                      <div className="mb-1.5 flex items-center gap-1.5">
+                                        <span className="text-[10px] text-slate-400 font-semibold flex-shrink-0">
+                                          Đơn vị gợi ý:
+                                        </span>
+                                        <select
+                                          value={resolveDepartmentIdForStep(st, idx, staffsForCurrentStep)}
+                                          onChange={(e) => {
+                                            const nextDeptId = e.target.value;
+                                            setSmartRecByStep((prev) => ({
+                                              ...prev,
+                                              [idx]: { ...prev[idx], loading: false, deptId: nextDeptId },
+                                            }));
+                                            if (nextDeptId) {
+                                              void handleRecommendForStep(idx, nextDeptId);
+                                            }
+                                          }}
+                                          className="flex-1 min-w-0 bg-slate-50 border border-slate-200 rounded-md px-2 py-1 text-[10.5px] font-semibold text-slate-700 outline-none focus:border-orange-400"
+                                        >
+                                          {managerManagedDepts.map((d) => (
+                                            <option key={d.departmentId} value={d.departmentId}>
+                                              {d.name}
+                                              {d.managementLevel ? ` (${d.managementLevel})` : ''}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </div>
+                                    )}
                                     <select
                                       value={st.assigneeId}
                                       onChange={(e) =>
@@ -2328,7 +2681,195 @@ export default function ManagerDispatch({ onOpenTicket }: Props) {
                                           </option>
                                         );
                                       })}
+                                      {/* Bổ sung ứng viên từ Smart Dispatch nếu chưa có trong danh sách fallback */}
+                                      {(smartRecByStep[idx]?.data?.candidates || [])
+                                        .filter(
+                                          (cand) =>
+                                            cand.userId &&
+                                            !staffsForCurrentStep.some((u) => u.userId === cand.userId)
+                                        )
+                                        .map((cand) => (
+                                          <option key={`rec-${cand.userId}`} value={cand.userId}>
+                                            ★ #{cand.rank} {cand.fullName} [Smart Dispatch]
+                                          </option>
+                                        ))}
                                     </select>
+
+                                    {/* Hộp hiển thị kết quả Smart Dispatch (Giai đoạn 3) */}
+                                    {smartRecByStep[idx]?.error && (
+                                      <div className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-red-50 border border-red-200 text-[10.5px] text-red-700 font-medium">
+                                        {smartRecByStep[idx].error}
+                                      </div>
+                                    )}
+                                    {smartRecByStep[idx]?.data && (() => {
+                                      const recData = smartRecByStep[idx].data!;
+                                      const strategy = String(recData.dispatchStrategy || 'SMART_SCORING_3_TIER').toUpperCase();
+                                      const isSosFallback = strategy === 'SOS_QUEUE_WAIT_FALLBACK';
+                                      const isNormalFallback = strategy === 'QUEUE_WAIT_FALLBACK';
+                                      const isFallback = isSosFallback || isNormalFallback;
+                                      const boxToneCls = isSosFallback
+                                        ? 'bg-gradient-to-br from-red-50/90 to-orange-50/50 border-red-300'
+                                        : isNormalFallback
+                                        ? 'bg-gradient-to-br from-amber-50/90 to-orange-50/40 border-amber-300'
+                                        : 'bg-gradient-to-br from-orange-50/80 to-amber-50/50 border-orange-200/90';
+                                      const strategyTitle =
+                                        strategy === 'THIRD_PARTY_DIRECT'
+                                          ? '🏢 Đầu mối Bên thứ 3 (THIRD_PARTY_DIRECT)'
+                                          : isSosFallback
+                                          ? '🚨 Fallback Hàng chờ — Ưu tiên SOS (SOS_QUEUE_WAIT_FALLBACK)'
+                                          : isNormalFallback
+                                          ? '⏳ Fallback Hàng chờ — Vé Thường (QUEUE_WAIT_FALLBACK)'
+                                          : '🎯 Smart Dispatch 3 tầng (Đội đang rảnh)';
+
+                                      return (
+                                      <div className={`mt-2 p-2.5 rounded-xl border space-y-1.5 ${boxToneCls}`}>
+                                        <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                                          <span
+                                            className={`text-[10.5px] font-extrabold ${
+                                              isSosFallback
+                                                ? 'text-red-900'
+                                                : isNormalFallback
+                                                ? 'text-amber-900'
+                                                : 'text-orange-900'
+                                            }`}
+                                          >
+                                            {strategyTitle}
+                                          </span>
+                                          <div className="flex items-center gap-1">
+                                            {isFallback && (
+                                              <span
+                                                className={`text-[9.5px] font-bold px-1.5 py-0.5 rounded border ${
+                                                  isSosFallback
+                                                    ? 'bg-red-100 text-red-700 border-red-200'
+                                                    : 'bg-amber-100 text-amber-800 border-amber-200'
+                                                }`}
+                                              >
+                                                Tất cả đội đang bận · Xếp hàng chờ
+                                              </span>
+                                            )}
+                                            {recData.workloadMonth && (
+                                              <span className="text-[10px] font-mono-cf font-semibold text-orange-700 bg-white px-1.5 py-0.5 rounded border border-orange-200">
+                                                Kỳ {recData.workloadMonth}
+                                              </span>
+                                            )}
+                                          </div>
+                                        </div>
+
+                                        {!recData.matched || recData.candidates.length === 0 ? (
+                                          <p className="text-[10.5px] text-amber-800 font-medium">
+                                            ⚠ Không có Đội phù hợp chuyên môn trong phòng ban này (hoặc đã bị loại do trùng nhánh song song / nghỉ phép).
+                                          </p>
+                                        ) : (
+                                          <div className="space-y-1">
+                                            {recData.candidates
+                                              .slice(0, 3)
+                                              .map((cand) => {
+                                                const isChosen = st.assigneeId === cand.userId;
+                                                const refDist =
+                                                  cand.referenceTicketDistanceMeters !== null &&
+                                                  cand.referenceTicketDistanceMeters !== undefined
+                                                    ? cand.referenceTicketDistanceMeters
+                                                    : cand.distanceMeters;
+                                                return (
+                                                  <button
+                                                    key={cand.userId}
+                                                    type="button"
+                                                    onClick={() =>
+                                                      handleReviewStepFieldChange(
+                                                        idx,
+                                                        'assigneeId',
+                                                        cand.userId
+                                                      )
+                                                    }
+                                                    className={`w-full text-left px-2 py-1.5 rounded-lg border text-[10.5px] transition-colors cursor-pointer flex items-center justify-between gap-2 ${
+                                                      isChosen
+                                                        ? 'bg-orange-600 text-white border-orange-600 shadow-2xs'
+                                                        : 'bg-white hover:bg-orange-50 text-slate-800 border-orange-200/80'
+                                                    }`}
+                                                  >
+                                                    <div className="min-w-0">
+                                                      <div className="flex items-center gap-1.5 flex-wrap">
+                                                        <span className="font-bold truncate">
+                                                          #{cand.rank} {cand.fullName}
+                                                        </span>
+                                                        {cand.willQueueOnAssign && (
+                                                          <span
+                                                            className={`text-[9.5px] font-bold px-1.5 py-0.2 rounded border ${
+                                                              isChosen
+                                                                ? 'bg-white/20 text-white border-white/30'
+                                                                : isSosFallback
+                                                                ? 'bg-red-50 text-red-700 border-red-200'
+                                                                : 'bg-amber-50 text-amber-800 border-amber-200'
+                                                            }`}
+                                                          >
+                                                            {isSosFallback
+                                                              ? 'Vào đầu hàng chờ SOS'
+                                                              : 'Sẽ vào hàng chờ'}
+                                                          </span>
+                                                        )}
+                                                      </div>
+
+                                                      {isSosFallback ? (
+                                                        <div
+                                                          className={`text-[10px] mt-0.5 ${
+                                                            isChosen ? 'text-orange-100' : 'text-slate-600'
+                                                          }`}
+                                                        >
+                                                          SOS mở: <strong>{cand.activeSosTicketsCount ?? 0}</strong> · Đang xử lý:{' '}
+                                                          <strong>{cand.inProgressTicketsCount ?? 0}</strong> vé · KC vé đang làm:{' '}
+                                                          <strong>{formatDispatchDistance(refDist)}</strong>
+                                                        </div>
+                                                      ) : isNormalFallback ? (
+                                                        <div
+                                                          className={`text-[10px] mt-0.5 ${
+                                                            isChosen ? 'text-orange-100' : 'text-slate-600'
+                                                          }`}
+                                                          title={
+                                                            cand.estimatedInProgressRemainingMinutes != null ||
+                                                            cand.estimatedQueuedMinutes != null
+                                                              ? `Đang làm còn: ${formatEtaMinutes(
+                                                                  cand.estimatedInProgressRemainingMinutes
+                                                                )} + Hàng chờ: ${formatEtaMinutes(
+                                                                  cand.estimatedQueuedMinutes
+                                                                )}`
+                                                              : undefined
+                                                          }
+                                                        >
+                                                          Hàng chờ: <strong>{cand.queuedTicketsCount ?? 0}</strong> vé · Chờ dự kiến:{' '}
+                                                          <strong>{formatEtaMinutes(cand.estimatedTotalWaitMinutes)}</strong> · KC tham chiếu:{' '}
+                                                          <strong>{formatDispatchDistance(refDist)}</strong>
+                                                        </div>
+                                                      ) : (
+                                                        <div
+                                                          className={`text-[10px] mt-0.5 ${
+                                                            isChosen
+                                                              ? 'text-orange-100'
+                                                              : 'text-slate-500'
+                                                          }`}
+                                                        >
+                                                          Đang mở: <strong>{cand.activeStepsCount}</strong> · Tháng này:{' '}
+                                                          <strong>{cand.monthlyCompletedStepsCount}</strong> ·{' '}
+                                                          <strong>{formatDispatchDistance(cand.distanceMeters)}</strong>
+                                                        </div>
+                                                      )}
+                                                    </div>
+                                                    <span
+                                                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded flex-shrink-0 ${
+                                                        isChosen
+                                                          ? 'bg-white/20 text-white'
+                                                          : 'bg-orange-100 text-orange-700'
+                                                      }`}
+                                                    >
+                                                      {isChosen ? 'Đã chọn' : 'Chọn'}
+                                                    </span>
+                                                  </button>
+                                                );
+                                              })}
+                                          </div>
+                                        )}
+                                      </div>
+                                      );
+                                    })()}
 
                                     {pickedStaffObj && (
                                       <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
