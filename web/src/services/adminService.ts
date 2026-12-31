@@ -17,6 +17,8 @@ export interface AdminStep {
   duration: number;
   requiredSpecialtyId?: string | null;
   requiredSpecialtyName?: string | null;
+  isPDF?: boolean;
+  isImage?: boolean;
   subSteps?: SubStepItem[];
 }
 
@@ -26,6 +28,8 @@ export interface CreateAdminStepRequest {
   description: string;
   duration: number;
   requiredSpecialtyId?: string | null;
+  isPDF?: boolean;
+  isImage?: boolean;
 }
 
 // ── Admin Ticket & Detail DTOs (GET /api/v1/admin/tickets & /api/v1/admin/tickets/{id}) ──
@@ -57,6 +61,8 @@ export interface AdminTicketStepItem {
   queuePosition?: number | null;
   createdByManager?: string | null;
   createdByManagerId?: string | null;
+  isPDF?: boolean;
+  isImage?: boolean;
   notes?: string;
   subSteps?: TicketStepSubStepItem[];
   totalSubSteps?: number;

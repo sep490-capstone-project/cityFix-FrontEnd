@@ -262,3 +262,26 @@ export function LinkIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
     </svg>
   );
 }
+
+export function FilePdfIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" />
+      <polyline points="14 2 14 8 20 8" />
+      <path d="M8 15v-3h1.5a1.5 1.5 0 010 3H8z" />
+      <path d="M14 12h2" />
+      <path d="M14 15h1.5" />
+      <path d="M14 12v5" />
+    </svg>
+  );
+}
+
+export function ImageIcon({ className = 'w-3.5 h-3.5' }: IconProps) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
+      <circle cx="8.5" cy="8.5" r="1.5" />
+      <polyline points="21 15 16 10 5 21" />
+    </svg>
+  );
+}

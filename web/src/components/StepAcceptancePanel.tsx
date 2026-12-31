@@ -13,6 +13,7 @@ import {
 } from '../services';
 import { formatVnDateTime } from '../utils/datetime';
 import ConfirmDialog from './ConfirmDialog';
+import { FilePdfIcon, CheckIcon } from './Icons';
 
 interface Props {
   stepId: string;
@@ -22,6 +23,7 @@ interface Props {
   currentUserId?: string;
   isMyStep?: boolean;
   isChecklistComplete?: boolean;
+  isPdfRequired?: boolean;
   submissions?: StepAcceptanceSubmissionItem[];
   onSubmissionsLoaded?: (stepId: string, items: StepAcceptanceSubmissionItem[]) => void;
   onChanged?: () => Promise<void> | void;
@@ -50,6 +52,7 @@ export default function StepAcceptancePanel({
   currentUserId,
   isMyStep = false,
   isChecklistComplete = true,
+  isPdfRequired = false,
   submissions: controlledSubmissions,
   onSubmissionsLoaded,
   onChanged,
@@ -61,6 +64,7 @@ export default function StepAcceptancePanel({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [expandOptionalUpload, setExpandOptionalUpload] = useState(false);
 
   // Staff upload state
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -233,37 +237,71 @@ export default function StepAcceptancePanel({
     role === 'STAFF' && isMyStep && statusUpper === 'IN_PROGRESS';
   const canManagerReview =
     role === 'MANAGER' && (statusUpper === 'IN_PROGRESS' || statusUpper === 'RESOLVED');
+  const isCompactOptional = !isPdfRequired && items.length === 0 && !expandOptionalUpload && !pickedFile;
 
   return (
-    <div className="rounded-xl border border-indigo-200/80 bg-indigo-50/35 p-3 space-y-2.5">
+    <div
+      className={`rounded-xl border p-3 space-y-2.5 ${
+        isPdfRequired || items.length > 0
+          ? 'border-indigo-200/80 bg-indigo-50/35'
+          : 'border-slate-200/80 bg-slate-50/60'
+      }`}
+    >
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[11px] font-extrabold text-indigo-950">
-            📄 Nghiệm thu Tầng 1 (Biên bản PDF bước)
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-950">
+            <FilePdfIcon className="w-3.5 h-3.5 text-indigo-600 flex-shrink-0" />
+            <span>Nghiệm thu Tầng 1 (Biên bản PDF bước)</span>
           </span>
           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-indigo-700 border border-indigo-200">
             {items.length} bản nộp
           </span>
-          {role === 'STAFF' && isMyStep && statusUpper === 'IN_PROGRESS' && (
+          {!isPdfRequired ? (
+            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-slate-500 border border-slate-200">
+              Tùy chọn (không bắt buộc)
+            </span>
+          ) : role === 'STAFF' && isMyStep && statusUpper === 'IN_PROGRESS' ? (
             <span
-              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+              className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
                 hasValidPdf
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
                   : 'bg-amber-50 text-amber-800 border-amber-200'
               }`}
             >
-              {hasValidPdf ? '✓ Đủ điều kiện PDF Tầng 1' : 'Bắt buộc nộp PDF trước khi Đã giải quyết'}
+              {hasValidPdf ? (
+                <>
+                  <CheckIcon className="w-3 h-3 text-emerald-600" />
+                  <span>Đủ điều kiện PDF Tầng 1</span>
+                </>
+              ) : (
+                <span>Bắt buộc nộp PDF trước khi Đã giải quyết</span>
+              )}
+            </span>
+          ) : (
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100/80 text-indigo-800 border border-indigo-200">
+              Bắt buộc PDF
             </span>
           )}
         </div>
-        <button
-          type="button"
-          onClick={refreshList}
-          disabled={loading}
-          className="text-[10.5px] font-semibold text-indigo-700 hover:text-indigo-900 cursor-pointer disabled:opacity-50"
-        >
-          {loading ? 'Đang tải...' : '↻ Làm mới'}
-        </button>
+        <div className="flex items-center gap-2">
+          {isCompactOptional && canStaffUpload && (
+            <button
+              type="button"
+              onClick={() => setExpandOptionalUpload(true)}
+              className="text-[10.5px] font-bold text-indigo-700 hover:text-indigo-900 bg-white border border-indigo-200 px-2.5 py-0.5 rounded-lg cursor-pointer"
+            >
+              + Nộp PDF tùy chọn
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={refreshList}
+            disabled={loading}
+            className="text-[10.5px] font-semibold text-indigo-700 hover:text-indigo-900 cursor-pointer disabled:opacity-50"
+          >
+            {loading ? 'Đang tải...' : '↻ Làm mới'}
+          </button>
+        </div>
       </div>
 
       {errorMsg && (
@@ -293,7 +331,7 @@ export default function StepAcceptancePanel({
       )}
 
       {/* Khu vực Staff nộp PDF Tầng 1 */}
-      {canStaffUpload && (
+      {canStaffUpload && !isCompactOptional && (
         <div className="rounded-xl bg-white border border-indigo-200/80 p-2.5 space-y-2">
           {!isChecklistComplete ? (
             <p className="text-[11px] text-amber-800 font-medium">
@@ -349,9 +387,13 @@ export default function StepAcceptancePanel({
 
       {/* Danh sách bản nộp PDF */}
       {items.length === 0 ? (
-        <p className="text-[11px] italic text-slate-400 bg-white/70 border border-dashed border-slate-200 rounded-lg p-2.5 text-center">
-          Chưa có biên bản PDF Nghiệm thu Tầng 1 cho bước này.
-        </p>
+        !isCompactOptional ? (
+          <p className="text-[11px] italic text-slate-400 bg-white/70 border border-dashed border-slate-200 rounded-lg p-2.5 text-center">
+            {isPdfRequired
+              ? 'Chưa có biên bản PDF Nghiệm thu Tầng 1 cho bước này.'
+              : 'Chưa có bản nộp PDF tùy chọn nào cho bước này.'}
+          </p>
+        ) : null
       ) : (
         <div className="space-y-2">
           {items.map((sub) => {

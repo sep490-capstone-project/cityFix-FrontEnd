@@ -11,6 +11,7 @@ import {
   Popconfirm,
   Select,
   Space,
+  Switch,
   Table,
   Tag,
   Typography,
@@ -28,6 +29,8 @@ import {
   ArrowUpOutlined,
   ArrowDownOutlined,
   SaveOutlined,
+  FilePdfOutlined,
+  PictureOutlined,
 } from '@ant-design/icons';
 
 import { APP_CONFIG } from '../config';
@@ -62,6 +65,8 @@ interface AdminStep {
   duration: number;
   requiredSpecialtyId?: string | null;
   requiredSpecialtyName?: string | null;
+  isPDF?: boolean;
+  isImage?: boolean;
   subSteps?: SubStepItem[];
 }
 
@@ -86,6 +91,8 @@ interface StepFormValues {
   description: string;
   duration: number;
   requiredSpecialtyId?: string | null;
+  isPDF?: boolean;
+  isImage?: boolean;
 }
 
 // ==================== API STEP ====================
@@ -307,6 +314,8 @@ export default function AdminSteps() {
       stepName: '',
       description: '',
       requiredSpecialtyId: undefined,
+      isPDF: false,
+      isImage: false,
     });
 
     setModalOpen(true);
@@ -321,6 +330,8 @@ export default function AdminSteps() {
       description: step.description,
       duration: Math.max(1, Number(step.duration) || 1),
       requiredSpecialtyId: step.requiredSpecialtyId || undefined,
+      isPDF: Boolean(step.isPDF),
+      isImage: Boolean(step.isImage),
     });
 
     if (subCategories.length === 0) {
@@ -356,6 +367,8 @@ export default function AdminSteps() {
         description: values.description?.trim() ?? '',
         duration: Math.max(1, Number(values.duration) || 1),
         requiredSpecialtyId: values.requiredSpecialtyId || null,
+        isPDF: Boolean(values.isPDF),
+        isImage: Boolean(values.isImage),
       };
 
       if (editingStep) {
@@ -573,13 +586,15 @@ export default function AdminSteps() {
     {
       title: 'STT',
       key: 'index',
-      width: 65,
+      width: 52,
+      align: 'center',
       render: (_value, _record, index) => index + 1,
     },
     {
       title: 'Tên bước xử lý',
       dataIndex: 'stepName',
       key: 'stepName',
+      width: 170,
       render: (value: string) => (
         <Text strong>{value || 'Chưa có tên'}</Text>
       ),
@@ -594,13 +609,14 @@ export default function AdminSteps() {
       title: 'Danh mục con',
       dataIndex: 'subCategoryId',
       key: 'subCategoryId',
+      width: 145,
       render: (id: string) => <Text>{getSubCategoryName(id)}</Text>,
     },
     {
       title: 'Chuyên môn yêu cầu',
       dataIndex: 'requiredSpecialtyId',
       key: 'requiredSpecialtyId',
-      width: 210,
+      width: 175,
       render: (_val: string | null | undefined, record: AdminStep) => {
         const spName = getSpecialtyName(record);
         return spName ? (
@@ -625,9 +641,47 @@ export default function AdminSteps() {
       },
     },
     {
+      title: 'Yêu cầu minh chứng',
+      key: 'requirements',
+      width: 135,
+      render: (_value: unknown, record: AdminStep) => {
+        const reqPdf = Boolean(record.isPDF);
+        const reqImg = Boolean(record.isImage);
+        if (!reqPdf && !reqImg) {
+          return (
+            <Text type="secondary" style={{ fontSize: 12 }}>
+              Không bắt buộc
+            </Text>
+          );
+        }
+        return (
+          <Space size={[4, 4]} wrap>
+            {reqPdf && (
+              <Tag
+                color="geekblue"
+                icon={<FilePdfOutlined />}
+                style={{ marginInlineEnd: 0, fontWeight: 600 }}
+              >
+                Bắt buộc PDF
+              </Tag>
+            )}
+            {reqImg && (
+              <Tag
+                color="gold"
+                icon={<PictureOutlined />}
+                style={{ marginInlineEnd: 0, fontWeight: 600 }}
+              >
+                Bắt buộc Ảnh
+              </Tag>
+            )}
+          </Space>
+        );
+      },
+    },
+    {
       title: 'Checklist',
       key: 'subSteps',
-      width: 135,
+      width: 105,
       render: (_value: unknown, record: AdminStep) => {
         const count = Array.isArray(record.subSteps) ? record.subSteps.length : 0;
         return (
@@ -645,18 +699,17 @@ export default function AdminSteps() {
       title: 'Thời lượng',
       dataIndex: 'duration',
       key: 'duration',
-      width: 120,
+      width: 92,
       render: (value: number) => (
-        <Tag color="orange">{value ?? 0} giờ</Tag>
+        <Tag color="orange" style={{ marginInlineEnd: 0 }}>{value ?? 0} giờ</Tag>
       ),
     },
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 150,
-      fixed: 'right',
+      width: 134,
       render: (_value, record) => (
-        <Space>
+        <Space size={6}>
           <Button
             icon={<EditOutlined />}
             onClick={() => openEditModal(record)}
@@ -766,7 +819,7 @@ export default function AdminSteps() {
           columns={columns}
           dataSource={filteredSteps}
           loading={loading}
-          scroll={{ x: 1120 }}
+          scroll={{ x: 1080 }}
           pagination={{
             pageSize: 10,
             showSizeChanger: true,
@@ -888,6 +941,55 @@ export default function AdminSteps() {
               }
             />
           </Form.Item>
+
+          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-3">
+            <div>
+              <div className="text-xs font-bold text-slate-800">
+                Điều kiện minh chứng khi hoàn tất bước
+              </div>
+              <div className="text-[11px] text-slate-500 mt-0.5">
+                Hồ sơ mới sẽ kế thừa cấu hình này (không ảnh hưởng các bước của hồ sơ đã tạo trước đó).
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-white border border-slate-200/80 px-3 py-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-200/80 flex items-center justify-center flex-shrink-0">
+                  <FilePdfOutlined style={{ fontSize: 15 }} />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-800">
+                    Bắt buộc nộp biên bản PDF (Tầng 1)
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Cán bộ phải nộp ít nhất 1 tệp PDF trước khi đánh dấu Đã giải quyết
+                  </div>
+                </div>
+              </div>
+              <Form.Item name="isPDF" valuePropName="checked" noStyle>
+                <Switch />
+              </Form.Item>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 rounded-lg bg-white border border-slate-200/80 px-3 py-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 border border-amber-200/80 flex items-center justify-center flex-shrink-0">
+                  <PictureOutlined style={{ fontSize: 15 }} />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-xs font-semibold text-slate-800">
+                    Bắt buộc nộp ảnh bằng chứng hiện trường
+                  </div>
+                  <div className="text-[11px] text-slate-500">
+                    Cán bộ phải tải lên ít nhất 1 ảnh bằng chứng trước khi đánh dấu Đã giải quyết
+                  </div>
+                </div>
+              </div>
+              <Form.Item name="isImage" valuePropName="checked" noStyle>
+                <Switch />
+              </Form.Item>
+            </div>
+          </div>
         </Form>
       </Modal>
       {/* Drawer Quản lý Checklist mẫu (SubStep) cho từng Bước xử lý */}

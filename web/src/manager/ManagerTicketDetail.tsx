@@ -7,10 +7,11 @@ import {
   MessageSquareIcon,
   AlertTriangleIcon,
   ClockIcon,
-  PaperclipIcon,
   CameraIcon,
   CheckIcon,
   InfoIcon,
+  FilePdfIcon,
+  ImageIcon,
 } from '../components/Icons';
 import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
 import { DeptLevelBadge } from '../components/StatusBadges';
@@ -903,6 +904,18 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                                   Chờ xử lý
                                 </span>
                               )}
+                              {Boolean(st.isPDF) && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                  <FilePdfIcon className="w-3 h-3 text-indigo-600" />
+                                  <span>Bắt buộc PDF</span>
+                                </span>
+                              )}
+                              {Boolean(st.isImage) && (
+                                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200">
+                                  <ImageIcon className="w-3 h-3 text-amber-600" />
+                                  <span>Bắt buộc Ảnh</span>
+                                </span>
+                              )}
                             </div>
 
                             {/* Người giải quyết & Khả năng làm ngay tức thì / Chờ bước phụ thuộc */}
@@ -1134,7 +1147,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                         </div>
                       )}
 
-                      {/* V50: KHU VỰC NGHIỆM THU TẦNG 1 (PDF BƯỚC) */}
+                      {/* V50/V55: KHU VỰC NGHIỆM THU TẦNG 1 (PDF BƯỚC) */}
                       {stepInstanceId && (
                         <StepAcceptancePanel
                           stepId={stepInstanceId}
@@ -1147,6 +1160,7 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
                           stepStatus={st.status}
                           role="MANAGER"
                           currentUserId={currentUser.userId}
+                          isPdfRequired={Boolean(st.isPDF)}
                           onSubmissionsLoaded={(sid, list) =>
                             setStepSubmissionsMap((prev) => ({ ...prev, [sid]: list }))
                           }
@@ -1156,9 +1170,18 @@ export default function ManagerTicketDetail({ ticket: initialTicket, ticketId: p
 
                       {/* KHU VỰC BẰNG CHỨNG (EVIDENCES GALLERY) */}
                       <div className="pt-2 border-t border-gray-200/50 space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-gray-500 flex items-center gap-1">
-                            <span className="inline-flex items-center gap-1"><PaperclipIcon className="w-3.5 h-3.5 text-gray-500" /> Bằng chứng nghiệm thu</span> ({evidences.length} ảnh):
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="text-[11px] font-bold text-gray-500 flex items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1"><ImageIcon className="w-3.5 h-3.5 text-gray-500" /> Bằng chứng nghiệm thu</span> ({evidences.length} ảnh)
+                            <span
+                              className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                                Boolean(st.isImage)
+                                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                  : 'bg-slate-50 text-slate-500 border-slate-200'
+                              }`}
+                            >
+                              {Boolean(st.isImage) ? 'Bắt buộc' : 'Tùy chọn'}
+                            </span>
                           </span>
                         </div>
 

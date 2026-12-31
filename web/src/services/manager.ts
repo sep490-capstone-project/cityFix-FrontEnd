@@ -35,6 +35,8 @@ export interface TicketStep {
   queuePosition?: number | null;
   createdByManager?: string | null;
   createdByManagerId?: string | null;
+  isPDF?: boolean;
+  isImage?: boolean;
   notes?: string;
   evidences?: TicketStepEvidence[];
   subSteps?: TicketStepSubStepItem[];
@@ -952,6 +954,8 @@ export async function getStepsBySubCategories(
   duration: number;
   requiredSpecialtyId?: string | null;
   requiredSpecialtyName?: string | null;
+  isPDF?: boolean;
+  isImage?: boolean;
   subSteps?: SubStepItem[];
 }>> {
   const validIds = Array.from(new Set((subCategoryIds || []).map((id) => (id || '').trim()).filter(Boolean)));
@@ -1011,6 +1015,8 @@ export async function getStepsBySubCategory(
   duration: number;
   requiredSpecialtyId?: string | null;
   requiredSpecialtyName?: string | null;
+  isPDF?: boolean;
+  isImage?: boolean;
   subSteps?: SubStepItem[];
 }>> {
   if (!subCategoryId || !subCategoryId.trim()) return [];

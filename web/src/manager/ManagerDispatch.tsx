@@ -22,7 +22,6 @@ import {
   matchesSearch,
   reviewManagerTicket,
   rejectManagerTicket,
-  getSuggestedDepartments,
   updateStepDeadline,
   updateTicketStepDeadlines,
   updateTicketStepStatus,
@@ -33,7 +32,6 @@ import {
   normalizeManagerTicket,
   updateStepDependencies,
   ManagerTicketItem,
-  SuggestedDepartment,
   TicketStep,
   getAdminCategories,
   AdminCategory,
@@ -224,8 +222,6 @@ export default function ManagerDispatch({ currentUser, onOpenTicket }: Props) {
   const [routes, setRoutes] = useState<Array<{ subCategoryId: string; departmentId: string }>>([]);
   const [isLifeThreatening, setIsLifeThreatening] = useState(false);
   const [reviewNote, setReviewNote] = useState('');
-  const [suggestedDepts, setSuggestedDepts] = useState<SuggestedDepartment[]>([]);
-  const [loadingSuggestions, setLoadingSuggestions] = useState(false);
 
   // 4. Form Từ chối
   const [rejectReason, setRejectReason] = useState('');
@@ -973,31 +969,6 @@ export default function ManagerDispatch({ currentUser, onOpenTicket }: Props) {
 
     // 3. Tải quy trình các bước của SubCategory (cả primary và secondary nếu có)
     await loadStepsForReview(foundSubCatIds.length > 0 ? foundSubCatIds : [''], ticket);
-
-    // 4. Tải gợi ý phòng ban tự động
-    await loadSuggestedDepartments(ticket.id || ticket.ticketId || '', currentCatId);
-  }
-
-  async function loadSuggestedDepartments(ticketId: string, catId?: string) {
-    if (!ticketId) return;
-    setLoadingSuggestions(true);
-    try {
-      const suggestions = await getSuggestedDepartments(ticketId, catId);
-      if (suggestions && suggestions.length > 0) {
-        setSuggestedDepts(suggestions);
-        if (suggestions[0]?.departmentId) {
-          setTargetDeptId(suggestions[0].departmentId);
-          setSelectedDeptIds([suggestions[0].departmentId]);
-        }
-      } else {
-        setSuggestedDepts([]);
-      }
-    } catch (e) {
-      console.warn('Lỗi khi tải phòng ban gợi ý:', e);
-      setSuggestedDepts([]);
-    } finally {
-      setLoadingSuggestions(false);
-    }
   }
 
   // Giai đoạn 3: Suy ra phòng ban phù hợp nhất cho 1 bước để gọi Smart Dispatch
@@ -1176,11 +1147,8 @@ export default function ManagerDispatch({ currentUser, onOpenTicket }: Props) {
   }
 
   // Thay đổi danh mục sự cố
-  async function handleCategoryChange(newCatId: string) {
+  function handleCategoryChange(newCatId: string) {
     setReviewCatId(newCatId);
-    if (selectedTicket) {
-      await loadSuggestedDepartments(selectedTicket.id || selectedTicket.ticketId || '', newCatId);
-    }
   }
 
   // Thao tác chỉnh sửa các bước trong Modal Duyệt vé
