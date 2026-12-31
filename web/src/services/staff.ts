@@ -44,6 +44,8 @@ export interface StaffTicketStep {
   queuePosition?: number | null;
   createdByManager?: string | null;
   createdByManagerId?: string | null;
+  isPDF?: boolean;
+  isImage?: boolean;
   notes?: string;
   evidences?: StaffTicketStepEvidence[];
   subSteps?: TicketStepSubStepItem[];
@@ -234,6 +236,10 @@ async function staffRequest<T>(
     message =
       payload?.message ||
       'Vui lòng nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1 (PENDING hoặc APPROVED) trước khi đánh dấu bước Đã giải quyết.';
+  } else if (errorCode === 'EVIDENCE_REQUIRED') {
+    message =
+      payload?.message ||
+      'Bước này yêu cầu nộp ít nhất 1 ảnh bằng chứng hiện trường trước khi đánh dấu Đã giải quyết.';
   }
 
   if (Array.isArray(payload?.errors) && payload.errors.length > 0) {
@@ -393,6 +399,8 @@ export async function getStaffTicketSteps(ticketId: string): Promise<StaffTicket
         : undefined;
       return {
         ...st,
+        isPDF: Boolean(st?.isPDF),
+        isImage: Boolean(st?.isImage),
         subSteps,
         totalSubSteps:
           st?.totalSubSteps != null

@@ -15,7 +15,7 @@ import {
   AdminTicketRatingItem,
   type TicketStepSubStepItem,
 } from '../services';
-import { MapPinIcon, CameraIcon } from '../components/Icons';
+import { MapPinIcon, CameraIcon, FilePdfIcon, ImageIcon } from '../components/Icons';
 import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
 import { DeptLevelBadge } from '../components/StatusBadges';
 import {
@@ -624,6 +624,23 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                         )}
                       </div>
 
+                      {(Boolean(s.isPDF) || Boolean(s.isImage)) && (
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          {Boolean(s.isPDF) && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              <FilePdfIcon className="w-3 h-3 text-indigo-600" />
+                              <span>Bắt buộc PDF</span>
+                            </span>
+                          )}
+                          {Boolean(s.isImage) && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                              <ImageIcon className="w-3 h-3 text-amber-600" />
+                              <span>Bắt buộc Ảnh</span>
+                            </span>
+                          )}
+                        </div>
+                      )}
+
                       {s.notes && (
                         <p className="text-xs text-gray-600 bg-white rounded-lg px-3 py-2 border border-gray-100">
                           Ghi chú: {s.notes}
@@ -702,13 +719,14 @@ export default function AdminTicketDetail({ ticket: initialTicket, ticketId: pro
                         );
                       })()}
 
-                      {/* V50: Nghiệm thu Tầng 1 (Admin chỉ xem / tải PDF / xóa bản chưa duyệt) */}
+                      {/* V50/V55: Nghiệm thu Tầng 1 (Admin chỉ xem / tải PDF / xóa bản chưa duyệt) */}
                       {(s.id || s.stepId) && (
                         <StepAcceptancePanel
                           stepId={s.id || s.stepId}
                           stepName={s.stepName || `Bước xử lý #${idx + 1}`}
                           stepStatus={s.status}
                           role="ADMIN"
+                          isPdfRequired={Boolean(s.isPDF)}
                           onChanged={loadFullTicketDetail}
                         />
                       )}

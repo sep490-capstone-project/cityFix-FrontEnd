@@ -25,6 +25,8 @@ import {
   ArrowUpOutlined,
   ArrowDownOutlined,
   WarningOutlined,
+  FilePdfOutlined,
+  PictureOutlined,
 } from '@ant-design/icons';
 import PageHeader, { PAGE_CONTAINER, SECTION_TITLE } from '../components/PageHeader';
 import { DeptLevelBadge } from '../components/StatusBadges';
@@ -62,6 +64,8 @@ interface DraftWorkflowStep {
   defaultLevel?: ManagementLevel;
   managementLevel?: ManagementLevel | null; // null/undefined = inherit defaultLevel
   requiredSpecialtyName?: string | null;
+  isPDF?: boolean;
+  isImage?: boolean;
   dependsOnStepIds: string[];
   subSteps: SubStepItem[];
 }
@@ -244,6 +248,8 @@ export default function AdminWorkflows() {
         defaultLevel: st.defaultLevel,
         managementLevel: st.managementLevel ?? null,
         requiredSpecialtyName: st.requiredSpecialtyName,
+        isPDF: Boolean(st.isPDF),
+        isImage: Boolean(st.isImage),
         dependsOnStepIds: [...st.dependsOnStepIds],
         subSteps: st.subSteps || [],
       }));
@@ -296,6 +302,8 @@ export default function AdminWorkflows() {
           defaultLevel: s.defaultLevel,
           managementLevel: null, // Mặc định kế thừa defaultLevel
           requiredSpecialtyName: s.requiredSpecialtyName,
+          isPDF: Boolean(s.isPDF),
+          isImage: Boolean(s.isImage),
           dependsOnStepIds: [],
           subSteps: s.subSteps || [],
         },
@@ -324,6 +332,8 @@ export default function AdminWorkflows() {
         defaultLevel: s.defaultLevel,
         managementLevel: null,
         requiredSpecialtyName: s.requiredSpecialtyName,
+        isPDF: Boolean(s.isPDF),
+        isImage: Boolean(s.isImage),
         dependsOnStepIds: [],
         subSteps: s.subSteps || [],
       });
@@ -859,6 +869,16 @@ export default function AdminWorkflows() {
                             CM: {st.requiredSpecialtyName}
                           </Tag>
                         )}
+                        {st.isPDF && (
+                          <Tag color="geekblue" icon={<FilePdfOutlined />} style={{ marginInlineEnd: 0 }}>
+                            Bắt buộc PDF
+                          </Tag>
+                        )}
+                        {st.isImage && (
+                          <Tag color="gold" icon={<PictureOutlined />} style={{ marginInlineEnd: 0 }}>
+                            Bắt buộc Ảnh
+                          </Tag>
+                        )}
                       </div>
                       <span className="text-[11px] font-semibold text-slate-500">
                         {parentNames.length === 0
@@ -1101,6 +1121,24 @@ export default function AdminWorkflows() {
                                   {s.subSteps.length} checklist
                                 </Tag>
                               )}
+                              {s.isPDF && (
+                                <Tag
+                                  color="geekblue"
+                                  icon={<FilePdfOutlined />}
+                                  style={{ marginInlineEnd: 0, fontSize: 10 }}
+                                >
+                                  PDF
+                                </Tag>
+                              )}
+                              {s.isImage && (
+                                <Tag
+                                  color="gold"
+                                  icon={<PictureOutlined />}
+                                  style={{ marginInlineEnd: 0, fontSize: 10 }}
+                                >
+                                  Ảnh
+                                </Tag>
+                              )}
                               {s.potentialDuplicate && (
                                 <Tag
                                   color="warning"
@@ -1193,6 +1231,24 @@ export default function AdminWorkflows() {
                                 ) : (
                                   <Tag color="default" style={{ marginInlineEnd: 0, fontSize: 10 }}>
                                     Chờ {st.dependsOnStepIds.length} bước
+                                  </Tag>
+                                )}
+                                {st.isPDF && (
+                                  <Tag
+                                    color="geekblue"
+                                    icon={<FilePdfOutlined />}
+                                    style={{ marginInlineEnd: 0, fontSize: 10 }}
+                                  >
+                                    PDF
+                                  </Tag>
+                                )}
+                                {st.isImage && (
+                                  <Tag
+                                    color="gold"
+                                    icon={<PictureOutlined />}
+                                    style={{ marginInlineEnd: 0, fontSize: 10 }}
+                                  >
+                                    Ảnh
                                   </Tag>
                                 )}
                               </div>

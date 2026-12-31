@@ -3067,6 +3067,8 @@ export interface StaffTicketStep {
   deadline?: string | null;
   queuedAt?: string | null;
   queuePosition?: number | null;
+  isPDF?: boolean;
+  isImage?: boolean;
   notes?: string;
   evidences?: StaffTicketStepEvidence[];
   subSteps?: TicketStepSubStepItem[];
@@ -3355,6 +3357,8 @@ export async function getStaffTicketSteps(
         : undefined;
       return {
         ...st,
+        isPDF: Boolean(st?.isPDF),
+        isImage: Boolean(st?.isImage),
         subSteps,
         totalSubSteps:
           st?.totalSubSteps != null
@@ -3467,7 +3471,11 @@ export async function updateStaffTicketStatus(
     } else if (errorCode === 'STEP_ACCEPTANCE_PDF_REQUIRED') {
       msg =
         payload?.message ||
-        'Vui lòng nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1 trên cổng Web Staff trước khi đánh dấu bước Đã giải quyết.';
+        'Bước này yêu cầu nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1 trên cổng Web Staff trước khi đánh dấu Đã giải quyết.';
+    } else if (errorCode === 'EVIDENCE_REQUIRED') {
+      msg =
+        payload?.message ||
+        'Bước này yêu cầu tải lên ít nhất 1 ảnh bằng chứng hiện trường trước khi đánh dấu Đã giải quyết.';
     }
     throw new ApiError(msg, response.status);
   }

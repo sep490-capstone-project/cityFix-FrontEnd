@@ -14,6 +14,8 @@ import {
   LinkIcon,
   CheckIcon,
   UserIcon,
+  FilePdfIcon,
+  ImageIcon,
 } from './StaffIcons';
 import PageHeader, { PageBackButton, PAGE_CONTAINER, SECTION_TITLE, SosBadge } from '../components/PageHeader';
 import { DeptLevelBadge } from '../components/StatusBadges';
@@ -729,9 +731,14 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
     const hasValidAcceptancePdf = stepSubs.some(
       (s) => s.status === 'PENDING' || s.status === 'APPROVED'
     );
+    // V55: Kiểm tra động theo 2 cờ snapshot isPDF & isImage của từng TicketStep
+    const requiresPdf = Boolean(st?.isPDF);
+    const requiresImage = Boolean(st?.isImage);
+    const missingRequiredPdf = requiresPdf && !hasValidAcceptancePdf;
+    const missingRequiredImage = requiresImage && !hasEvidence;
     const canToggleSubStep = canOperate && !isDone && statusUpper === 'IN_PROGRESS';
-    // V50: Bắt buộc đủ 100% checklist + có ít nhất 1 PDF Tầng 1 (PENDING/APPROVED); không còn bắt buộc ảnh bằng chứng
-    const canMarkResolved = canOperate && hasValidAcceptancePdf && !hasIncompleteSubSteps;
+    const canMarkResolved =
+      canOperate && !hasIncompleteSubSteps && !missingRequiredPdf && !missingRequiredImage;
 
     let lockReason = '';
     if (!isMyStep) {
@@ -758,6 +765,10 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
       isCompleted,
       hasEvidence,
       hasValidAcceptancePdf,
+      requiresPdf,
+      requiresImage,
+      missingRequiredPdf,
+      missingRequiredImage,
       runtimeSubSteps,
       totalSubSteps,
       completedSubSteps,
@@ -904,10 +915,18 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
       return;
     }
 
-    if (targetStatus.toUpperCase() === 'RESOLVED' && !access.hasValidAcceptancePdf) {
+    if (targetStatus.toUpperCase() === 'RESOLVED' && access.missingRequiredPdf) {
       setFeedback({
         type: 'error',
-        message: 'Vui lòng nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1 (PENDING hoặc APPROVED) trước khi chuyển bước sang "Đã giải quyết".',
+        message: 'Bước này bắt buộc nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1 (PENDING hoặc APPROVED) trước khi đánh dấu "Đã giải quyết".',
+      });
+      return;
+    }
+
+    if (targetStatus.toUpperCase() === 'RESOLVED' && access.missingRequiredImage) {
+      setFeedback({
+        type: 'error',
+        message: 'Bước này bắt buộc tải lên ít nhất 1 ảnh bằng chứng hiện trường trước khi đánh dấu "Đã giải quyết".',
       });
       return;
     }
@@ -1348,6 +1367,10 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                     isCompleted,
                     hasEvidence,
                     hasValidAcceptancePdf,
+                    requiresPdf,
+                    requiresImage,
+                    missingRequiredPdf,
+                    missingRequiredImage,
                     runtimeSubSteps,
                     totalSubSteps,
                     completedSubSteps,
@@ -1371,7 +1394,9 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                     !isCompleted &&
                     (isLockedByDependency || isLockedByActiveStep || isLockedByQueuePosition);
                   const needsPdfHint =
-                    canOperate && !isDone && !hasValidAcceptancePdf && statusUpper === 'IN_PROGRESS';
+                    canOperate && !isDone && missingRequiredPdf && statusUpper === 'IN_PROGRESS';
+                  const needsImageHint =
+                    canOperate && !isDone && missingRequiredImage && statusUpper === 'IN_PROGRESS';
                   const needsChecklistHint =
                     canOperate && !isDone && hasIncompleteSubSteps && statusUpper === 'IN_PROGRESS';
 
@@ -1452,6 +1477,18 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                 {isMyStep && (
                                   <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200">
                                     Của bạn
+                                  </span>
+                                )}
+                                {requiresPdf && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                    <FilePdfIcon className="w-3 h-3 text-indigo-600" />
+                                    <span>Bắt buộc PDF</span>
+                                  </span>
+                                )}
+                                {requiresImage && (
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                                    <ImageIcon className="w-3 h-3 text-amber-600" />
+                                    <span>Bắt buộc Ảnh</span>
                                   </span>
                                 )}
                                 {isQueuedStep && (
@@ -1750,7 +1787,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                             </div>
                           )}
 
-                          {/* V50: Khu vực Nghiệm thu Tầng 1 (PDF theo bước) */}
+                          {/* V50/V55: Khu vực Nghiệm thu Tầng 1 (PDF theo bước) */}
                           {stepInstanceId && (
                             <StepAcceptancePanel
                               stepId={stepInstanceId}
@@ -1760,6 +1797,7 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                               currentUserId={currentUser.userId}
                               isMyStep={isMyStep}
                               isChecklistComplete={!hasIncompleteSubSteps}
+                              isPdfRequired={requiresPdf}
                               onSubmissionsLoaded={(sid, list) =>
                                 setStepSubmissionsMap((prev) => ({ ...prev, [sid]: list }))
                               }
@@ -1792,98 +1830,123 @@ export default function StaffTicketDetail({ ticket: initialTicket, currentUser, 
                                 </div>
                               ) : null
                             ) : (
-                              <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  {statusUpper === 'RESOLVED' ? (
-                                    <span className="h-9 sm:h-8 inline-flex items-center gap-1.5 rounded-lg px-3 border border-emerald-200 bg-emerald-50 text-emerald-700 text-[12px] font-semibold">
-                                      <CheckIcon className="w-3.5 h-3.5 text-emerald-600" />
-                                      <span>Đã giải quyết · Chờ quản lý duyệt</span>
-                                    </span>
-                                  ) : statusUpper !== 'IN_PROGRESS' ? (
-                                    <button
-                                      type="button"
-                                      disabled={submitting || !canOperate}
-                                      onClick={() => handleStepStatusChange(stepInstanceId, 'IN_PROGRESS')}
-                                      className="h-9 sm:h-8 px-3 rounded-lg text-[12px] font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                      title="Chuyển bước này sang Đang xử lý"
-                                    >
-                                      <span>▶</span>
-                                      <span>Bắt đầu thực hiện</span>
-                                    </button>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      disabled={submitting || !canOperate || !canMarkResolved}
-                                      onClick={() => handleStepStatusChange(stepInstanceId, 'RESOLVED')}
-                                      className="h-9 sm:h-8 px-3 rounded-lg text-[12px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-                                      title={
-                                        canMarkResolved
-                                          ? 'Đánh dấu bước này đã giải quyết để gửi quản lý duyệt'
-                                          : !hasValidAcceptancePdf && hasIncompleteSubSteps
-                                          ? 'Vui lòng hoàn thành 100% checklist và nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1'
-                                          : hasIncompleteSubSteps
-                                          ? `Còn ${totalSubSteps - completedSubSteps}/${totalSubSteps} mục checklist chưa hoàn thành`
-                                          : 'Vui lòng nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1 trước khi đánh dấu đã giải quyết'
-                                      }
-                                    >
-                                      <CheckIcon className="w-3.5 h-3.5 text-white" />
-                                      <span>Đã giải quyết</span>
-                                    </button>
-                                  )}
-
-                                  {needsPdfHint && (
-                                    <span
-                                      className="inline-flex items-center gap-1.5 text-[11px] text-indigo-700 font-semibold"
-                                      title="Nộp ít nhất 1 PDF Nghiệm thu Tầng 1 trước khi nhấn Đã giải quyết"
-                                    >
-                                      <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-                                      <span>Thiếu PDF Tầng 1</span>
-                                    </span>
-                                  )}
-
-                                  {needsChecklistHint && (
-                                    <span
-                                      className="inline-flex items-center gap-1.5 text-[11px] text-amber-700 font-medium"
-                                      title="Hoàn thành toàn bộ checklist trước khi nhấn Đã giải quyết"
-                                    >
-                                      <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                                      <span>
-                                        Còn {totalSubSteps - completedSubSteps}/{totalSubSteps} checklist
+                              <div className="pt-3 border-t border-slate-100 space-y-2.5">
+                                {(needsChecklistHint || needsPdfHint || needsImageHint) && (
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    {needsChecklistHint && (
+                                      <span
+                                        className="inline-flex items-center gap-1.5 text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200"
+                                        title="Hoàn thành toàn bộ checklist trước khi nhấn Đã giải quyết"
+                                      >
+                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500 flex-shrink-0" />
+                                        <span>
+                                          Còn {totalSubSteps - completedSubSteps}/{totalSubSteps} checklist
+                                        </span>
                                       </span>
-                                    </span>
-                                  )}
-                                </div>
+                                    )}
 
-                                {!isTicketCompleted && statusUpper !== 'RESOLVED' && (
-                                  <div className="flex items-center gap-2 w-full sm:w-auto">
-                                    <button
-                                      type="button"
-                                      disabled={submitting || !canOperate}
-                                      onClick={() =>
-                                        openRequestModal(
-                                          stepInstanceId,
-                                          `Yêu cầu hỗ trợ bước: ${getStepTitle(st, i)}`
-                                        )
-                                      }
-                                      className="h-9 sm:h-8 px-3 rounded-lg text-[12px] font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex-1 sm:flex-none"
-                                      title="Báo vướng mắc cho Quản lý điều phối"
-                                    >
-                                      <MessageSquareIcon className="w-3.5 h-3.5 text-slate-500" />
-                                      <span>Báo vướng mắc</span>
-                                    </button>
+                                    {needsPdfHint && (
+                                      <span
+                                        className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200"
+                                        title="Bước này yêu cầu nộp ít nhất 1 PDF Nghiệm thu Tầng 1 trước khi nhấn Đã giải quyết"
+                                      >
+                                        <FilePdfIcon className="w-3 h-3 text-indigo-600 flex-shrink-0" />
+                                        <span>Thiếu PDF Tầng 1</span>
+                                      </span>
+                                    )}
 
-                                    <button
-                                      type="button"
-                                      disabled={submitting || !canOperate}
-                                      onClick={() => openEvidenceForStep(stepInstanceId)}
-                                      className="h-9 sm:h-8 px-3 rounded-lg text-[12px] font-semibold bg-orange-600 hover:bg-orange-700 text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex-1 sm:flex-none"
-                                      title="Tải ảnh/video minh chứng cho bước này"
-                                    >
-                                      <CameraIcon className="w-3.5 h-3.5 text-white" />
-                                      <span>Tải minh chứng</span>
-                                    </button>
+                                    {needsImageHint && (
+                                      <span
+                                        className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-orange-50 text-orange-700 border border-orange-200"
+                                        title="Bước này yêu cầu tải lên ít nhất 1 ảnh bằng chứng hiện trường trước khi nhấn Đã giải quyết"
+                                      >
+                                        <ImageIcon className="w-3 h-3 text-orange-600 flex-shrink-0" />
+                                        <span>Thiếu ảnh bằng chứng</span>
+                                      </span>
+                                    )}
                                   </div>
                                 )}
+
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    {statusUpper === 'RESOLVED' ? (
+                                      <span className="h-9 sm:h-8 inline-flex items-center gap-1.5 rounded-lg px-3 border border-emerald-200 bg-emerald-50 text-emerald-700 text-[12px] font-semibold whitespace-nowrap">
+                                        <CheckIcon className="w-3.5 h-3.5 text-emerald-600 flex-shrink-0" />
+                                        <span>Đã giải quyết · Chờ quản lý duyệt</span>
+                                      </span>
+                                    ) : statusUpper !== 'IN_PROGRESS' ? (
+                                      <button
+                                        type="button"
+                                        disabled={submitting || !canOperate}
+                                        onClick={() => handleStepStatusChange(stepInstanceId, 'IN_PROGRESS')}
+                                        className="h-9 sm:h-8 px-3 rounded-lg text-[12px] font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                                        title="Chuyển bước này sang Đang xử lý"
+                                      >
+                                        <span>▶</span>
+                                        <span>Bắt đầu thực hiện</span>
+                                      </button>
+                                    ) : (
+                                      <button
+                                        type="button"
+                                        disabled={submitting || !canOperate || !canMarkResolved}
+                                        onClick={() => handleStepStatusChange(stepInstanceId, 'RESOLVED')}
+                                        className="h-9 sm:h-8 px-3 rounded-lg text-[12px] font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                                        title={
+                                          canMarkResolved
+                                            ? 'Đánh dấu bước này đã giải quyết để gửi quản lý duyệt'
+                                            : [
+                                                hasIncompleteSubSteps
+                                                  ? `còn ${totalSubSteps - completedSubSteps}/${totalSubSteps} mục checklist`
+                                                  : null,
+                                                missingRequiredPdf ? 'thiếu PDF Nghiệm thu Tầng 1' : null,
+                                                missingRequiredImage ? 'thiếu ảnh bằng chứng hiện trường' : null,
+                                              ]
+                                                .filter(Boolean)
+                                                .join(', ')
+                                                .replace(/^./, (c) => `Chưa thể hoàn tất: ${c}`)
+                                        }
+                                      >
+                                        <CheckIcon className="w-3.5 h-3.5 text-white flex-shrink-0" />
+                                        <span>Đã giải quyết</span>
+                                      </button>
+                                    )}
+                                  </div>
+
+                                  {!isTicketCompleted && statusUpper !== 'RESOLVED' && (
+                                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                                      <button
+                                        type="button"
+                                        disabled={submitting || !canOperate}
+                                        onClick={() =>
+                                          openRequestModal(
+                                            stepInstanceId,
+                                            `Yêu cầu hỗ trợ bước: ${getStepTitle(st, i)}`
+                                          )
+                                        }
+                                        className="h-9 sm:h-8 px-3 rounded-lg text-[12px] font-semibold border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex-1 sm:flex-none whitespace-nowrap"
+                                        title="Báo vướng mắc cho Quản lý điều phối"
+                                      >
+                                        <MessageSquareIcon className="w-3.5 h-3.5 text-slate-500 flex-shrink-0" />
+                                        <span>Báo vướng mắc</span>
+                                      </button>
+
+                                      <button
+                                        type="button"
+                                        disabled={submitting || !canOperate}
+                                        onClick={() => openEvidenceForStep(stepInstanceId)}
+                                        className="h-9 sm:h-8 px-3 rounded-lg text-[12px] font-semibold bg-orange-600 hover:bg-orange-700 text-white shadow-2xs transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex-1 sm:flex-none whitespace-nowrap"
+                                        title={
+                                          requiresImage
+                                            ? 'Bước này bắt buộc tải ảnh bằng chứng hiện trường'
+                                            : 'Tải ảnh/video minh chứng (tùy chọn) cho bước này'
+                                        }
+                                      >
+                                        <CameraIcon className="w-3.5 h-3.5 text-white flex-shrink-0" />
+                                        <span>{needsImageHint ? 'Tải ảnh (Bắt buộc)' : 'Tải minh chứng'}</span>
+                                      </button>
+                                    </div>
+                                  )}
+                                </div>
                               </div>
                             )
                           )}

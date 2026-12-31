@@ -884,9 +884,14 @@ export default function StaffTicketDetailScreen({
     const hasValidAcceptancePdf = stepSubs.some(
       (s) => s.status === 'PENDING' || s.status === 'APPROVED'
     );
+    // V55: Kiểm tra động theo 2 cờ snapshot isPDF & isImage của TicketStep
+    const requiresPdf = Boolean(stItem?.isPDF);
+    const requiresImage = Boolean(stItem?.isImage);
+    const missingRequiredPdf = requiresPdf && !hasValidAcceptancePdf;
+    const missingRequiredImage = requiresImage && !hasEvidence;
     const canToggleSubStep = canOperate && !isDone && statusUpper === 'IN_PROGRESS';
-    // V50: Bắt buộc 100% checklist + ít nhất 1 PDF Tầng 1 (PENDING/APPROVED); không còn bắt buộc ảnh bằng chứng
-    const canMarkResolved = canOperate && hasValidAcceptancePdf && !hasIncompleteSubSteps;
+    const canMarkResolved =
+      canOperate && !hasIncompleteSubSteps && !missingRequiredPdf && !missingRequiredImage;
 
     let lockReason = '';
     if (!isMyStep) {
@@ -914,6 +919,10 @@ export default function StaffTicketDetailScreen({
       isCompleted,
       hasEvidence,
       hasValidAcceptancePdf,
+      requiresPdf,
+      requiresImage,
+      missingRequiredPdf,
+      missingRequiredImage,
       stepSubs,
       runtimeSubSteps,
       totalSubSteps,
@@ -964,10 +973,17 @@ export default function StaffTicketDetailScreen({
         );
         return;
       }
-      if (targetStatus.toUpperCase() === 'RESOLVED' && !access.hasValidAcceptancePdf) {
+      if (targetStatus.toUpperCase() === 'RESOLVED' && access.missingRequiredPdf) {
         Alert.alert(
           'Thiếu PDF Nghiệm thu Tầng 1',
-          'Vui lòng nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1 trên cổng Web Staff trước khi đánh dấu bước Đã giải quyết.'
+          'Bước này bắt buộc nộp ít nhất 1 tệp PDF Nghiệm thu Tầng 1 trên cổng Web Staff trước khi đánh dấu Đã giải quyết.'
+        );
+        return;
+      }
+      if (targetStatus.toUpperCase() === 'RESOLVED' && access.missingRequiredImage) {
+        Alert.alert(
+          'Thiếu ảnh bằng chứng hiện trường',
+          'Bước này bắt buộc tải lên ít nhất 1 ảnh bằng chứng hiện trường trước khi đánh dấu Đã giải quyết.'
         );
         return;
       }
@@ -1584,6 +1600,10 @@ export default function StaffTicketDetailScreen({
                           isCompleted,
                           hasEvidence,
                           hasValidAcceptancePdf,
+                          requiresPdf,
+                          requiresImage,
+                          missingRequiredPdf,
+                          missingRequiredImage,
                           stepSubs,
                           runtimeSubSteps,
                           totalSubSteps,
@@ -1597,6 +1617,7 @@ export default function StaffTicketDetailScreen({
                           effectiveQueuePosition,
                           blockingActiveIndex,
                           canOperate,
+                          canMarkResolved,
                         } = access;
                         const stepLabel = getStepLabelText(stItem, idx);
                         const statusPill = getStepStatusPillConfig(stItem.status);
@@ -1609,7 +1630,12 @@ export default function StaffTicketDetailScreen({
                         const needsPdfHint =
                           canOperate &&
                           !isDone &&
-                          !hasValidAcceptancePdf &&
+                          missingRequiredPdf &&
+                          isStepInProgress;
+                        const needsImageHint =
+                          canOperate &&
+                          !isDone &&
+                          missingRequiredImage &&
                           isStepInProgress;
                         const needsChecklistHint =
                           canOperate &&
@@ -1741,6 +1767,68 @@ export default function StaffTicketDetailScreen({
                                       </Text>
                                     </View>
                                   )}
+
+                                  {requiresPdf ? (
+                                    <View
+                                      style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        gap: 3,
+                                        paddingHorizontal: 6,
+                                        paddingVertical: 2,
+                                        borderRadius: 6,
+                                        backgroundColor: '#eef2ff',
+                                        borderWidth: 1,
+                                        borderColor: '#c7d2fe',
+                                      }}
+                                    >
+                                      <Ionicons
+                                        name="document-text-outline"
+                                        size={10}
+                                        color="#4338ca"
+                                      />
+                                      <Text
+                                        style={{
+                                          fontSize: 9.5,
+                                          fontWeight: '700',
+                                          color: '#3730a3',
+                                        }}
+                                      >
+                                        Bắt buộc PDF
+                                      </Text>
+                                    </View>
+                                  ) : null}
+
+                                  {requiresImage ? (
+                                    <View
+                                      style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        gap: 3,
+                                        paddingHorizontal: 6,
+                                        paddingVertical: 2,
+                                        borderRadius: 6,
+                                        backgroundColor: '#fffbeb',
+                                        borderWidth: 1,
+                                        borderColor: '#fde68a',
+                                      }}
+                                    >
+                                      <Ionicons
+                                        name="image-outline"
+                                        size={10}
+                                        color="#b45309"
+                                      />
+                                      <Text
+                                        style={{
+                                          fontSize: 9.5,
+                                          fontWeight: '700',
+                                          color: '#92400e',
+                                        }}
+                                      >
+                                        Bắt buộc Ảnh
+                                      </Text>
+                                    </View>
+                                  ) : null}
 
                                   {isQueuedStep ? (
                                     <View
@@ -2129,8 +2217,8 @@ export default function StaffTicketDetailScreen({
                                 </View>
                               ) : null}
 
-                              {/* V50: Trạng thái PDF Nghiệm thu Tầng 1 của bước */}
-                              {(stepSubs.length > 0 || (isMyStep && isStepInProgress)) ? (
+                              {/* V50/V55: Trạng thái PDF Nghiệm thu Tầng 1 của bước (chỉ hiện khi bước yêu cầu PDF hoặc đã có bản nộp) */}
+                              {(stepSubs.length > 0 || (requiresPdf && isMyStep && isStepInProgress)) ? (
                                 <View
                                   style={{
                                     marginTop: 8,
@@ -2150,17 +2238,28 @@ export default function StaffTicketDetailScreen({
                                       gap: 6,
                                     }}
                                   >
-                                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#312e81' }}>
-                                      📄 PDF Nghiệm thu Tầng 1 ({stepSubs.length})
-                                    </Text>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flex: 1 }}>
+                                      <Ionicons name="document-text-outline" size={13} color="#3730a3" />
+                                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#312e81' }}>
+                                        PDF Nghiệm thu Tầng 1 ({stepSubs.length})
+                                      </Text>
+                                    </View>
                                     <Text
                                       style={{
                                         fontSize: 10,
                                         fontWeight: '700',
-                                        color: hasValidAcceptancePdf ? '#15803d' : '#b45309',
+                                        color: hasValidAcceptancePdf
+                                          ? '#15803d'
+                                          : requiresPdf
+                                          ? '#b45309'
+                                          : '#64748b',
                                       }}
                                     >
-                                      {hasValidAcceptancePdf ? '✓ Đã nộp PDF' : 'Nộp PDF trên Web'}
+                                      {hasValidAcceptancePdf
+                                        ? 'Đã nộp PDF'
+                                        : requiresPdf
+                                        ? 'Nộp PDF trên Web'
+                                        : 'Tùy chọn'}
                                     </Text>
                                   </View>
 
@@ -2282,9 +2381,18 @@ export default function StaffTicketDetailScreen({
                                   <View style={styles.stepFooterActionBlock}>
                                     {needsPdfHint ? (
                                       <View style={styles.missingEvidencePill}>
-                                        <View style={[styles.missingEvidenceDot, { backgroundColor: '#4f46e5' }]} />
+                                        <Ionicons name="document-text-outline" size={13} color="#4338ca" />
                                         <Text style={styles.missingEvidenceText}>
-                                          Nộp PDF Tầng 1 trên cổng Web Staff để đánh dấu Đã giải quyết
+                                          Bước này yêu cầu nộp PDF Tầng 1 trên cổng Web Staff để đánh dấu Đã giải quyết
+                                        </Text>
+                                      </View>
+                                    ) : null}
+
+                                    {needsImageHint ? (
+                                      <View style={styles.missingEvidencePill}>
+                                        <Ionicons name="image-outline" size={13} color="#ea580c" />
+                                        <Text style={styles.missingEvidenceText}>
+                                          Bước này yêu cầu tải lên ít nhất 1 ảnh bằng chứng hiện trường
                                         </Text>
                                       </View>
                                     ) : null}
@@ -2390,21 +2498,17 @@ export default function StaffTicketDetailScreen({
                                         </View>
                                       </>
                                     ) : isStepInProgress ? (
-                                      /* 2. Đang xử lý -> CTA chính: Đánh dấu đã giải quyết (khóa nếu thiếu checklist hoặc thiếu PDF Tầng 1; ảnh minh chứng là tùy chọn) */
+                                      /* 2. Đang xử lý -> CTA chính: Đánh dấu đã giải quyết (V55: mở/khóa động theo checklist + isPDF + isImage) */
                                       <>
                                         <TouchableOpacity
                                           style={[
                                             styles.mobilePrimaryCtaBtn,
-                                            (hasIncompleteSubSteps || !hasValidAcceptancePdf) && {
+                                            !canMarkResolved && {
                                               backgroundColor: '#94a3b8',
                                               opacity: 0.85,
                                             },
                                           ]}
-                                          disabled={
-                                            isUpdatingThis ||
-                                            hasIncompleteSubSteps ||
-                                            !hasValidAcceptancePdf
-                                          }
+                                          disabled={isUpdatingThis || !canMarkResolved}
                                           activeOpacity={0.85}
                                           onPress={() =>
                                             handleStaffStepStatusChange(
@@ -2460,7 +2564,11 @@ export default function StaffTicketDetailScreen({
                                               }
                                               numberOfLines={1}
                                             >
-                                              {hasEvidence ? 'Thêm minh chứng' : 'Chụp minh chứng'}
+                                              {needsImageHint
+                                                ? 'Chụp ảnh (Bắt buộc)'
+                                                : hasEvidence
+                                                ? 'Thêm minh chứng'
+                                                : 'Chụp minh chứng'}
                                             </Text>
                                           </TouchableOpacity>
 

@@ -57,6 +57,8 @@ export interface WorkflowStepItem {
   defaultLevel?: ManagementLevel;
   requiredSpecialtyId?: string | null;
   requiredSpecialtyName?: string | null;
+  isPDF?: boolean;
+  isImage?: boolean;
   dependsOnStepIds: string[];
   subSteps: SubStepItem[];
 }
@@ -90,6 +92,8 @@ export interface SuggestedWorkflowStepItem {
   managementLevel?: ManagementLevel;
   requiredSpecialtyId?: string | null;
   requiredSpecialtyName?: string | null;
+  isPDF?: boolean;
+  isImage?: boolean;
   potentialDuplicate: boolean;
   subSteps: SubStepItem[];
 }
@@ -196,6 +200,8 @@ function normalizeWorkflowStep(raw: any, idx: number): WorkflowStepItem {
     defaultLevel: raw?.defaultLevel ? normalizeManagementLevel(raw.defaultLevel) : undefined,
     requiredSpecialtyId: raw?.requiredSpecialtyId ?? null,
     requiredSpecialtyName: raw?.requiredSpecialtyName ?? null,
+    isPDF: Boolean(raw?.isPDF ?? raw?.step?.isPDF),
+    isImage: Boolean(raw?.isImage ?? raw?.step?.isImage),
     dependsOnStepIds,
     subSteps,
   };
@@ -570,6 +576,8 @@ export async function suggestWorkflowSteps(
           : undefined,
         requiredSpecialtyId: s?.requiredSpecialtyId ?? null,
         requiredSpecialtyName: s?.requiredSpecialtyName ?? null,
+        isPDF: Boolean(s?.isPDF),
+        isImage: Boolean(s?.isImage),
         potentialDuplicate: Boolean(s?.potentialDuplicate),
         subSteps: Array.isArray(s?.subSteps)
           ? s.subSteps
